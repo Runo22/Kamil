@@ -69,7 +69,7 @@ Schema build() {
     s.add(def(keys::kAccent, Kind::Color, "auto", {"Accent color", "Vurgu rengi"},
               {"auto: Windows accent color, or #RRGGBB (selection and matched letters)",
                "auto: Windows vurgu rengi; ya da #RRGGBB (seçim ve eşleşen harfler)"}));
-    s.add(ranged(keys::kWidth, 720, 480, 1400, {"Window width", "Pencere genişliği"}, {"Pixels at 100% scale", "%100 ölçekte piksel"}));
+    s.add(ranged(keys::kWidth, 750, 480, 1400, {"Window width", "Pencere genişliği"}, {"Pixels at 100% scale", "%100 ölçekte piksel"}));
     s.add(ranged(keys::kMaxRows, 8, 3, 16, {"Visible rows", "Görünen satır sayısı"}));
     s.add(ranged(keys::kFontSize, 14, 11, 22, {"Font size", "Yazı boyutu"},
                  {"Size of result titles (pixels at 100%); other text scales with it",

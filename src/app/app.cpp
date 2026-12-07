@@ -167,6 +167,7 @@ int App::run(HINSTANCE instance, bool autostart) {
     cb.quick_action = [this](const Item& item, wchar_t key) { return quick_action(item, key); };
     cb.command_hotkey = [this](uint32_t mods, uint32_t vk, const Item* selected) { return run_command_hotkey(mods, vk, selected); };
     cb.step_into = [this](const Item& item, const std::wstring& query) { return step_into(item, query); };
+    cb.row_info = [this](const Item& item) { return row_info(item); };
     if (!launcher_.create(instance_, std::move(cb))) {
         MessageBoxW(nullptr, loc(L"The search window could not be created (Direct2D/DirectComposition).",
                                  L"Arama penceresi oluşturulamadı (Direct2D/DirectComposition)."),
@@ -496,7 +497,7 @@ void App::rebuild_items() {
         it.kind = ItemKind::Repo;
         it.key = L"repo:" + repo.path;
         it.title = repo.name;
-        it.subtitle = (repo.branch.empty() ? std::wstring() : L"⎇ " + widen(repo.branch) + L"   ") + (repo.cmake ? L"CMake   " : L"") + repo.path;
+        it.subtitle = repo.path;  // branch, changes and preset are tags at the right end of the row (row_info)
         it.target = repo.path;
         it.path = repo.path;
         it.icon_source = repo.path;  // the folder's own shell icon
@@ -928,6 +929,38 @@ std::wstring App::repo_context(const std::wstring& path) {
     if (st.ahead) out += L"   ↑" + std::to_wstring(st.ahead);
     if (st.behind) out += L"   ↓" + std::to_wstring(st.behind);
     return out;
+}
+
+RowInfo App::row_info(const Item& item) const {
+    RowInfo info;
+    // Only what is already known: drawing never starts git or reads presets from disk.
+    if (item.kind == ItemKind::Repo) {
+        std::string branch;
+        const RepoState* state = nullptr;
+        if (auto it = repo_states_.find(item.path); it != repo_states_.end()) {
+            state = &it->second;
+            branch = state->head.display();
+        }
+        if (branch.empty())
+            for (const auto& r : repos_)
+                if (r.path == item.path) branch = r.branch;
+        if (!branch.empty()) info.tags.push_back({L"⎇ " + widen(branch)});
+        if (state && state->status.valid) {
+            const int changes = state->status.changes();
+            if (changes) info.tags.push_back({L"±" + std::to_wstring(changes), RowTag::Tone::Orange});
+            else info.tags.push_back({L"✓", RowTag::Tone::Green});
+        }
+        std::wstring preset;
+        if (auto it = projects_.find(item.path); it != projects_.end() && it->second.active()) preset = it->second.preset_name();
+        else preset = widen(project_state_.get(item.path).preset);
+        if (!preset.empty()) info.tags.push_back({L"⚙ " + preset});  // ⚙ preset, ◎ target: as in the footer
+    }
+    for (const auto& a : search_options_.aliases)
+        if (!a.alias_folded.empty() && a.target_folded == item.title_folded) {
+            info.alias = a.alias_folded;
+            break;
+        }
+    return info;
 }
 
 Footer App::footer_for(const Item* selected, const Item* parent) {

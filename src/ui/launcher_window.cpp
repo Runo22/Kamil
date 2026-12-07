@@ -137,25 +137,33 @@ void LauncherWindow::update_palette() {
     const D2D1_COLOR_F accent = rgb(accent_rgb);
     const D2D1_COLOR_F white = D2D1::ColorF(1, 1, 1, 1), black = D2D1::ColorF(0, 0, 0, 1);
 
+    // Neutral greys as foreground opacities (UI v2): the accent colour only marks matched letters
+    // and the active filter, never the selection.
     if (dark_) {
         pal_.surface = rgb(0x1F1F1F);
-        pal_.border = D2D1::ColorF(1, 1, 1, 0.08f);
+        pal_.border = D2D1::ColorF(1, 1, 1, 0.09f);
         pal_.text = rgb(0xF2F2F2);
-        pal_.text_secondary = rgb(0xA0A0A0);
-        pal_.divider = D2D1::ColorF(1, 1, 1, 0.07f);
-        pal_.selection = with_alpha(accent, 0.26f);
+        pal_.text_secondary = with_alpha(pal_.text, 0.62f);
+        pal_.text_tertiary = with_alpha(pal_.text, 0.40f);
         pal_.accent_text = mix(accent, white, 0.45f);
+        pal_.green = rgb(0x6CCB5F);
+        pal_.orange = rgb(0xFFB455);
         pal_.shadow_alpha = 0.055f;
     } else {
         pal_.surface = rgb(0xF9F9F9);
         pal_.border = D2D1::ColorF(0, 0, 0, 0.10f);
         pal_.text = rgb(0x1A1A1A);
-        pal_.text_secondary = rgb(0x5F5F5F);
-        pal_.divider = D2D1::ColorF(0, 0, 0, 0.06f);
-        pal_.selection = with_alpha(accent, 0.16f);
+        pal_.text_secondary = with_alpha(pal_.text, 0.64f);
+        pal_.text_tertiary = with_alpha(pal_.text, 0.44f);
         pal_.accent_text = mix(accent, black, 0.15f);
+        pal_.green = rgb(0x0F7B0F);
+        pal_.orange = rgb(0x9D5D00);
         pal_.shadow_alpha = 0.035f;
     }
+    pal_.divider = with_alpha(pal_.text, 0.10f);
+    pal_.selection = with_alpha(pal_.text, 0.10f);
+    pal_.hover = with_alpha(pal_.text, 0.05f);
+    pal_.fill = with_alpha(pal_.text, 0.08f);
     pal_.caret = pal_.text;
     pal_.text_selection = with_alpha(accent, 0.40f);
 }
@@ -173,9 +181,27 @@ void LauncherWindow::create_text_formats() {
             (*out)->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
         }
     };
+    // Sizes at the default font_size 14: search 20, title 14, subtitle 13, kind 12.5, tags 12.
     make(std::round(base * 1.43f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_input_);
     make(base, DWRITE_FONT_WEIGHT_NORMAL, &fmt_title_);
-    make(std::round(base * 0.86f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_subtitle_);
+    make(std::round(base * 13.f / 14.f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_subtitle_);
+    make(base * 12.5f / 14.f, DWRITE_FONT_WEIGHT_NORMAL, &fmt_kind_);
+    make(std::round(base * 12.f / 14.f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_tag_);
+    fmt_alias_.Reset();
+    dw->CreateTextFormat(L"Cascadia Mono", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                         std::round(base * 12.f / 14.f), L"", &fmt_alias_);
+    if (fmt_alias_) {  // Windows 10 without Cascadia: Consolas has the same metrics role
+        ComPtr<IDWriteFontCollection> fonts;
+        UINT32 index = 0;
+        BOOL exists = FALSE;
+        if (SUCCEEDED(dw->GetSystemFontCollection(&fonts)) && fonts) fonts->FindFamilyName(L"Cascadia Mono", &index, &exists);
+        if (!exists) {
+            fmt_alias_.Reset();
+            dw->CreateTextFormat(L"Consolas", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                                 std::round(base * 12.f / 14.f), L"", &fmt_alias_);
+        }
+        if (fmt_alias_) fmt_alias_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    }
     make(std::round(base * 0.86f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_hint_);
     make(std::round(base * 1.15f), DWRITE_FONT_WEIGHT_SEMI_BOLD, &fmt_letter_);
     make(std::round(base * 0.86f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_footer_);
@@ -231,9 +257,9 @@ void LauncherWindow::clear_icons() {
 void LauncherWindow::layout() {
     margin_ = 18.f;
     panel_w_ = static_cast<float>(style_.width);
-    input_h_ = std::round(s(56.f));
-    row_h_ = std::round(s(48.f));
-    pad_ = 6.f;
+    input_h_ = std::round(s(60.f));
+    row_h_ = std::round(s(44.f));
+    pad_ = 8.f;
     const size_t max_rows = static_cast<size_t>(std::max(1, style_.max_rows));
     visible_rows_ = std::min(hits_.size(), max_rows);
     const bool empty_notice = hits_.empty() && !trim(std::wstring_view(edit_.text())).empty();
@@ -797,7 +823,7 @@ ID2D1PathGeometry* LauncherWindow::icon_geometry(wchar_t glyph, float* view, uin
 }
 
 ID2D1Bitmap1* LauncherWindow::icon_for(const Item& item) {
-    const uint32_t want = static_cast<uint32_t>(std::lround(px(s(32.f))));
+    const uint32_t want = static_cast<uint32_t>(std::lround(px(s(24.f))));
     const std::wstring& key = item.icon_cache_key();
     auto it = icons_.find(key);
     if (it == icons_.end() || (!it->second.failed && it->second.size != want)) {
@@ -814,6 +840,15 @@ ID2D1Bitmap1* LauncherWindow::icon_for(const Item& item) {
         icon.generation = renderer_.generation();
     }
     return icon.bitmap.Get();
+}
+
+ID2D1StrokeStyle* LauncherWindow::round_cap() {
+    if (!round_cap_ && renderer_.d2d_factory()) {
+        const D2D1_STROKE_STYLE_PROPERTIES p = D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
+                                                                           D2D1_LINE_JOIN_ROUND);
+        renderer_.d2d_factory()->CreateStrokeStyle(p, nullptr, 0, &round_cap_);
+    }
+    return round_cap_.Get();
 }
 
 void LauncherWindow::render() {
@@ -856,8 +891,17 @@ void LauncherWindow::render() {
 
     // ---- search box
     IDWriteFactory* dw = renderer_.dwrite();
-    const float text_x = x0 + 20.f;
-    const float text_w = panel_w_ - 40.f;
+    // Leading icon (22 DIP box): a magnifier.
+    {
+        const float lx = x0 + 18.f, cy = y0 + input_h_ / 2.f;
+        brush->SetColor(pal_.text_tertiary);
+        const float r = 6.2f, cx = lx + 9.5f, ccy = cy - 1.5f;
+        dc->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, ccy), r, r), brush.Get(), 1.8f);
+        dc->DrawLine(D2D1::Point2F(cx + r * 0.72f, ccy + r * 0.72f), D2D1::Point2F(lx + 19.f, cy + 8.f), brush.Get(), 2.f,
+                     round_cap());
+    }
+    const float text_x = x0 + 52.f;
+    const float text_w = panel_w_ - 52.f - 18.f;
     if (fmt_input_ && dw) {
         const std::wstring& text = edit_.text();
         const bool placeholder = text.empty();
@@ -893,7 +937,7 @@ void LauncherWindow::render() {
                         dc->FillRectangle(D2D1::RectF(ox + r.left, ty + r.top, ox + r.left + r.width, ty + r.top + r.height), brush.Get());
                 }
             }
-            brush->SetColor(placeholder ? pal_.text_secondary : pal_.text);
+            brush->SetColor(placeholder ? pal_.text_tertiary : pal_.text);
             dc->DrawTextLayout(D2D1::Point2F(ox, ty), tl.Get(), brush.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
             if (caret_on_ && GetForegroundWindow() == hwnd_) {
                 brush->SetColor(pal_.caret);
@@ -932,6 +976,56 @@ void LauncherWindow::render() {
     }
 }
 
+namespace {
+
+const wchar_t* kind_label(ItemKind kind) {
+    switch (kind) {
+        case ItemKind::App: return loc(L"Application", L"Uygulama");
+        case ItemKind::Repo: return loc(L"Project", L"Proje");
+        case ItemKind::File: return loc(L"File", L"Dosya");
+        case ItemKind::Folder: return loc(L"Folder", L"Klasör");
+        case ItemKind::Command: return loc(L"Command", L"Komut");
+        case ItemKind::Action: return L"";
+    }
+    return L"";
+}
+
+float text_width(IDWriteTextLayout* tl) {
+    DWRITE_TEXT_METRICS m{};
+    if (tl) tl->GetMetrics(&m);
+    return m.widthIncludingTrailingWhitespace;
+}
+
+float baseline_of(IDWriteTextLayout* tl) {
+    DWRITE_LINE_METRICS lm{};
+    UINT32 count = 0;
+    if (tl && SUCCEEDED(tl->GetLineMetrics(&lm, 1, &count)) && count) return lm.baseline;
+    return 0.f;
+}
+
+}  // namespace
+
+float LauncherWindow::draw_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::wstring& text, IDWriteTextFormat* format,
+                                float right, float mid, D2D1_COLOR_F fill, D2D1_COLOR_F color, float pad, float radius) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    if (!dw || !format || text.empty()) return right;
+    ComPtr<IDWriteTextLayout> tl;
+    dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, 400.f, 40.f, &tl);
+    if (!tl) return right;
+    DWRITE_TEXT_METRICS m{};
+    tl->GetMetrics(&m);
+    const float h = std::round(s(20.f));
+    const float w = m.widthIncludingTrailingWhitespace + 2.f * pad;
+    const D2D1_RECT_F r = D2D1::RectF(right - w, mid - h / 2.f, right, mid + h / 2.f);
+    if (fill.a > 0.f) {
+        brush->SetColor(fill);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), brush);
+    }
+    brush->SetColor(color);
+    dc->DrawTextLayout(D2D1::Point2F(r.left + pad, mid - m.height / 2.f), tl.Get(), brush);
+    return r.left;
+}
+
 void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     if (index >= hits_.size()) return;
     const Hit& hit = hits_[index];
@@ -945,18 +1039,20 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     dc->CreateSolidColorBrush(pal_.accent_text, &accent);
     if (!brush || !accent) return;
 
+    // Row box: 8 DIP from the window edges, corner 8, neutral fill when selected.
+    const float row_l = x0 + 8.f, row_r = x0 + panel_w_ - 8.f;
     if (selected) {
         brush->SetColor(pal_.selection);
-        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0 + 6.f, y + 1.f, x0 + panel_w_ - 6.f, y + row_h_ - 1.f), 6.f, 6.f),
-                                 brush.Get());
+        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(row_l, y, row_r, y + row_h_), 8.f, 8.f), brush.Get());
     }
 
     // icon
     // Icons are drawn 1:1 on whole device pixels: no resampling blur at fractional DPI scales.
     const float to_dip = 96.f / dpi_;
-    const float icon = std::round(px(s(32.f))) * to_dip;
-    const float ix = std::round(px(x0 + 16.f)) * to_dip;
+    const float icon = std::round(px(s(24.f))) * to_dip;
+    const float ix = std::round(px(row_l + 10.f)) * to_dip;
     const float iy = std::round(px(y + (row_h_ - icon) / 2.f)) * to_dip;
+    const float tile_r = 6.f;
     ID2D1Bitmap1* bmp = item.glyph && item.icon_source.empty() ? nullptr : icon_for(item);
     float view = 0;
     uint32_t rgb = 0;
@@ -965,12 +1061,11 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
         dc->DrawBitmap(bmp, D2D1::RectF(ix, iy, ix + icon, iy + icon), 1.f, D2D1_INTERPOLATION_MODE_LINEAR);  // 1:1 when sizes match
     } else if (geometry) {
         // A Fluent icon in its category colour on a very light tile of the same colour.
-        const bool dark = pal_.surface.r + pal_.surface.g + pal_.surface.b < 1.5f;
         D2D1_COLOR_F c = D2D1::ColorF(rgb);
-        if (dark) c = D2D1::ColorF(c.r + (1.f - c.r) * 0.3f, c.g + (1.f - c.g) * 0.3f, c.b + (1.f - c.b) * 0.3f);
-        brush->SetColor(with_alpha(c, dark ? 0.22f : 0.13f));
-        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + icon, iy + icon), 7.f, 7.f), brush.Get());
-        const float size = icon * 20.f / 32.f;
+        if (dark_) c = D2D1::ColorF(c.r + (1.f - c.r) * 0.3f, c.g + (1.f - c.g) * 0.3f, c.b + (1.f - c.b) * 0.3f);
+        brush->SetColor(with_alpha(c, dark_ ? 0.22f : 0.13f));
+        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + icon, iy + icon), tile_r, tile_r), brush.Get());
+        const float size = icon * 16.f / 24.f;
         const float ox = ix + (icon - size) / 2.f, oy = iy + (icon - size) / 2.f;
         D2D1_MATRIX_3X2_F old;
         dc->GetTransform(&old);
@@ -980,43 +1075,57 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
         dc->SetTransform(old);
     } else if (IDWriteTextFormat* glyph_fmt = item.glyph >= 0xE000 && item.glyph <= 0xF8FF ? fmt_glyph_.Get() : fmt_symbol_.Get();
                item.glyph && glyph_fmt) {  // no program icon (or it could not be extracted)
-        brush->SetColor(with_alpha(pal_.text_secondary, 0.14f));
-        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + icon, iy + icon), 7.f, 7.f), brush.Get());
+        brush->SetColor(pal_.fill);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + icon, iy + icon), tile_r, tile_r), brush.Get());
         const wchar_t g[2] = {item.glyph, 0};
         brush->SetColor(pal_.text);
         dc->DrawText(g, 1, glyph_fmt, D2D1::RectF(ix, iy, ix + icon, iy + icon), brush.Get());
     } else {
-        brush->SetColor(with_alpha(pal_.text_secondary, 0.18f));
-        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + icon, iy + icon), 7.f, 7.f), brush.Get());
+        brush->SetColor(pal_.fill);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + icon, iy + icon), tile_r, tile_r), brush.Get());
         if (fmt_letter_ && dw && !item.title.empty()) {
             const wchar_t letter[2] = {item.title[0], 0};
             brush->SetColor(pal_.text_secondary);
             dc->DrawText(letter, 1, fmt_letter_.Get(), D2D1::RectF(ix, iy, ix + icon, iy + icon), brush.Get());
         }
     }
+    if (!dw || !fmt_title_ || !fmt_subtitle_) return;
 
-    // hint
-    const float hint_w = 64.f;
-    const float right = x0 + panel_w_ - 18.f;
-    std::wstring hint;
-    if (selected) hint = L"↵";
-    else if (index >= scroll_ && index - scroll_ < 9) hint = L"Alt+" + std::to_wstring(index - scroll_ + 1);
-    if (!hint.empty() && fmt_hint_ && dw) {
-        brush->SetColor(pal_.text_secondary);
-        dc->DrawText(hint.c_str(), static_cast<UINT32>(hint.size()), fmt_hint_.Get(),
-                     D2D1::RectF(right - hint_w, y + (row_h_ - s(16.f)) / 2.f, right, y + row_h_), brush.Get());
+    // Right side, drawn from the right edge leftwards: item kind, tags, alias chip.
+    const float mid = y + row_h_ / 2.f;
+    float right = row_r - 10.f;
+    if (const wchar_t* kind = kind_label(item.kind); *kind && fmt_kind_) {
+        ComPtr<IDWriteTextLayout> tl;
+        dw->CreateTextLayout(kind, static_cast<UINT32>(wcslen(kind)), fmt_kind_.Get(), 300.f, row_h_, &tl);
+        if (tl) {
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            const float w = std::max(m.widthIncludingTrailingWhitespace, 64.f);  // aligned column
+            brush->SetColor(pal_.text_tertiary);
+            dc->DrawTextLayout(D2D1::Point2F(right - m.widthIncludingTrailingWhitespace, mid - m.height / 2.f), tl.Get(), brush.Get());
+            right -= w + 8.f;
+        }
+    }
+    if (cb_.row_info && fmt_tag_) {
+        const RowInfo info = cb_.row_info(item);
+        for (auto it = info.tags.rbegin(); it != info.tags.rend(); ++it) {
+            const D2D1_COLOR_F color = it->tone == RowTag::Tone::Green    ? pal_.green
+                                       : it->tone == RowTag::Tone::Orange ? pal_.orange
+                                                                          : pal_.text_secondary;
+            right = draw_chip(dc, brush.Get(), it->text, fmt_tag_.Get(), right, mid, pal_.fill, color, 6.f, 4.f) - 8.f;
+        }
+        if (!info.alias.empty())
+            right = draw_chip(dc, brush.Get(), info.alias, fmt_alias_ ? fmt_alias_.Get() : fmt_tag_.Get(), right, mid, pal_.selection, pal_.text,
+                              7.f, 5.f) -
+                    8.f;
     }
 
-    // title + subtitle
-    if (!dw || !fmt_title_ || !fmt_subtitle_) return;
+    // Title and subtitle on one line, sharing a baseline: the title takes up to 62% of the room.
     const float tx = ix + icon + 12.f;
-    const float tw = std::max(10.f, right - hint_w - 8.f - tx);
+    const float avail = std::max(10.f, right - 4.f - tx);
     ComPtr<IDWriteTextLayout> title, sub;
-    dw->CreateTextLayout(item.title.c_str(), static_cast<UINT32>(item.title.size()), fmt_title_.Get(), tw, row_h_, &title);
-    if (!item.subtitle.empty())
-        dw->CreateTextLayout(item.subtitle.c_str(), static_cast<UINT32>(item.subtitle.size()), fmt_subtitle_.Get(), tw, row_h_, &sub);
+    dw->CreateTextLayout(item.title.c_str(), static_cast<UINT32>(item.title.size()), fmt_title_.Get(), avail, row_h_, &title);
     if (!title) return;
-
     // Highlight matched characters: consecutive positions become one range.
     for (size_t i = 0; i < hit.positions.size();) {
         size_t j = i + 1;
@@ -1025,18 +1134,26 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
         title->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_RANGE{hit.positions[i], static_cast<UINT32>(j - i)});
         i = j;
     }
-
-    DWRITE_TEXT_METRICS tm{}, sm{};
+    float title_w = text_width(title.Get());
+    const float sub_gap = 8.f;
+    if (!item.subtitle.empty()) {
+        title_w = std::min(title_w, avail * 0.62f);
+        const float sub_w = avail - title_w - sub_gap;
+        if (sub_w >= 24.f)
+            dw->CreateTextLayout(item.subtitle.c_str(), static_cast<UINT32>(item.subtitle.size()), fmt_subtitle_.Get(), sub_w, row_h_, &sub);
+        else
+            title_w = avail;
+    }
+    title->SetMaxWidth(std::max(1.f, title_w));
+    DWRITE_TEXT_METRICS tm{};
     title->GetMetrics(&tm);
-    if (sub) sub->GetMetrics(&sm);
-    const float gap = sub ? 1.f : 0.f;
-    const float total = tm.height + gap + (sub ? sm.height : 0.f);
-    const float ty = y + (row_h_ - total) / 2.f;
+    const float ty = std::round(mid - tm.height / 2.f);
     brush->SetColor(pal_.text);
     dc->DrawTextLayout(D2D1::Point2F(tx, ty), title.Get(), brush.Get());
     if (sub) {
+        const float sy = ty + baseline_of(title.Get()) - baseline_of(sub.Get());
         brush->SetColor(pal_.text_secondary);
-        dc->DrawTextLayout(D2D1::Point2F(tx, ty + tm.height + gap), sub.Get(), brush.Get());
+        dc->DrawTextLayout(D2D1::Point2F(tx + std::min(title_w, text_width(title.Get())) + sub_gap, sy), sub.Get(), brush.Get());
     }
 }
 
