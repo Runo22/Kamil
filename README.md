@@ -75,8 +75,12 @@ Yazmaya başla: sonuçlar her tuşta güncellenir. Boş pencerede en sık / son 
 | `PgUp` `PgDn`, `Ctrl+Home` `Ctrl+End` | Sayfa sayfa / en başa / en sona |
 | `Tab` | Seçili öğenin adını arama kutusuna yaz (tamamla) |
 | `\` (metnin sonunda) | Seçili klasörün **içine gir**: içindekiler listelenir (bkz. [Klasörde gezinme](#klasörde-gezinme-)) |
-| `Ctrl+K` veya metnin sonunda `→` | **Eylem paneli**: seçili öğe için yapılabilecek her şey |
+| `Ctrl+K` veya metnin sonunda `→` | **Eylem paneli**: seçili öğe için yapılabilecek her şey (sonuçların üstünde yüzen panel) |
 | `Esc` veya boş filtrede `←` | Eylem panelinden geri dön; ana listede pencereyi kapat |
+| `Ctrl+I` | **Önizleme paneli** aç / kapat (bkz. [Önizleme](#önizleme-ctrli)) |
+| `Ctrl+P` / `Ctrl+Shift+P` | **Tür filtresi**: Tümü → Uygulamalar → Projeler → Dosyalar → Klasörler → Komutlar (geri) |
+| `F1` | **Kısayol sayfası**: seçili öğenin tuşları en üstte, sonra hepsi; `Esc` ile geri |
+| `Alt` (basılı tut) | Hızlı eylem harflerini ve satır numaralarını (`Alt+1` … `Alt+9`) göster |
 | `Ctrl+C` | Metin seçili değilse seçili öğenin yolunu kopyala |
 | `Ctrl+A` `Ctrl+V` `Ctrl+X`, `Ctrl+Backspace` | Arama kutusunda düzenleme (`Ctrl+←/→` kelime kelime) |
 | `Alt+harf` | Seçili öğeye özel hızlı eylem (aşağıdaki tablolar) |
@@ -166,7 +170,25 @@ yine öne gelir, ama Windows seni onun masaüstüne geçirir; nedeni `kamil.log`
 ### Alt bilgi çubuğu
 
 Pencerenin altındaki satır solda seçili öğenin bağlamını (git dalı, değişiklik sayısı, preset, hedef, COM port, çalışan
-VS işi), sağda o anda geçerli tuşları gösterir. Sağdaki **tuş çiplerine tıklamak** tuşa basmakla aynıdır.
+VS işi), sağda birincil eylemi ve `Eylemler Ctrl K`'yi gösterir; ikisine de tıklanabilir. `Alt`'ı basılı tutunca
+satırlarda hızlı eylem harfleri (`Alt+B` Build …) ve satır numaraları belirir. Başlıktaki ipucu o an geçerli
+tamamlamayı söyler (`Tamamla Tab`, klasörde `İçine gir \`).
+
+### Tür filtresi (`Ctrl+P`)
+
+Başlıktaki **Tümü ⌄** düğmesi (veya `Ctrl+P` / `Ctrl+Shift+P`) sonuçları tek türe indirir: uygulamalar, projeler,
+dosyalar, klasörler, komutlar. Menüde her türün kaç sonuç verdiği yazar. Pencere her açıldığında **Tümü**'ne döner.
+
+### Önizleme (`Ctrl+I`)
+
+Pencere 920'ye genişler; solda liste, sağda seçili öğenin ayrıntıları: projede dal, değişiklikler, preset, hedef,
+COM port; metin dosyasında ilk satırlar (yalnızca ilk 4 KB, arka planda okunur), boyut ve tarih; klasörde içindekiler.
+Açılışta açık olması için `appearance.preview: true`; `Ctrl+I` o oturum için açıp kapatır.
+
+### Kısayol sayfası (`F1`)
+
+Seçili öğenin kendi tuşları (ör. `Alt+B` Build, `\` İçine gir) en üstte, altında Genel / Gezinme / Görünüm. Herhangi
+bir şey yazmak, `Esc` ya da `F1` aramaya geri döndürür.
 
 ## Projeler (CMake + Visual Studio)
 
@@ -486,7 +508,9 @@ general:
   start_with_windows: false
 appearance:
   theme: auto               # auto | dark | light
+  width: 750                # %100 ölçekte; önizleme açıkken +170
   max_rows: 8
+  preview: false            # önizleme paneli açılışta açık (Ctrl+I)
 search:
   folders: [...]            # yukarıda
   exclude_apps: ['*uninstall*', '*kaldır*']
