@@ -251,7 +251,7 @@ constexpr Shortcut kShortcuts[] = {
     {1, "Open the n-th row", "n. satırı aç", "Alt 1…9"},
     {1, "Page", "Sayfa", "PgUp PgDn"},
     {1, "First / last", "Başa / sona", "Ctrl Home"},
-    {1, "Step into a folder", "Klasöre gir", "\\"},
+    {1, "Browse a folder", "Klasöre göz at", "\\"},
     {1, "Actions (at the end of the text)", "Eylemler (metin sonunda)", "→"},
     {2, "Preview", "Önizleme", "Ctrl I"},
     {2, "Type filter", "Tür filtresi", "Ctrl P"},

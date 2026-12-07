@@ -74,7 +74,7 @@ Yazmaya başla: sonuçlar her tuşta güncellenir. Boş pencerede en sık / son 
 | `↑` `↓`, `Ctrl+J`, fare tekerleği | Sonuçlarda gezin |
 | `PgUp` `PgDn`, `Ctrl+Home` `Ctrl+End` | Sayfa sayfa / en başa / en sona |
 | `Tab` | Seçili öğenin adını arama kutusuna yaz (tamamla) |
-| `\` (metnin sonunda) | Seçili klasörün **içine gir**: içindekiler listelenir (bkz. [Klasörde gezinme](#klasörde-gezinme-)) |
+| `\` (metnin sonunda) | Seçili klasöre **göz at**: içindekiler listelenir (bkz. [Klasörde gezinme](#klasörde-gezinme-)) |
 | `Ctrl+K` veya metnin sonunda `→` | **Eylem paneli**: seçili öğe için yapılabilecek her şey (sonuçların üstünde yüzen panel) |
 | `Esc` veya boş filtrede `←` | Eylem panelinden geri dön; ana listede pencereyi kapat |
 | `Ctrl+I` | **Önizleme paneli** aç / kapat (bkz. [Önizleme](#önizleme-ctrli)) |
@@ -194,7 +194,7 @@ yine öne gelir, ama Windows seni onun masaüstüne geçirir; nedeni `kamil.log`
 Pencerenin altındaki satır solda seçili öğenin bağlamını (git dalı, değişiklik sayısı, preset, hedef, COM port, çalışan
 VS işi), sağda birincil eylemi ve `Eylemler Ctrl K`'yi gösterir; ikisine de tıklanabilir. `Alt`'ı basılı tutunca
 satırlarda hızlı eylem harfleri (`Alt+B` Build …) ve satır numaraları belirir. Başlıktaki ipucu o an geçerli
-tamamlamayı söyler (`Tamamla Tab`, klasörde `İçine gir \`).
+tamamlamayı söyler (`Tamamla Tab`, klasörde `Göz at \`).
 
 ### Tür filtresi (`Ctrl+P`)
 
@@ -209,7 +209,7 @@ Açılışta açık olması için `appearance.preview: true`; `Ctrl+I` o oturum 
 
 ### Kısayol sayfası (`F1`)
 
-Seçili öğenin kendi tuşları (ör. `Alt+B` Build, `\` İçine gir) en üstte, altında Genel / Gezinme / Görünüm. Herhangi
+Seçili öğenin kendi tuşları (ör. `Alt+B` Build, `\` Göz at) en üstte, altında Genel / Gezinme / Görünüm. Herhangi
 bir şey yazmak, `Esc` ya da `F1` aramaya geri döndürür.
 
 ## Projeler (CMake + Visual Studio)
@@ -357,7 +357,7 @@ gelir, aynı adlı klasörler altta kalır. `conan fmt` yalnızca paketlerde ara
 | Tek user, birden çok channel | `data\…\<user>` |
 | Tek referans | `data\zlib\1.2.13\acme\stable` (export, package, source …) |
 
-- Klasör `Ctrl+K` ile VS Code, Visual Studio veya terminalde de açılır; `\` ile içine girilir.
+- Klasör `Ctrl+K` ile VS Code, Visual Studio veya terminalde de açılır; `\` ile içindekilere göz atılır.
 - Önbellek: `dev.conan_home` boşsa `CONAN_USER_HOME` tanımlıysa `%CONAN_USER_HOME%\.conan`, değilse
   `%USERPROFILE%\.conan`. Paketler `conan.conf` içindeki `[storage] path` neredeyse oradan okunur (varsayılan `./data`).
   Bulunamazsa *Kamil: Diagnostics* raporundaki `Conan:` satırı nereye bakıldığını söyler. Liste açılışta, *Kamil: Rescan* ile ve pencere en son bir dakikadan önce açıldıysa yeniden
