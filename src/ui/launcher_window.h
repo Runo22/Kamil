@@ -59,6 +59,13 @@ struct ListSection {
     std::wstring note;  // right-aligned, e.g. the number of results
 };
 
+// A list as drawn: section headings and rows, with their offset from the top of the list.
+struct LauncherEntry {
+    int hit = -1;      // row: index into the hits
+    int section = -1;  // heading: index into the sections
+    float y = 0, h = 0;
+};
+
 struct Footer {
     std::wstring left;               // context: git branch, changes, preset, running job ...
     std::vector<FooterHint> hints;   // most important first; trailing ones are dropped when space runs out
@@ -86,6 +93,10 @@ public:
         std::function<std::optional<std::wstring>(const Item& selected, const std::wstring& query)> step_into;
         // Tags and alias of a result row. Called while drawing: must not touch the disk.
         std::function<RowInfo(const Item& item)> row_info;
+        // Action panel: groups `actions` in place (stable) and returns their headings ("Open", "Git" ...).
+        std::function<std::vector<ListSection>(const Item& parent, std::vector<Item>& actions)> group_actions;
+        // Keys that run an action directly from the results ("Alt" "B"), drawn at the right of its row.
+        std::function<std::vector<std::wstring>(const Item& parent, const Item& action)> action_keys;
     };
 
     bool create(HINSTANCE instance, Callbacks callbacks);
@@ -109,8 +120,9 @@ public:
     // The item whose action panel / pick list is open, or nullptr.
     const Item* action_parent() const { return mode_ == Mode::Actions && visible() ? &action_parent_ : nullptr; }
 
-    // Shows `items` as a pickable list for `parent` (an action panel with custom content).
-    void show_list(const Item& parent, std::vector<Item> items, std::wstring placeholder);
+    // Shows `items` as a pickable list for `parent` in the floating action panel; the results stay
+    // visible behind it.
+    void show_list(const Item& parent, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections = {});
     // Re-opens the action panel of `parent` (e.g. after a choice was made in a list).
     void reopen_actions(const Item& parent);
     // Lets the user edit one line of text; Enter calls `done`, Esc returns to the results.
@@ -120,7 +132,7 @@ public:
 
 private:
     struct Palette {
-        D2D1_COLOR_F surface, border, text, text_secondary, text_tertiary, divider, selection, hover, fill, accent_text, caret,
+        D2D1_COLOR_F surface, raised, border, text, text_secondary, text_tertiary, divider, selection, hover, fill, accent_text, caret,
             text_selection, green, orange;
         float shadow_alpha;
     };
@@ -136,6 +148,7 @@ private:
 
     static LRESULT CALLBACK wndproc(HWND, UINT, WPARAM, LPARAM);
     void open_actions();
+    void enter_overlay();  // keeps copies of the results shown behind the panel / prompt
     void close_actions();
     void filter_actions();
     void complete();
@@ -151,6 +164,7 @@ private:
     bool on_key(WPARAM vk, bool alt);
     void on_char(wchar_t ch);
     void text_changed();
+    LineEdit& active_edit();  // the panel's filter while it is open, else the search box
     void move_selection(int delta);
     void ensure_visible();
     void activate(size_t index, LaunchMode mode);
@@ -164,7 +178,10 @@ private:
     void render();
     void draw_row(ID2D1DeviceContext* dc, size_t index, float y);
     void draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y);
-    void build_entries();                 // entries_ from hits_ + sections_
+    void draw_panel(ID2D1DeviceContext* dc);
+    void draw_icon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float x, float y, float size);
+    void draw_line_edit(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const LineEdit& edit, float* scroll, IDWriteTextFormat* format,
+                        D2D1_RECT_F box, const std::wstring& placeholder, bool focused);
     size_t first_visible_row() const;     // hit index of the topmost fully visible row
     // Draws a rounded "chip" with `text` ending at `right`; returns its left edge.
     float draw_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::wstring& text, IDWriteTextFormat* format,
@@ -173,6 +190,8 @@ private:
     ID2D1StrokeStyle* round_cap();  // device independent, created once
     ID2D1PathGeometry* icon_geometry(wchar_t glyph, float* view, uint32_t* rgb);  // nullptr: no Fluent icon
     int row_at(int x_px, int y_px) const;
+    int panel_row_at(int x_px, int y_px) const;
+    bool in_panel(int x_px, int y_px) const;
     int hint_at(int x_px, int y_px) const;
     void run_hint(const FooterHint& hint);
     void restart_caret();
@@ -191,7 +210,7 @@ private:
     bool dark_ = true;
 
     ComPtr<IDWriteTextFormat> fmt_input_, fmt_title_, fmt_subtitle_, fmt_hint_, fmt_letter_, fmt_glyph_, fmt_symbol_, fmt_footer_, fmt_key_,
-        fmt_kind_, fmt_tag_, fmt_alias_;
+        fmt_kind_, fmt_tag_, fmt_alias_, fmt_action_;
     ComPtr<IDWriteInlineObject> ellipsis_title_, ellipsis_subtitle_;
 
     LineEdit edit_;
@@ -200,22 +219,39 @@ private:
 
     Mode mode_ = Mode::Results;
     Item action_parent_;               // item whose actions are shown
-    std::vector<Item> action_items_;   // owned here; hits_ point into it while in Mode::Actions
-    std::wstring placeholder_;         // search box hint in Actions / Input mode
+    std::wstring placeholder_;         // filter hint of the panel / search box hint in Input mode
     std::function<void(const std::wstring&)> input_done_;
     std::wstring saved_query_;         // search text restored when leaving the action panel
     size_t saved_selected_ = 0;
+    float saved_scroll_ = 0;
+    // While the panel or a prompt is open App may rebuild its items: the results shown behind it
+    // are copies, and hits_ point into these.
+    std::vector<Item> backdrop_items_;
+    std::vector<Hit> backdrop_hits_;
+    std::vector<ListSection> backdrop_sections_;
+    std::vector<Item> prompt_items_;   // Input mode: the "Press Enter to save" row
+
+    // Floating action panel (Ctrl+K and every pick list), drawn above the footer.
+    struct ActionPanel {
+        std::vector<Item> items;
+        std::vector<ListSection> sections;      // of `items`
+        std::vector<Hit> hits;                  // filtered, pointing into `items`
+        std::vector<ListSection> hit_sections;  // only while the filter is empty
+        std::vector<LauncherEntry> entries;
+        std::vector<size_t> row_entry;
+        size_t selected = 0;
+        float scroll_y = 0, content_h = 0, view_h = 0;
+        float row_h = 34.f, filter_h = 42.f;
+        LineEdit edit;
+        float edit_scroll = 0;
+        D2D1_RECT_F rect{};  // DIPs, window coordinates
+    };
+    ActionPanel ap_;
     Footer footer_;
 
     std::vector<Hit> hits_;
     std::vector<ListSection> sections_;
-    // The list as drawn: section headings and rows, with their offset from the top of the list.
-    struct Entry {
-        int hit = -1;      // row: index into hits_
-        int section = -1;  // heading: index into sections_
-        float y = 0, h = 0;
-    };
-    std::vector<Entry> entries_;
+    std::vector<LauncherEntry> entries_;
     std::vector<size_t> row_entry_;  // hit index -> entries_ index
     size_t selected_ = 0;
     float scroll_y_ = 0;             // DIPs scrolled from the top of the list
