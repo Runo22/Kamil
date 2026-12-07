@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -33,5 +34,11 @@ std::wstring_view trim(std::wstring_view s) noexcept;
 std::string_view trim(std::string_view s) noexcept;
 bool iequals_ascii(std::string_view a, std::string_view b) noexcept;
 std::string to_lower_ascii(std::string_view s);
+
+// The first lines of a file for the preview pane, from its first bytes (`whole` when that was the
+// complete file). UTF-8 (BOM optional), UTF-16 LE with BOM, otherwise single-byte. nullopt for
+// binary content (NUL bytes, control characters). Tabs become 4 spaces, CR is dropped and a
+// line cut off at the end of `head` is left out.
+std::optional<std::wstring> text_preview(std::string_view head, bool whole, size_t max_lines = 40);
 
 }  // namespace kamil

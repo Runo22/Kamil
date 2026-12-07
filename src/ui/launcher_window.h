@@ -26,6 +26,7 @@ struct LauncherStyle {
     bool remember_query = false;
     bool hide_on_focus_loss = true;
     bool footer = true;
+    bool preview = false;     // preview pane at the right (Ctrl+I); the window widens by 170
     std::string theme = "auto";   // auto | dark | light
     std::string accent = "auto";  // auto | #rrggbb
 };
@@ -58,6 +59,27 @@ struct ListSection {
     size_t first = 0;
     std::wstring title;
     std::wstring note;  // right-aligned, e.g. the number of results
+};
+
+// Preview pane (Ctrl+I): details of the selected result. The launcher draws the item's own icon,
+// title and subtitle; App supplies the rest from what it already knows (file contents are read
+// in the background, so a first call may come without them).
+struct PreviewMeta {
+    std::wstring key, value;
+    RowTag::Tone tone = RowTag::Tone::Normal;
+};
+struct PreviewLine {
+    std::wstring mono;  // commit hash ...
+    std::wstring text;
+    std::wstring note;  // right-aligned, dimmed
+    wchar_t glyph = 0;  // Segoe MDL2 icon, e.g. folder / document
+};
+struct Preview {
+    std::wstring code;                 // first lines of a text file
+    std::vector<PreviewMeta> meta;     // "Details"
+    std::wstring list_title;           // "Contents" ...
+    std::vector<PreviewLine> list;
+    std::wstring note;                 // dimmed line at the end ("Loading…")
 };
 
 // Type filter in the search header (Ctrl+P / Ctrl+Shift+P): narrows the results to one kind.
@@ -115,6 +137,10 @@ public:
         std::function<std::vector<ListSection>(const Item& parent, std::vector<Item>& actions)> group_actions;
         // Keys that run an action directly from the results ("Alt" "B"), drawn at the right of its row.
         std::function<std::vector<std::wstring>(const Item& parent, const Item& action)> action_keys;
+        // Preview pane of a result. Called while drawing: must not touch the disk.
+        std::function<Preview(const Item& item)> preview;
+        // Ctrl+I turned the preview pane on or off.
+        std::function<void(bool on)> preview_toggled;
     };
 
     bool create(HINSTANCE instance, Callbacks callbacks);
@@ -206,6 +232,8 @@ private:
     void set_type_filter(TypeFilter filter);
     void cycle_type_filter(int delta);
     void set_type_menu(bool open);
+    void toggle_preview();
+    void draw_preview(ID2D1DeviceContext* dc, float top, float bottom);
     bool empty_notice() const;  // "No results" row instead of the list
     void draw_icon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float x, float y, float size);
     void draw_line_edit(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const LineEdit& edit, float* scroll, IDWriteTextFormat* format,
@@ -240,7 +268,7 @@ private:
     bool dark_ = true;
 
     ComPtr<IDWriteTextFormat> fmt_input_, fmt_title_, fmt_subtitle_, fmt_hint_, fmt_letter_, fmt_glyph_, fmt_symbol_, fmt_footer_, fmt_key_,
-        fmt_kind_, fmt_tag_, fmt_alias_, fmt_action_;
+        fmt_kind_, fmt_tag_, fmt_alias_, fmt_action_, fmt_pv_title_, fmt_code_;
     ComPtr<IDWriteInlineObject> ellipsis_title_, ellipsis_subtitle_;
 
     LineEdit edit_;
@@ -277,6 +305,9 @@ private:
         D2D1_RECT_F rect{};  // DIPs, window coordinates
     };
     ActionPanel ap_;
+
+    bool preview_on_ = false;      // the pane is shown (style_.preview at start, Ctrl+I toggles)
+    float list_w_ = 0;             // width of the result list: panel_w_, or 340 beside the preview
 
     TypeFilter type_filter_ = TypeFilter::All;
     TypeCounts type_counts_{};

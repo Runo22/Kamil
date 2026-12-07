@@ -43,6 +43,23 @@
 namespace kamil {
 
 // Everything Kamil knows about one CMake project at a given moment (cached briefly).
+// What the preview pane shows of a file or folder, read on a background thread.
+struct FilePreview {
+    std::wstring path;
+    ULONGLONG tick = 0;          // GetTickCount64() when read
+    bool exists = false;
+    bool dir = false;
+    uint64_t size = 0;
+    FILETIME modified{};
+    bool text = false;           // `head` holds the first lines
+    bool whole = false;          // the file was read completely (line count known)
+    std::wstring head;
+    size_t lines = 0;
+    size_t folders = 0, files = 0;
+    bool truncated = false;      // folder: more entries than were listed
+    std::vector<std::pair<std::wstring, bool>> children;  // first entries: name, is folder
+};
+
 struct ProjectView {
     std::wstring root;
     std::wstring name;
@@ -166,6 +183,9 @@ private:
     std::optional<std::wstring> step_into(const Item& item, const std::wstring& query) const;
     void start_listing(const std::wstring& dir);
     void on_dir_listed(std::unique_ptr<DirListing> listing);
+    // Preview pane (Ctrl+I): built from what is known; files and folders are read in the background.
+    Preview preview_for(const Item& item);
+    void on_file_preview(std::unique_ptr<FilePreview> preview);
     void open_at_line(const std::wstring& file, int line, int column);
 
     // Conan cache and workspaces (app_workspaces.cpp)
@@ -311,6 +331,8 @@ private:
     };
     std::vector<Listed> browse_cache_;          // folders listed last ("C:\x\" typed), newest first
     std::wstring browse_pending_;               // folded folder being listed in the background
+    std::unordered_map<std::wstring, FilePreview> file_previews_;  // by path; refreshed when older than 10 s
+    std::unordered_map<std::wstring, ULONGLONG> preview_pending_;  // path -> tick of the request
     ULONGLONG clip_changed_at_ = 0;             // last WM_CLIPBOARDUPDATE
     bool clip_dirty_ = false, clip_used_ = false;
     std::optional<Item> clip_item_;             // the copied path as a result
