@@ -1234,7 +1234,7 @@ void LauncherWindow::render() {
     float header_right = x0 + panel_w_ - 12.f;  // right end of the header's own controls
     if (mode_ != Mode::Input && mode_ != Mode::Help) header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
     else type_button_ = {};
-    // Context hint at the right: "Complete [Tab]" / "Step into [\]".
+    // Context hint at the right: "Complete [Tab]" / "Browse [\]".
     std::vector<std::wstring> hint_keys;
     if (const std::wstring hint = header_hint(&hint_keys); !hint.empty() && dw && fmt_kind_) {
         ComPtr<IDWriteTextLayout> tl;
@@ -1907,7 +1907,7 @@ std::vector<LauncherWindow::HelpBlock> LauncherWindow::build_help(const Item* it
         }
         return out;
     };
-    // The selected result's own keys first (Alt+B Build, '\' step into ...), in the accent colour.
+    // The selected result's own keys first (Alt+B Build, '\' browse ...), in the accent colour.
     if (item) {
         HelpBlock ctx;
         ctx.title = fmt(loc(L"Selected: {}", L"Seçili öğe: {}"), item->title);
@@ -1917,7 +1917,7 @@ std::vector<LauncherWindow::HelpBlock> LauncherWindow::build_help(const Item* it
                 if (h.action == FooterHint::Do::Quick) ctx.rows.push_back({h.label, {L"Alt", std::wstring(1, h.letter)}, true});
         }
         if (item->kind == ItemKind::Folder || item->kind == ItemKind::Repo)
-            ctx.rows.push_back({loc(L"Step into", L"İçine gir"), {L"\\"}, true});
+            ctx.rows.push_back({loc(L"Browse", L"Göz at"), {L"\\"}, true});
         if (!ctx.rows.empty()) blocks.push_back(std::move(ctx));
     }
     const auto groups = shortcut_groups();
@@ -2314,7 +2314,7 @@ std::wstring LauncherWindow::header_hint(std::vector<std::wstring>* keys) const 
     const Item& item = *hits_[selected_].item;
     if (item.kind == ItemKind::Folder || item.kind == ItemKind::Repo) {
         *keys = {L"\\"};
-        return loc(L"Step into", L"İçine gir");
+        return loc(L"Browse", L"Göz at");
     }
     const std::wstring& completion = item.completion.empty() ? item.title : item.completion;
     if (!edit_.text().empty() && fold(completion) != fold(edit_.text())) {

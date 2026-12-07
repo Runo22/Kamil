@@ -207,7 +207,7 @@ private:
                     bool prominent);
     float keys_width(const std::vector<std::wstring>& keys);
     void set_alt_held(bool held);
-    std::wstring header_hint(std::vector<std::wstring>* keys) const;  // "Complete" + Tab, "Step into" + '\'
+    std::wstring header_hint(std::vector<std::wstring>* keys) const;  // "Complete" + Tab, "Browse" + '\'
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
 
     bool on_key(WPARAM vk, bool alt);

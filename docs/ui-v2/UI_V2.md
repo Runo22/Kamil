@@ -29,7 +29,7 @@ Raycast v2'nin düzeni örnek alındı (aynısı değil). Ölçüler Raycast'in 
 | 7 | **Satır** | başlık üstte, alt başlık altta; sağda `Alt+n` | başlık + alt başlık tek satırda; sağda etiketler (dal, değişiklik, preset), **takma ad çipi**, öğe türü |
 | 8 | **Seçim** | vurgu renginde %26 dolgu, köşe 6 | nötr %10 ön plan dolgusu, köşe 8; vurgu rengi eşleşen harflerde kalır |
 | 9 | **Bölüm başlıkları** | yok | boş aramada "Muhtemelen şimdi" / "Son kullanılanlar"; aramada tek "Sonuçlar" + sayı (öğrenen sıralama bozulmaz) |
-| 10 | **Başlık ipucu** | yok | seçime göre "Tamamla Tab" ya da "İçine gir \" |
+| 10 | **Başlık ipucu** | yok | seçime göre "Tamamla Tab" ya da "Göz at \" (ilk adı "İçine gir"di; argo çağrıştırdığı için değişti) |
 | 11 | **Kapsam çipi** | yok | klasörde gezinirken / girdi isterken başlıkta çip + solda geri oku |
 | 12 | **F1 kısayol sayfası** | yok | seçili öğenin kısayolları en üstte, sonra Genel / Gezinme / Görünüm |
 | 13 | **Bildirim** | tray balonu | "Yol kopyalandı" gibi kısa sonuçlar alt çubukta 2 sn |
@@ -117,6 +117,19 @@ Para birimi **yok** (offline, kur verisi gerekir). Arama kutusuna yazılan ifade
 - Belirsiz kısaltmalar: `m` = metre (dakika değil), `nm` = deniz mili (nanometre değil), `mi` = kara mili.
 - Bir ifade dönüşüm gibi görünse de başka sonuçlar listelenmeye devam eder (kart sadece en üste eklenir).
 - Sonuç kopyalanırken ondalık ayırıcı `general.language`'e göre (`tr`: virgül).
+
+## Son adım: agent'larla review
+
+Her şey bitip yeni özellikler de eklenince UI'ı ve özellikleri test eden agent'lar çalıştırılır. Yorumlarına göre
+**fazla** olan, **eksik** kalan ve **daha güzel olabilecek** noktalar çıkarılır, sonra birlikte seçilir.
+
+- Tasarım prototiple ya da Raycast'le **birebir aynı olmak zorunda değil**. Özde benzese de Kamil'in kullanımı farklı
+  (geliştirici: proje, VS build/debug, COM port, dosya:satır). Raycast, güzel göründüğü için tasarım fikri olarak
+  önerildi; review onu da fikir kaynağı olarak incelesin.
+- Eski listede **en çok kullanılan öğenin en üstte** olması iyiydi. Yeni düzen (Muhtemelen şimdi / Son kullanılanlar,
+  dönüşüm kartı en üstte) ondan daha iyiyse değişebilir; değilse geri dönülür. Review bunu özellikle değerlendirsin.
+- `\` ipucunun adı "İçine gir"di; argo çağrıştırdığı için "Göz at" oldu. Başka metinlerde de benzer çağrışım
+  varsa review yakalasın.
 
 ## Daha sonra düşünülebilecek özellikler
 

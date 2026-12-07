@@ -135,7 +135,7 @@ Schema build() {
                      Value::List{"node_modules", "__pycache__", "venv", "out", "build", "bin", "obj", "packages", "dist"},
                      {"Skipped folders", "Aranmayacak klasörler"},
                      {"Folder names (patterns) not entered while indexing; names starting with '.' are always skipped",
-                      "Dosya indekslenirken içine girilmeyecek klasör adları (desen); '.' ile başlayanlar zaten atlanır"});
+                      "Dosya indekslenirken taranmayacak klasör adları (desen); '.' ile başlayanlar zaten atlanır"});
         d.apply = Apply::Reindex;
         s.add(std::move(d));
     }
@@ -235,7 +235,7 @@ Schema build() {
     {
         auto d = def(keys::kScanExclude, Kind::GlobList, Value::List{"node_modules", "out", "build", "bin", "obj", "__pycache__", "venv", "packages"},
                      {"Skipped folders", "Taranmayacak klasörler"},
-                     {"Folder names (patterns) not entered while looking for repositories", "Depo ararken içine girilmeyecek klasör adları (desen)"});
+                     {"Folder names (patterns) not entered while looking for repositories", "Depo ararken taranmayacak klasör adları (desen)"});
         d.apply = Apply::Reindex;
         s.add(std::move(d));
     }
