@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "core/fuzzy.h"
+#include "core/help.h"
 #include "core/hotkey.h"
 #include "core/i18n.h"
 #include "core/text.h"
@@ -377,6 +378,13 @@ void LauncherWindow::layout() {
     panel_h_ = input_h_ + (view_h_ > 0 ? 1.f + 2.f * pad_ + view_h_ : 0.f) + footer_h_;
     // The preview needs room even for a single result.
     if (preview_on_) panel_h_ = std::max(panel_h_, input_h_ + 1.f + 2.f * pad_ + max_view + footer_h_);
+    if (mode_ == Mode::Help) {
+        // The prototype's spacing when it fits the monitor's work area, else tighter rows
+        // (1280x720 DIP, i.e. 1080p at 150%, cannot hold the full page otherwise).
+        const float avail = static_cast<float>(work_px_.bottom - work_px_.top) / px(1.f) - 8.f;
+        help_compact_ = work_px_.bottom > work_px_.top && input_h_ + 1.f + help_height(help_blocks_) + footer_h_ > avail;
+        panel_h_ = input_h_ + 1.f + help_height(help_blocks_, 0, help_compact_) + footer_h_;
+    }
 
     // Floating action panel: 360 wide above the footer, its search field at the bottom. The window
     // grows to fit it (a short result list must not cut it off).
@@ -406,7 +414,12 @@ void LauncherWindow::layout() {
     }
 
     // Swap chain sized for the largest window, so result changes never reallocate buffers.
-    const float max_h = std::max({input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max, input_h_ + 4.f + menu_h}) + footer_h_;
+    static const std::vector<HelpBlock> no_blocks;
+    const float help_max = help_height(help_blocks_.empty() ? no_blocks : help_blocks_, 8) +
+                           (help_blocks_.empty() ? help_height(const_cast<LauncherWindow*>(this)->build_help(nullptr)) : 0.f);
+    const float max_h =
+        std::max({input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max, input_h_ + 4.f + menu_h, input_h_ + 1.f + help_max}) +
+        footer_h_;
     renderer_.ensure_size(static_cast<UINT>(std::ceil(px(static_cast<float>(style_.width) + 170.f + 2 * margin_))),
                           static_cast<UINT>(std::ceil(px(max_h + 2 * margin_))));
 }
@@ -416,7 +429,13 @@ size_t LauncherWindow::first_visible_row() const { return first_visible(entries_
 void LauncherWindow::place_window() {
     const int w = static_cast<int>(std::ceil(px(panel_w_ + 2 * margin_)));
     const int h = static_cast<int>(std::ceil(px(panel_h_ + 2 * margin_)));
-    SetWindowPos(hwnd_, HWND_TOPMOST, origin_px_.x, origin_px_.y, w, h, SWP_NOACTIVATE);
+    // A tall window (F1 page) moves up so its panel stays inside the work area.
+    int y = origin_px_.y;
+    if (work_px_.bottom > work_px_.top) {
+        const int m = static_cast<int>(std::round(px(margin_)));
+        y = std::max(std::min(y, static_cast<int>(work_px_.bottom) - h + m), static_cast<int>(work_px_.top) - m);
+    }
+    SetWindowPos(hwnd_, HWND_TOPMOST, origin_px_.x, y, w, h, SWP_NOACTIVATE);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -431,6 +450,10 @@ void LauncherWindow::show() {
     update_dpi(static_cast<float>(dx));
 
     type_filter_ = TypeFilter::All;  // a filter left on would hide what the user looks for next time
+    if (mode_ == Mode::Help) {
+        mode_ = Mode::Results;
+        help_blocks_.clear();
+    }
     type_menu_open_ = false;
     if (mode_ != Mode::Results) {  // never reopen inside the action panel
         mode_ = Mode::Results;
@@ -450,14 +473,15 @@ void LauncherWindow::show() {
     } else if (cb_.query_changed) {
         cb_.query_changed(edit_.text());  // refresh "frequent" list
     }
-    selected_ = 0;
-    scroll_y_ = 0;
-    layout();
-
     MONITORINFO mi{};
     mi.cbSize = sizeof(mi);
     GetMonitorInfoW(mon, &mi);
     const RECT& work = mi.rcWork;
+    work_px_ = work;
+    selected_ = 0;
+    scroll_y_ = 0;
+    layout();
+
     const int panel_w = static_cast<int>(std::round(px(panel_w_)));
     const int x = work.left + ((work.right - work.left) - panel_w) / 2 - static_cast<int>(std::round(px(margin_)));
     const int y = work.top + (work.bottom - work.top) * style_.position / 100 - static_cast<int>(std::round(px(margin_)));
@@ -494,7 +518,7 @@ void LauncherWindow::restart_caret() {
 // Results
 
 void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection> sections) {
-    if (mode_ != Mode::Results) return;  // refreshed when the action panel closes
+    if (mode_ == Mode::Actions || mode_ == Mode::Input) return;  // refreshed when the action panel closes
     hits_ = std::move(hits);
     sections_ = std::move(sections);
     selected_ = 0;
@@ -713,6 +737,7 @@ void LauncherWindow::complete() {
 void LauncherWindow::on_char(wchar_t ch) {
     if (ch < 0x20 || ch == 0x7F) return;  // control characters are handled in on_key
     if (key_down(VK_CONTROL) && !key_down(VK_MENU)) return;  // Ctrl+letter shortcuts (AltGr = Ctrl+Alt is text)
+    if (mode_ == Mode::Help) leave_help();  // typing on the F1 page goes back to the search
     // '\' at the end of the search steps into the selected folder (its contents are listed).
     if (ch == L'\\' && mode_ == Mode::Results && cb_.step_into && selected_ < hits_.size() && !edit_.has_selection() &&
         edit_.caret() == edit_.text().size()) {
@@ -736,6 +761,14 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
     LineEdit& edit = active_edit();
     const size_t count = panel ? ap_.hits.size() : hits_.size();
     const size_t sel = panel ? ap_.selected : selected_;
+
+    if (mode_ == Mode::Help) {  // F1 page: F1, Esc or Enter go back; Ctrl+I still toggles the preview
+        if (vk == VK_F1 || vk == VK_ESCAPE || vk == VK_RETURN || vk == VK_BACK) {
+            leave_help();
+            return true;
+        }
+        if (!(ctrl && vk != VK_CONTROL)) return vk != VK_SHIFT && vk != VK_CONTROL && vk != VK_MENU;
+    }
 
     // The user's command shortcuts (settings.yaml → commands: hotkey) work only here, in the window.
     if (cb_.command_hotkey && mode_ == Mode::Results && vk != VK_CONTROL && vk != VK_MENU && vk != VK_SHIFT && vk != VK_LWIN && vk != VK_RWIN) {
@@ -903,17 +936,26 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
                 toggle_preview();
                 return true;
             case 'K':
-                if (mode_ == Mode::Results) open_actions();
-                else close_actions();
+                if (mode_ == Mode::Results || mode_ == Mode::Help) {
+                    leave_help();
+                    open_actions();
+                } else {
+                    close_actions();
+                }
                 return true;
             default:
                 break;
         }
     }
+    if (vk == VK_F1 && !ctrl && !shift) {
+        enter_help();
+        return true;
+    }
     return false;
 }
 
 int LauncherWindow::row_at(int x_px, int y_px) const {
+    if (mode_ == Mode::Help) return -1;
     const float x = static_cast<float>(x_px) * 96.f / dpi_ - margin_;
     const float y = static_cast<float>(y_px) * 96.f / dpi_ - margin_;
     if (x < 0 || x > list_w_) return -1;
@@ -1184,7 +1226,7 @@ void LauncherWindow::render() {
     }
     const float text_x = x0 + 52.f;
     float header_right = x0 + panel_w_ - 12.f;  // right end of the header's own controls
-    if (mode_ != Mode::Input) header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
+    if (mode_ != Mode::Input && mode_ != Mode::Help) header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
     else type_button_ = {};
     // Context hint at the right: "Complete [Tab]" / "Step into [\]".
     std::vector<std::wstring> hint_keys;
@@ -1220,8 +1262,13 @@ void LauncherWindow::render() {
         brush->SetColor(pal_.divider);
         dc->FillRectangle(D2D1::RectF(x0 + 1.f, y0 + input_h_, x0 + panel_w_ - 1.f, y0 + input_h_ + 1.f), brush.Get());
     }
+    if (mode_ == Mode::Help) {
+        brush->SetColor(pal_.divider);
+        dc->FillRectangle(D2D1::RectF(x0 + 1.f, y0 + input_h_, x0 + panel_w_ - 1.f, y0 + input_h_ + 1.f), brush.Get());
+        draw_help(dc, y0 + input_h_ + 1.f);
+    }
     const float list_top = y0 + input_h_ + 1.f + pad_;
-    if (empty_notice() && fmt_title_ && dw) {
+    if (mode_ != Mode::Help && empty_notice() && fmt_title_ && dw) {
         std::wstring msg = loc(L"No results", L"Sonuç yok");
         if (type_filter_ != TypeFilter::All)
             msg += fmt(loc(L"  ·  filter: {} (Ctrl+P changes it)", L"  ·  filtre: {} (Ctrl+P ile değiştir)"), type_filter_name(type_filter_));
@@ -1234,7 +1281,7 @@ void LauncherWindow::render() {
             dc->DrawTextLayout(D2D1::Point2F(text_x, list_top + (row_h_ - m.height) / 2.f), tl.Get(), brush.Get());
         }
     }
-    if (!entries_.empty()) {
+    if (mode_ != Mode::Help && !entries_.empty()) {
         dc->PushAxisAlignedClip(D2D1::RectF(x0, list_top, x0 + list_w_, list_top + view_h_), D2D1_ANTIALIAS_MODE_ALIASED);
         for (const auto& e : entries_) {
             const float ey = list_top + e.y - scroll_y_;
@@ -1256,7 +1303,7 @@ void LauncherWindow::render() {
             if (fade) dc->FillRectangle(D2D1::RectF(x0 + 1.f, top, x0 + list_w_ - 1.f, bottom), fade.Get());
         }
     }
-    if (preview_on_) {
+    if (preview_on_ && mode_ != Mode::Help) {
         brush->SetColor(pal_.divider);
         dc->FillRectangle(D2D1::RectF(x0 + list_w_, y0 + input_h_ + 1.f, x0 + list_w_ + 1.f, y0 + panel_h_ - footer_h_), brush.Get());
         draw_preview(dc, y0 + input_h_ + 1.f, y0 + panel_h_ - footer_h_);
@@ -1842,6 +1889,123 @@ void LauncherWindow::draw_preview(ID2D1DeviceContext* dc, float top, float botto
     dc->PopAxisAlignedClip();
 }
 
+std::vector<LauncherWindow::HelpBlock> LauncherWindow::build_help(const Item* item) {
+    std::vector<HelpBlock> blocks;
+    auto split = [](std::string_view keys) {
+        std::vector<std::wstring> out;
+        while (!keys.empty()) {
+            const size_t sp = keys.find(' ');
+            out.push_back(widen(keys.substr(0, sp)));
+            keys = sp == std::string_view::npos ? std::string_view() : keys.substr(sp + 1);
+        }
+        return out;
+    };
+    // The selected result's own keys first (Alt+B Build, '\' step into ...), in the accent colour.
+    if (item) {
+        HelpBlock ctx;
+        ctx.title = fmt(loc(L"Selected: {}", L"Seçili öğe: {}"), item->title);
+        if (cb_.footer) {
+            const Footer f = cb_.footer(item, nullptr);
+            for (const auto& h : f.hints)
+                if (h.action == FooterHint::Do::Quick) ctx.rows.push_back({h.label, {L"Alt", std::wstring(1, h.letter)}, true});
+        }
+        if (item->kind == ItemKind::Folder || item->kind == ItemKind::Repo)
+            ctx.rows.push_back({loc(L"Step into", L"İçine gir"), {L"\\"}, true});
+        if (!ctx.rows.empty()) blocks.push_back(std::move(ctx));
+    }
+    const auto groups = shortcut_groups();
+    for (size_t g = 0; g < groups.size(); ++g) {
+        HelpBlock b;
+        b.title = widen(loc(groups[g].title_en, groups[g].title_tr));
+        for (const auto& k : shortcuts())
+            if (k.group == g) b.rows.push_back({widen(loc(k.label_en, k.label_tr)), split(k.keys), false});
+        blocks.push_back(std::move(b));
+    }
+    return blocks;
+}
+
+LauncherWindow::HelpMetrics LauncherWindow::help_metrics(bool compact) const {
+    // Prototype: 10 above a heading, rows 28 high with 6 between them. Compact: 24 and 2.
+    if (compact) return {6.f, std::round(s(17.f)), 2.f, std::round(s(24.f)), 2.f};
+    return {10.f, std::round(s(18.f)), 4.f, std::round(s(28.f)), 6.f};
+}
+
+float LauncherWindow::help_height(const std::vector<HelpBlock>& blocks, size_t extra_rows, bool compact) const {
+    // Two columns; a heading spans both.
+    const HelpMetrics hm = help_metrics(compact);
+    const float heading = hm.heading_top + hm.heading_h + hm.heading_gap, pitch = hm.row_h + hm.row_gap;
+    float h = 4.f + (compact ? 10.f : 16.f);
+    for (const auto& b : blocks) h += heading + static_cast<float>((b.rows.size() + 1) / 2) * pitch;
+    if (extra_rows) h += heading + static_cast<float>((extra_rows + 1) / 2) * pitch;
+    return h;
+}
+
+void LauncherWindow::enter_help() {
+    if (mode_ == Mode::Input) return;
+    if (mode_ == Mode::Actions) close_actions();
+    type_menu_open_ = false;
+    const Item* item = selected_ < hits_.size() ? hits_[selected_].item : nullptr;
+    help_blocks_ = build_help(item);
+    help_item_title_ = item ? item->title : std::wstring();
+    mode_ = Mode::Help;
+    layout();
+    if (visible()) {
+        place_window();
+        render();
+    }
+}
+
+void LauncherWindow::leave_help() {
+    if (mode_ != Mode::Help) return;
+    mode_ = Mode::Results;
+    help_blocks_.clear();
+    layout();
+    ensure_visible();
+    if (visible()) {
+        place_window();
+        render();
+    }
+}
+
+void LauncherWindow::draw_help(ID2D1DeviceContext* dc, float top) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->CreateSolidColorBrush(pal_.text, &brush);
+    if (!brush || !dw || !fmt_kind_ || !fmt_action_) return;
+    const float left = margin_ + 20.f, right = margin_ + panel_w_ - 20.f, gap = 28.f;
+    const float col_w = (right - left - gap) / 2.f;
+    const HelpMetrics hm = help_metrics(help_compact_);
+    const float heading_h = hm.heading_h, row_h = hm.row_h, pitch = row_h + hm.row_gap;
+    float y = top + 4.f;
+    for (const auto& b : help_blocks_) {
+        y += hm.heading_top;
+        ComPtr<IDWriteTextLayout> title;
+        dw->CreateTextLayout(b.title.c_str(), static_cast<UINT32>(b.title.size()), fmt_kind_.Get(), right - left, heading_h, &title);
+        if (title) {
+            brush->SetColor(pal_.text_secondary);
+            dc->DrawTextLayout(D2D1::Point2F(left, y), title.Get(), brush.Get());
+        }
+        y += heading_h + hm.heading_gap;
+        for (size_t i = 0; i < b.rows.size(); ++i) {
+            const HelpRow& r = b.rows[i];
+            const float x = left + static_cast<float>(i % 2) * (col_w + gap);
+            const float mid = y + static_cast<float>(i / 2) * pitch + row_h / 2.f;
+            const float kw = keys_width(r.keys);
+            draw_keys(dc, brush.Get(), r.keys, x + col_w - kw, mid, false);
+            ComPtr<IDWriteTextLayout> label;
+            dw->CreateTextLayout(r.label.c_str(), static_cast<UINT32>(r.label.size()), fmt_action_.Get(), std::max(10.f, col_w - kw - 12.f), row_h,
+                                 &label);
+            if (label) {
+                DWRITE_TEXT_METRICS m{};
+                label->GetMetrics(&m);
+                brush->SetColor(r.context ? pal_.accent_text : pal_.text);
+                dc->DrawTextLayout(D2D1::Point2F(x, mid - m.height / 2.f), label.Get(), brush.Get());
+            }
+        }
+        y += static_cast<float>((b.rows.size() + 1) / 2) * pitch;
+    }
+}
+
 void LauncherWindow::draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y) {
     IDWriteFactory* dw = renderer_.dwrite();
     if (!dw || !fmt_kind_ || !fmt_tag_) return;
@@ -2110,7 +2274,11 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
     if (cb_.footer) {
         const Item* sel = mode_ == Mode::Actions ? (ap_.selected < ap_.hits.size() ? ap_.hits[ap_.selected].item : nullptr)
                                                  : (selected_ < hits_.size() ? hits_[selected_].item : nullptr);
-        footer_ = cb_.footer(sel, mode_ != Mode::Results ? &action_parent_ : nullptr);
+        footer_ = cb_.footer(sel, mode_ == Mode::Actions || mode_ == Mode::Input ? &action_parent_ : nullptr);
+        if (mode_ == Mode::Help) {
+            footer_.left = help_item_title_.empty() ? std::wstring(L"Kamil") : fmt(loc(L"Selected: {}", L"Seçili öğe: {}"), help_item_title_);
+            footer_.hints = {{L"Esc", loc(L"Back", L"Geri"), Do::Back}};
+        }
         if (mode_ == Mode::Input)
             footer_.hints = {{L"Enter", loc(L"Save", L"Kaydet"), Do::Activate}, {L"Esc", loc(L"Cancel", L"İptal"), Do::Back}};
     }
@@ -2201,7 +2369,7 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
     if (mode_ == Mode::Results)
         for (const auto& h : footer_.hints)
             if (h.action == Do::Quick) quick.push_back(&h);
-    if (alt_held_ && mode_ != Mode::Input) {
+    if (alt_held_ && mode_ != Mode::Input && mode_ != Mode::Help) {
         float x = left_x;
         if (quick.empty()) {
             if (auto tl = layout_text(loc(L"Alt+1…9: open that row", L"Alt+1…9: satırı doğrudan aç"), std::max(10.f, left_r - x))) {

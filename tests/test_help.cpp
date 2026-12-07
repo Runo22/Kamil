@@ -22,6 +22,20 @@ TEST(help_examples_are_valid_settings) {
     CHECK(examples >= 8);
 }
 
+TEST(help_shortcuts) {
+    // The F1 page and the "keys" section of Kamil: Help come from one list.
+    CHECK(shortcuts().size() >= 15);
+    for (const auto& k : shortcuts()) {
+        CHECK(k.group < shortcut_groups().size());
+        CHECK(*k.label_en && *k.label_tr && *k.keys);
+    }
+    for (bool tr : {false, true}) {
+        const std::string page = help_html(tr, "1");
+        CHECK(page.find("<section id=\"keys\">") != std::string::npos);
+        for (const auto& k : shortcuts()) CHECK(page.find(tr ? k.label_tr : k.label_en) != std::string::npos);
+    }
+}
+
 TEST(help_page) {
     std::set<std::string> ids;
     for (const auto& t : help_topics()) {

@@ -20,6 +20,21 @@ struct HelpTopic {
 
 std::span<const HelpTopic> help_topics();
 
+// Keys of the search window, by group: the F1 page and the first section of Kamil: Help are
+// both drawn from this list.
+struct ShortcutGroup {
+    const char* title_en;
+    const char* title_tr;
+};
+struct Shortcut {
+    size_t group;  // index into shortcut_groups()
+    const char* label_en;
+    const char* label_tr;
+    const char* keys;  // key caps separated by spaces: "Shift ↵", "Alt 1…9"
+};
+std::span<const ShortcutGroup> shortcut_groups();
+std::span<const Shortcut> shortcuts();
+
 // The whole page: self-contained HTML (no network), light and dark, a filter box, copy buttons.
 std::string help_html(bool turkish, std::string_view version);
 
