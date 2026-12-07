@@ -19,6 +19,7 @@
 #include "core/help.h"
 #include "core/settings_schema.h"
 #include "core/text.h"
+#include "core/units.h"
 #include "platform/process.h"
 #include "platform/system_theme.h"
 
@@ -522,16 +523,37 @@ void App::rebuild_items() {
     run_query(launcher_.query());  // the launcher holds pointers into items_: refresh them now
 }
 
+namespace {
+
+// Seconds east of UTC at a Unix time, daylight saving included (Windows time zone settings).
+long local_utc_offset(int64_t unix_seconds) {
+    ULARGE_INTEGER u{};
+    u.QuadPart = static_cast<ULONGLONG>(unix_seconds + 11644473600LL) * 10000000ULL;
+    FILETIME ft{u.LowPart, u.HighPart};
+    SYSTEMTIME utc{}, local{};
+    if (!FileTimeToSystemTime(&ft, &utc) || !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &local)) return 0;
+    FILETIME lf{};
+    if (!SystemTimeToFileTime(&local, &lf)) return 0;
+    ULARGE_INTEGER l{};
+    l.LowPart = lf.dwLowDateTime;
+    l.HighPart = lf.dwHighDateTime;
+    return static_cast<long>((static_cast<LONGLONG>(l.QuadPart) - static_cast<LONGLONG>(u.QuadPart)) / 10000000LL);
+}
+
+}  // namespace
+
 void App::run_query(const std::wstring& query) {
     LARGE_INTEGER t0, t1, freq;
     QueryPerformanceCounter(&t0);
     search_options_.now_unix = now_unix();
     std::vector<Hit> hits;
+    bool plain_search = false;
     // "main.cpp:120" opens a file at a line; "C:\x\" lists a folder; otherwise the normal search.
     if (!spell_query(query, hits) && !location_query(query, hits) && !browse_query(query, hits)) {
         if (!conan_query(query, hits)) {
             hits = search(items_, query, usage_, search_options_);
             add_file_hits(query, hits);
+            plain_search = true;
         }
         if (trim(std::wstring_view(query)).empty()) add_clipboard_hit(hits);
     }
@@ -548,6 +570,28 @@ void App::run_query(const std::wstring& query) {
         hits.erase(std::remove_if(hits.begin(), hits.end(), [&](const Hit& h) { return type_filter_of(h.item->kind) != filter; }), hits.end());
     launcher_.set_type_counts(counts);
 
+    // "120 kt", "0x1F", "1733600000": a conversion card above the results (only under "All").
+    std::optional<Conversion> card;
+    if (plain_search && filter == TypeFilter::All) {
+        ConversionOptions options;
+        options.decimal_comma = language() == Lang::Tr;
+        options.utc_offset = &local_utc_offset;
+        card = convert(query, options);
+    }
+    if (card) {
+        Item it;
+        it.kind = ItemKind::Conversion;
+        it.key = L"convert:";
+        it.title = card->input;
+        it.subtitle = card->input_name;
+        it.target = card->copy;
+        it.completion = card->result;
+        it.glyph = 0xE8AB;  // MDL2 Switch
+        conv_item_ = std::move(it);
+        conv_ = card;
+        hits.insert(hits.begin(), Hit{&*conv_item_, 0, {}});
+    }
+
     // Headings: the empty list is "most likely now" + "recently used"; a search is one "Results"
     // group in the learned order (grouping by kind would undo the ranking).
     std::vector<ListSection> sections;
@@ -561,16 +605,23 @@ void App::run_query(const std::wstring& query) {
         if (split > start) sections.push_back({start, loc(L"Most likely now", L"Muhtemelen şimdi")});
         if (split < hits.size()) sections.push_back({split, loc(L"Recently used", L"Son kullanılanlar")});
     } else if (!hits.empty()) {
+        const size_t first = card ? 1 : 0;
+        if (card) sections.push_back({0, loc(L"Conversion", L"Dönüşüm")});
         const std::wstring title = filter == TypeFilter::All ? std::wstring(loc(L"Results", L"Sonuçlar")) : std::wstring(type_filter_name(filter));
-        sections.push_back({0, title, std::to_wstring(hits.size())});
+        if (hits.size() > first) sections.push_back({first, title, std::to_wstring(hits.size() - first)});
     }
-    launcher_.set_results(std::move(hits), std::move(sections));
+    launcher_.set_results(std::move(hits), std::move(sections), std::move(card));
 }
 
 // ---------------------------------------------------------------------------------------------
 // Actions
 
 void App::on_activate(const Item& item, LaunchMode mode) {
+    if (item.kind == ItemKind::Conversion) {  // Enter copies the result
+        copy_to_clipboard(hwnd_, item.target);
+        launcher_.hide();
+        return;
+    }
     if (search_options_.learning && item.key.rfind(L"spell:", 0) != 0) {  // "yaz <word>" results are not learned
         usage_.record(item.key, fold(trim(std::wstring_view(launcher_.query()))), now_unix());
         schedule_usage_save();
@@ -865,6 +916,11 @@ std::vector<Item> App::actions_for(const Item& item) const {
             }
             break;
         }
+        case ItemKind::Conversion:
+            if (conv_)
+                for (const auto& [unit, value] : conv_->table)
+                    actions.push_back(make_action(L"copy-value:" + value, fmt(loc(L"Copy {}", L"{} kopyala"), value), {}, kGlyphCopy, unit));
+            break;
         case ItemKind::Command:
             if (workspace_of(item)) {
                 actions = workspace_actions(item);
@@ -900,6 +956,11 @@ std::vector<Item> App::actions_for(const Item& item) const {
 }
 
 void App::run_action(const Item& parent, const std::wstring& action) {
+    if (parent.kind == ItemKind::Conversion) {  // Ctrl+K on the card: copy one of the equivalents
+        if (action.rfind(L"copy-value:", 0) == 0) copy_to_clipboard(hwnd_, action.substr(11));
+        launcher_.hide();
+        return;
+    }
     if (search_options_.learning) {
         usage_.record(parent.key, {}, now_unix());
         schedule_usage_save();
@@ -1110,6 +1171,10 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
                                                {L"Alt+R", loc(L"Run", L"Çalıştır"), Do::Quick, L'R'}});
             break;
         }
+        case ItemKind::Conversion:
+            f.left = with_job(conv_ && !conv_->result_note.empty() ? conv_->result + L"  ·  " + conv_->result_note : std::wstring());
+            f.hints = {{L"Enter", loc(L"Copy result", L"Sonucu kopyala"), Do::Activate}, {L"Ctrl+K", loc(L"Copy other", L"Diğerini kopyala"), Do::Actions}};
+            break;
         case ItemKind::Command:
             f.left = with_job(selected->subtitle);
             if (workspace_of(*selected)) f.hints = {{L"Enter", loc(L"Open all", L"Hepsini aç"), Do::Activate}, more};

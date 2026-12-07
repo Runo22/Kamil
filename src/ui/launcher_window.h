@@ -11,6 +11,7 @@
 
 #include "core/line_edit.h"
 #include "core/search.h"
+#include "core/units.h"
 #include "platform/icon_loader.h"
 #include "platform/shell.h"
 #include "ui/renderer.h"
@@ -147,7 +148,8 @@ public:
     void destroy();
 
     void apply_style(const LauncherStyle& style);
-    void set_results(std::vector<Hit> hits, std::vector<ListSection> sections = {});
+    // `card`: a conversion drawn as a large card in place of the first hit (ItemKind::Conversion).
+    void set_results(std::vector<Hit> hits, std::vector<ListSection> sections = {}, std::optional<Conversion> card = std::nullopt);
     void on_icon(const IconResult& icon);
     void on_system_theme_changed();
     void clear_icons();
@@ -224,6 +226,7 @@ private:
     void place_window();
     void render();
     void draw_row(ID2D1DeviceContext* dc, size_t index, float y);
+    void draw_card(ID2D1DeviceContext* dc, size_t index, float y);
     void draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y);
     void draw_panel(ID2D1DeviceContext* dc);
     void draw_raised(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RECT_F rect);  // shadow, surface, border
@@ -286,7 +289,7 @@ private:
     bool dark_ = true;
 
     ComPtr<IDWriteTextFormat> fmt_input_, fmt_title_, fmt_subtitle_, fmt_hint_, fmt_letter_, fmt_glyph_, fmt_symbol_, fmt_footer_, fmt_key_,
-        fmt_kind_, fmt_tag_, fmt_alias_, fmt_action_, fmt_pv_title_, fmt_code_;
+        fmt_kind_, fmt_tag_, fmt_alias_, fmt_action_, fmt_pv_title_, fmt_code_, fmt_card_, fmt_card_small_;
     ComPtr<IDWriteInlineObject> ellipsis_title_, ellipsis_subtitle_;
 
     LineEdit edit_;
@@ -325,6 +328,8 @@ private:
     ActionPanel ap_;
 
     std::vector<HelpBlock> help_blocks_;  // Mode::Help
+    std::optional<Conversion> card_;      // drawn for the ItemKind::Conversion hit
+    float card_h_ = 0;
     bool help_compact_ = false;           // tighter rows when the page would not fit the screen
     std::wstring help_item_title_;
     bool preview_on_ = false;      // the pane is shown (style_.preview at start, Ctrl+I toggles)
