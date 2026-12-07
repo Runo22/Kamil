@@ -195,6 +195,29 @@ TEST(search_empty_query_shows_frequent) {
     CHECK(hits[0].item->title == L"Notepad");
 }
 
+TEST(empty_search_recent_group) {
+    auto items = sample_items();
+    UsageStore usage;
+    SearchOptions opt;
+    const int64_t t = 1'800'000'000;
+    opt.now_unix = t;
+    for (int i = 0; i < 5; ++i) usage.record(L"app:Notepad", L"", t - 3600);  // frequent, used an hour ago
+    for (int i = 0; i < 3; ++i) usage.record(L"app:Tera Term", L"", t - 7200);
+    usage.record(L"app:Windows Terminal", L"", t - 600);  // once, 10 minutes ago
+    usage.record(L"app:Visual Studio Code", L"", t - 60);  // once, a minute ago
+    auto hits = search(items, L"", usage, opt);
+    CHECK_EQ(hits.size(), 4u);
+    const size_t split = order_recent(hits, usage, 0, 2);
+    CHECK_EQ(split, 2u);
+    CHECK(hits[0].item->title == L"Notepad");  // frequent group keeps the frecency order
+    CHECK(hits[1].item->title == L"Tera Term");
+    CHECK(hits[2].item->title == L"Visual Studio Code");  // recent group: last use first
+    CHECK(hits[3].item->title == L"Windows Terminal");
+    CHECK_EQ(order_recent(hits, usage, 0, 10), 4u);  // fewer hits than `frequent`: no recent group
+    CHECK_EQ(usage.last_used(L"app:Notepad"), t - 3600);
+    CHECK_EQ(usage.last_used(L"app:none"), int64_t{0});
+}
+
 TEST(search_alias) {
     auto items = sample_items();
     UsageStore usage;

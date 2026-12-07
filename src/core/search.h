@@ -57,6 +57,11 @@ bool add_unique_hit(std::vector<Hit>& hits, Hit hit);
 // (case and accent insensitive); nullopt for any other query ("conanfile", "my conan").
 std::optional<std::wstring> scoped_query(std::wstring_view query, std::wstring_view scope);
 
+// The empty search shows two groups: the first `frequent` hits after `start` keep their frecency
+// order ("most likely now"), the rest are ordered by last use, most recent first ("recently used").
+// Returns the index where the recent group starts (hits.size() when it is empty).
+size_t order_recent(std::vector<Hit>& hits, const UsageStore& usage, size_t start, size_t frequent);
+
 // Ranks `items` for `query`. Score = fuzzy match + learned affinity + frecency (+ alias boost).
 // With an empty query it returns the most frequently/recently used items.
 std::vector<Hit> search(std::span<const Item> items, std::wstring_view query, const UsageStore& usage,

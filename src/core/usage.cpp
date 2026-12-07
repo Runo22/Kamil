@@ -51,6 +51,11 @@ double UsageStore::frecency(std::wstring_view item_key, int64_t now) const {
     return it == frecency_.end() ? 0.0 : decayed(it->second, now);
 }
 
+int64_t UsageStore::last_used(std::wstring_view item_key) const {
+    auto it = frecency_.find(std::wstring(item_key));
+    return it == frecency_.end() ? 0 : it->second.last;
+}
+
 double UsageStore::affinity(std::wstring_view folded_query, std::wstring_view item_key, int64_t now) const {
     const std::wstring_view q = trim(folded_query);
     if (q.empty()) return 0.0;

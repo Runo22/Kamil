@@ -68,6 +68,14 @@ bool add_unique_hit(std::vector<Hit>& hits, Hit hit) {
     return true;
 }
 
+size_t order_recent(std::vector<Hit>& hits, const UsageStore& usage, size_t start, size_t frequent) {
+    const size_t split = std::min(hits.size(), start + frequent);
+    std::stable_sort(hits.begin() + static_cast<std::ptrdiff_t>(split), hits.end(), [&](const Hit& a, const Hit& b) {
+        return usage.last_used(a.item->key) > usage.last_used(b.item->key);
+    });
+    return split;
+}
+
 std::vector<Hit> search(std::span<const Item> items, std::wstring_view query, const UsageStore& usage,
                         const SearchOptions& opt) {
     std::vector<Hit> hits;
