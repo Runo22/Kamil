@@ -19,6 +19,16 @@ TEST(utf8_roundtrip) {
     CHECK_EQ(widen("\xC3"), std::wstring(1, static_cast<wchar_t>(0xFFFD)));  // truncated sequence
 }
 
+TEST(text_preview_detects_text) {
+    CHECK_EQ(*text_preview("a\tb\r\nc\n", true), std::wstring(L"a    b\nc"));
+    CHECK(!text_preview(std::string("MZ\x90\0\x03", 5), true));  // NUL: binary
+    CHECK_EQ(*text_preview("\xEF\xBB\xBFg\xC3\xBCn", true), std::wstring(L"g\u00FCn"));  // BOM dropped
+    CHECK_EQ(*text_preview(std::string("\xFF\xFEh\0i\0", 6), true), std::wstring(L"hi"));  // UTF-16 LE
+    CHECK_EQ(*text_preview("one\ntwo\nthr", false), std::wstring(L"one\ntwo"));  // cut-off last line left out
+    CHECK_EQ(*text_preview("1\n2\n3\n4", true, 2), std::wstring(L"1\n2"));
+    CHECK_EQ(*text_preview("caf\xE9 au lait", true), std::wstring(L"caf\u00E9 au lait"));  // not UTF-8: Latin-1
+}
+
 TEST(turkish_folding) {
     CHECK_EQ(fold(widen("Çalışma Klasörü")), L"calisma klasoru");
     CHECK_EQ(fold(widen("İSTANBUL ığdır")), L"istanbul igdir");

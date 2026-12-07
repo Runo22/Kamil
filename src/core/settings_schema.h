@@ -22,6 +22,7 @@ inline constexpr const char* kFontSize = "appearance.font_size";
 inline constexpr const char* kPosition = "appearance.position";
 inline constexpr const char* kAnimations = "appearance.animations";
 inline constexpr const char* kFooter = "appearance.footer";
+inline constexpr const char* kPreview = "appearance.preview";
 
 inline constexpr const char* kMaxResults = "search.max_results";
 inline constexpr const char* kShowFrequent = "search.show_frequent_when_empty";

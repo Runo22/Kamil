@@ -260,4 +260,48 @@ std::string to_lower_ascii(std::string_view s) {
     return out;
 }
 
+std::optional<std::wstring> text_preview(std::string_view head, bool whole, size_t max_lines) {
+    std::wstring text;
+    if (head.size() >= 2 && static_cast<unsigned char>(head[0]) == 0xFF && static_cast<unsigned char>(head[1]) == 0xFE) {
+        for (size_t i = 2; i + 1 < head.size(); i += 2) {
+            const auto c = static_cast<wchar_t>(static_cast<unsigned char>(head[i]) | (static_cast<unsigned char>(head[i + 1]) << 8));
+            if (c == 0) return std::nullopt;
+            text.push_back(c);
+        }
+    } else {
+        if (head.find('\0') != std::string_view::npos) return std::nullopt;
+        if (head.size() >= 3 && head.substr(0, 3) == "\xEF\xBB\xBF") head.remove_prefix(3);
+        if (!whole) {  // a UTF-8 sequence cut at the end is not an encoding error
+            size_t cut = head.size();
+            for (size_t k = 0; k < 3 && cut > 0 && (static_cast<unsigned char>(head[cut - 1]) & 0xC0) == 0x80; ++k) --cut;
+            if (cut > 0 && static_cast<unsigned char>(head[cut - 1]) >= 0xC0) head = head.substr(0, cut - 1);
+        }
+        text = widen(head);
+        size_t bad = 0;
+        for (wchar_t c : text) bad += c == static_cast<wchar_t>(kReplacement);
+        if (bad > 0) {  // not UTF-8 (e.g. Windows-1254): one byte, one character
+            text.clear();
+            for (char c : head) text.push_back(static_cast<wchar_t>(static_cast<unsigned char>(c)));
+        }
+    }
+    size_t control = 0;
+    for (wchar_t c : text)
+        if (c < 0x20 && c != L'\t' && c != L'\n' && c != L'\r' && c != L'\f' && c != 0x1B) ++control;
+    if (control * 100 > text.size() + 20) return std::nullopt;
+    if (!whole) {
+        const size_t nl = text.rfind(L'\n');
+        if (nl != std::wstring::npos) text.resize(nl);
+    }
+    std::wstring out;
+    size_t lines = 1;
+    for (wchar_t c : text) {
+        if (c == L'\r') continue;
+        if (c == L'\n' && ++lines > max_lines) break;
+        if (c == L'\t') out += L"    ";
+        else out.push_back(c);
+    }
+    while (!out.empty() && (out.back() == L'\n' || out.back() == L' ')) out.pop_back();
+    return out;
+}
+
 }  // namespace kamil

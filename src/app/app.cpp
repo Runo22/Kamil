@@ -170,6 +170,7 @@ int App::run(HINSTANCE instance, bool autostart) {
     cb.row_info = [this](const Item& item) { return row_info(item); };
     cb.group_actions = [](const Item&, std::vector<Item>& actions) { return group_actions(actions); };
     cb.action_keys = [this](const Item& parent, const Item& action) { return action_keys(parent, action); };
+    cb.preview = [this](const Item& item) { return preview_for(item); };
     if (!launcher_.create(instance_, std::move(cb))) {
         MessageBoxW(nullptr, loc(L"The search window could not be created (Direct2D/DirectComposition).",
                                  L"Arama penceresi oluşturulamadı (Direct2D/DirectComposition)."),
@@ -342,6 +343,7 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
     style.theme = s.get_string(keys::kTheme);
     style.accent = s.get_string(keys::kAccent);
     style.footer = s.get_bool(keys::kFooter);
+    style.preview = s.get_bool(keys::kPreview);
     launcher_.apply_style(style);
     if (touched("appearance")) update_console_theme();
 
@@ -1370,6 +1372,9 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_KAMIL_CONAN_READY:
             on_conan_scanned(std::unique_ptr<ConanScan>(reinterpret_cast<ConanScan*>(lp)));
+            return 0;
+        case WM_KAMIL_PREVIEW_READY:
+            on_file_preview(std::unique_ptr<FilePreview>(reinterpret_cast<FilePreview*>(lp)));
             return 0;
         case WM_KAMIL_DIR_LISTED:
             on_dir_listed(std::unique_ptr<DirListing>(reinterpret_cast<DirListing*>(lp)));
