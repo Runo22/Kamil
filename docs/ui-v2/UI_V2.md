@@ -1,0 +1,124 @@
+# Kamil UI v2 — tasarım notu
+
+> Durum: **tasarım / prototip** · Branch: `ui-v2` · Prototip: [`prototype.html`](prototype.html) (tek dosya, internetsiz; Windows'ta Edge ile açılır)
+>
+> Kod henüz değişmedi. Bu belge prototipte denenen düzeni ve Direct2D çizimine (`src/ui/launcher_window.cpp`) aktarma planını tutar.
+
+## Amaç
+
+Kamil'in mevcut düzenini (arama kutusu, liste, alt bilgi çubuğu, Ctrl+K eylem paneli) koruyarak:
+
+- seçili öğe hakkında daha çok bilgiyi **yeni tuş öğrenmeden** göstermek (önizleme, bağlam ipuçları),
+- kısayolları **keşfedilebilir** yapmak (Alt basılı tutma, F1 sayfası, takma ad çipi),
+- eylem paneli açıkken **neyin eylemine bakıldığını kaybetmemek**.
+
+Öncelikler değişmedi: Windows 10 22H2 / 11, tamamen offline, tek `Kamil.exe`, H1 (< 15 ms açılış) ve H9 (build→debug ≤ 3 tuş).
+
+Raycast v2'nin düzeni örnek alındı (aynısı değil). Ölçüler Raycast'in kendi arayüz dosyalarından, sadece okunarak çıkarıldı. Bu dosyalar bu Mac'teki kurulumda bulunuyor. Raycast'in hiçbir ayarı değiştirilmedi. Raycast'te olup Kamil'e alınmayanlar: AI / "Pro" rozetleri (offline hedefle çelişir) ve alt çubuğun tamamen kaldırılması (git dalı, preset, çalışan iş bilgisi kaybolurdu).
+
+## Değişiklikler (v1 → v2)
+
+| # | Ne | v1 | v2 |
+|---|---|---|---|
+| 1 | **Önizleme paneli** | yok | `Ctrl+I` ile açılır/kapanır; pencere 920'ye genişler, solda liste (340), sağda ayrıntı |
+| 2 | **Tür filtresi** | sadece anahtar kelimeler (`f`, `conan`…) | başlığın sağında düğme: Tümü / Uygulama / Proje / Dosya / Klasör / Komut; `Ctrl+P` sıradaki, `Ctrl+Shift+P` önceki |
+| 3 | **Alt çubuk** | solda bağlam, sağda tuş ipuçları (Alt+B Build, Alt+D Debug, Ctrl+K Diğer) | solda bağlam kalır; sağda **birincil eylem + Eylemler** tek bir hap içinde ("Visual Studio'da aç ↵ │ Eylemler Ctrl K") |
+| 4 | **Alt harfleri** | alt çubukta sürekli | `Alt` basılı tutulunca alt çubukta o öğenin tüm Alt harfleri (Configure, Build, Debug, Çalıştır) tıklanabilir olarak çıkar; normalde bağlamın sonunda "Alt kısayollar" ipucu |
+| 5 | **Alt+1…9** | her satırda sürekli | sadece `Alt` basılıyken, tür etiketinin yerinde |
+| 6 | **Eylem paneli** (`Ctrl+K`) | listeyi değiştirir | sonuçların üstünde yüzen panel (360 genişlik); ayırıcılı bölümler; her tuş ayrı kutuda; arama alanı altta; önizleme açıkken solda, kapalıyken sağda |
+| 7 | **Satır** | başlık üstte, alt başlık altta; sağda `Alt+n` | başlık + alt başlık tek satırda; sağda etiketler (dal, değişiklik, preset), **takma ad çipi**, öğe türü |
+| 8 | **Seçim** | vurgu renginde %26 dolgu, köşe 6 | nötr %10 ön plan dolgusu, köşe 8; vurgu rengi eşleşen harflerde kalır |
+| 9 | **Bölüm başlıkları** | yok | boş aramada "Muhtemelen şimdi" / "Son kullanılanlar"; aramada tek "Sonuçlar" + sayı (öğrenen sıralama bozulmaz) |
+| 10 | **Başlık ipucu** | yok | seçime göre "Tamamla Tab" ya da "İçine gir \" |
+| 11 | **Kapsam çipi** | yok | klasörde gezinirken / girdi isterken başlıkta çip + solda geri oku |
+| 12 | **F1 kısayol sayfası** | yok | seçili öğenin kısayolları en üstte, sonra Genel / Gezinme / Görünüm |
+| 13 | **Bildirim** | tray balonu | "Yol kopyalandı" gibi kısa sonuçlar alt çubukta 2 sn |
+| 14 | **Arka plan işi** | yok | başlığın altında 1 px kayan çizgi (git status, Everything) |
+| 15 | **Liste sonu** | kesik | aşağıda sonuç varsa alt kenar solar |
+
+### Yeni kısayollar
+
+Mevcut kısayolların hiçbiri değişmez. Eklenenler (hepsi Kamil'de boşta):
+
+| Tuş | İşlev | Not |
+|---|---|---|
+| `Ctrl+I` | Önizlemeyi aç/kapa | "info"; tercih kalıcı (`appearance.preview`) |
+| `Ctrl+P` / `Ctrl+Shift+P` | Tür filtresi: sıradaki / önceki | Raycast'te açılır seçicinin tuşu da `⌘P`. `Ctrl+T` tarayıcıda denenemediği için prototipte bu seçildi |
+| `F1` | Kısayol sayfası | `Esc` ile geri |
+| `Alt` (basılı) | Satır numaraları + öğenin Alt harfleri | bırakınca kaybolur |
+
+Tür filtresi pencere her açıldığında **Tümü**'ne döner (aksi halde "neden bulamıyorum" durumu olur). Kullanıcının `commands:` altında aynı tuşa bağladığı bir komut varsa, bugün olduğu gibi o önce çalışır.
+
+## Ölçüler (DIP, %100 ölçek)
+
+| Öğe | Değer |
+|---|---|
+| Pencere genişliği | 750 (önizleme açıkken 920); `appearance.width` ayarı v2'de varsayılan 750 |
+| Pencere köşesi | 10 (Win11'de DWM köşesi) |
+| Başlık (arama) | 60 yükseklik, yazı 20, sol ikon 22 |
+| Bölüm başlığı | 32 yükseklik, yazı 12.5 normal kalınlık, ikincil renk |
+| Satır | 44 yükseklik, yanlardan 8 boşluk, köşe 8, ikon 24, başlık 14, alt başlık 13 |
+| Etiket / takma ad çipi | 20 yükseklik, köşe 4–5, yazı 12 |
+| Tuş kutusu | 20 yükseklik, en az 20 genişlik, köşe 4, kenar %20 ön plan, yazı 11 yarı kalın |
+| Alt çubuk | 44 yükseklik; hap: iç boşluk 2, düğme 30 yükseklik, köşe 7–9 |
+| Eylem paneli | 360 genişlik, satır 34, ikon 18, en fazla 340 liste yüksekliği + 42 arama alanı |
+| Önizleme | liste sütunu 340; sağ panel iç boşluk 14/16; kod önizleme 12 px Cascadia Mono / Consolas, en fazla 190 yükseklik, altta solma |
+
+Renkler (koyu / açık): yüzey `#1F1F1F` / `#F9F9F9`; ikincil metin %62 / %64; üçüncül %40 / %44; ayırıcı %10; seçim %10; üzerine gelme %5. Vurgu rengi `appearance.accent` (varsayılan Windows vurgusu) sadece eşleşen harflerde ve etkin filtre düğmesinde.
+
+Pencere yüksekliği içerikle değişmeye devam eder; **eylem paneli veya tür menüsü açıkken pencere en az onları sığdıracak kadar uzar** (`panel_h_ = max(içerik, başlık + panel + alt çubuk)`). Prototipte ilk denemede kısa listede panel pencereden taşıyordu.
+
+## Direct2D'ye aktarım planı
+
+Hepsi `src/ui/launcher_window.{h,cpp}` içinde; `Renderer` değişmez. Sıra:
+
+1. **Ölçüler ve renkler**: `layout()` (başlık 60, satır 44, alt çubuk 44, bölüm başlığı), `update_palette()` (nötr seçim, yeni opaklıklar), `draw_row()` (tek satır başlık+alt başlık, sağda etiket/tür). `Item`'e `kind` zaten var; tür etiketi oradan.
+2. **Bölüm başlıkları**: `Hit` listesine çizim tarafında araya giren başlık satırları (seçilemez); `row_at()` ve kaydırma hesapları satır yerine y ofsetine geçer.
+3. **Alt çubuk hapı + Alt basılı durumu**: `Footer` yapısına `primary` (etiket) ve `quick` (Alt harfleri) ayrı alanlar; `WM_KEYDOWN/UP VK_MENU` ile `alt_held_`.
+4. **Yüzen eylem paneli**: `Mode::Actions` artık ana listeyi değiştirmez; ayrı `action_hits_`, ayrı arama metni (`LineEdit`), panel dikdörtgeni ve kendi `row_at`'ı. En büyük iş bu.
+5. **Tür filtresi**: `App::query_changed` içinde `ItemKind` süzgeci; başlıkta düğme + açılır menü.
+6. **Önizleme**: `Callbacks::preview(const Item&) -> Preview` (başlık, alt başlık, `{anahtar, değer, renk}` satırları, opsiyonel metin bloğu, opsiyonel liste). Dosya içeriği **arka planda**, ilk ~4 KB, sadece metin dosyaları; UI thread'i asla diske/ağa beklemez (§3.2 kural 8). Proje satırları zaten var olan `repo_context()` / `project_context()` verisinden.
+7. **F1 sayfası**: `Mode::Help`; içerik `help.cpp`'deki kısayol listesinden (tek kaynak).
+
+Her adım ayrı commit; `appearance.ui: v1 | v2` ayarıyla eski görünüm geçiş boyunca seçilebilir kalır, v2 kararlı olunca kaldırılır.
+
+**Test**: bu Mac'te Kamil çalıştırılamaz (Win32/Direct2D). Burada: prototip + taşınabilir çekirdek testleri. Windows PC'de: `cmake --preset x64-debug` ile derleme ve gerçek görünüm. GitHub Actions her push'ta `Kamil-x64-release` üretir.
+
+## Sonraki adım: dönüşümler (henüz yok)
+
+Para birimi **yok** (offline, kur verisi gerekir). Arama kutusuna yazılan ifade tanınınca listenin başında büyük bir dönüşüm kartı çıkar (prototipte "Dönüşüm" senaryosu); `Enter` sonucu kopyalar, önizlemede tüm karşılıklar listelenir.
+
+**Yer**: `src/core/units.{h,cpp}` — saf C++, Windows'a bağımlı değil, Linux CI'da birim testli. Arama motoruna bir sağlayıcı olarak eklenir.
+
+### Birimler
+
+| Grup | Birimler (yazılış) | Katsayı (tam tanımlı olanlar kesin) |
+|---|---|---|
+| Hız | `kt` / `knot`, `km/h` / `kmh`, `m/s`, `mph`, `ft/min` / `fpm` | 1 kt = 1.852 km/h = 1852/3600 m/s; 1 mph = 1.609344 km/h; 1 fpm = 0.00508 m/s |
+| Mesafe | `nm` / `NM`, `km`, `m`, `mi`, `ft` | 1 NM = 1852 m; 1 mi = 1609.344 m; 1 ft = 0.3048 m |
+| İrtifa | `ft`, `m`, `FL` | FL = ft / 100 |
+| Açı | `deg` / `°`, `rad`, `mrad` | rad = deg × π / 180 |
+| Basınç | `hPa` / `mbar`, `inHg`, `kPa` | 1 inHg = 33.8639 hPa |
+| Sıcaklık | `C` / `°C`, `F` / `°F`, `K` | °F = °C × 9/5 + 32; K = °C + 273.15 |
+| Kütle | `kg`, `lb` | 1 lb = 0.45359237 kg |
+| Koordinat | `41°15'30"N` ↔ `41.2583` | DMS ↔ ondalık derece |
+| Sayı | `0x1F`, `0b1011`, `31` | hex / decimal / binary / octal |
+| Zaman | `1733600000` (epoch) | Unix zamanı ↔ yerel tarih |
+
+### Yazım kuralları
+
+- `120 kt`, `120kt`, `120 kt m/s`, `120 kt to m/s`, `120 kt in m/s`; Türkçe ondalık virgül de kabul: `1,5 nm`.
+- Hedef birim yazılmazsa grubun yaygın karşılıkları gösterilir (kt → km/h, m/s, mph).
+- Belirsiz kısaltmalar: `m` = metre (dakika değil), `nm` = deniz mili (nanometre değil), `mi` = kara mili.
+- Bir ifade dönüşüm gibi görünse de başka sonuçlar listelenmeye devam eder (kart sadece en üste eklenir).
+- Sonuç kopyalanırken ondalık ayırıcı `general.language`'e göre (`tr`: virgül).
+
+## Daha sonra düşünülebilecek özellikler
+
+Hepsi offline ve geliştirici odaklı:
+
+- **Son build hataları**: VS çıktısındaki hata/uyarıların listesi, `Enter` ile `dosya:satır` aç (Console ve satırda açma zaten var).
+- **Proje içinde metin arama**: kodda grep; sonuçlar `dosya:satır`.
+- **Pano geçmişi**: son kopyalananlar; şifre yöneticilerinden gelenler hariç.
+- **Metin parçacıkları (snippets)**: sık yazılan komutlar, COM ayarları, şablonlar.
+- TASARIM.md'de planlanıp henüz yazılmayanlar: süreç sonlandırma (`kill`), COM port listesi / takılınca bildirim, LAN paylaşımları.
