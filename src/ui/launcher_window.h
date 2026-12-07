@@ -52,6 +52,13 @@ struct RowInfo {
     std::wstring alias;  // search.aliases entry that opens this item, shown as a chip
 };
 
+// A heading drawn above the result `first` ("Most likely now", "Results  12"). Not selectable.
+struct ListSection {
+    size_t first = 0;
+    std::wstring title;
+    std::wstring note;  // right-aligned, e.g. the number of results
+};
+
 struct Footer {
     std::wstring left;               // context: git branch, changes, preset, running job ...
     std::vector<FooterHint> hints;   // most important first; trailing ones are dropped when space runs out
@@ -85,7 +92,7 @@ public:
     void destroy();
 
     void apply_style(const LauncherStyle& style);
-    void set_results(std::vector<Hit> hits);
+    void set_results(std::vector<Hit> hits, std::vector<ListSection> sections = {});
     void on_icon(const IconResult& icon);
     void on_system_theme_changed();
     void clear_icons();
@@ -150,9 +157,12 @@ private:
     void place_window();
     void render();
     void draw_row(ID2D1DeviceContext* dc, size_t index, float y);
+    void draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y);
+    void build_entries();                 // entries_ from hits_ + sections_
+    size_t first_visible_row() const;     // hit index of the topmost fully visible row
     // Draws a rounded "chip" with `text` ending at `right`; returns its left edge.
     float draw_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::wstring& text, IDWriteTextFormat* format,
-                    float right, float mid, D2D1_COLOR_F fill, D2D1_COLOR_F color, float pad, float radius);
+                    float right, float mid, D2D1_COLOR_F fill, D2D1_COLOR_F color, float pad, float radius, float max_w = 0.f);
     ID2D1Bitmap1* icon_for(const Item& item);
     ID2D1StrokeStyle* round_cap();  // device independent, created once
     ID2D1PathGeometry* icon_geometry(wchar_t glyph, float* view, uint32_t* rgb);  // nullptr: no Fluent icon
@@ -192,11 +202,23 @@ private:
     Footer footer_;
 
     std::vector<Hit> hits_;
+    std::vector<ListSection> sections_;
+    // The list as drawn: section headings and rows, with their offset from the top of the list.
+    struct Entry {
+        int hit = -1;      // row: index into hits_
+        int section = -1;  // heading: index into sections_
+        float y = 0, h = 0;
+    };
+    std::vector<Entry> entries_;
+    std::vector<size_t> row_entry_;  // hit index -> entries_ index
     size_t selected_ = 0;
-    size_t scroll_ = 0;
+    float scroll_y_ = 0;             // DIPs scrolled from the top of the list
+    float content_h_ = 0;            // height of all entries
+    float view_h_ = 0;               // visible list height (without padding)
 
     // Layout (DIPs), computed by layout().
-    float margin_ = 18.f, panel_w_ = 720.f, panel_h_ = 56.f, input_h_ = 56.f, row_h_ = 48.f, pad_ = 6.f, footer_h_ = 0.f;
+    float margin_ = 18.f, panel_w_ = 720.f, panel_h_ = 56.f, input_h_ = 56.f, row_h_ = 48.f, pad_ = 6.f, footer_h_ = 0.f,
+          section_h_ = 32.f;
     size_t visible_rows_ = 0;
     POINT origin_px_{};  // top-left of the window, physical pixels
 

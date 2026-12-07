@@ -23,6 +23,7 @@ public:
 
     void record(std::wstring_view item_key, std::wstring_view folded_query, int64_t now_unix);
     double frecency(std::wstring_view item_key, int64_t now_unix) const;
+    int64_t last_used(std::wstring_view item_key) const;  // unix seconds, 0: never
     double affinity(std::wstring_view folded_query, std::wstring_view item_key, int64_t now_unix) const;
     std::vector<std::wstring> top(size_t n, int64_t now_unix) const;
     void forget(std::wstring_view item_key);

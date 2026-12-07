@@ -260,17 +260,48 @@ void LauncherWindow::layout() {
     input_h_ = std::round(s(60.f));
     row_h_ = std::round(s(44.f));
     pad_ = 8.f;
+    section_h_ = std::round(s(32.f));
     const size_t max_rows = static_cast<size_t>(std::max(1, style_.max_rows));
-    visible_rows_ = std::min(hits_.size(), max_rows);
+    build_entries();
+    // At most max_rows rows plus two section headings are visible; the rest scrolls.
+    const float max_view = static_cast<float>(max_rows) * row_h_ + 2.f * section_h_;
     const bool empty_notice = hits_.empty() && !trim(std::wstring_view(edit_.text())).empty();
-    const size_t rows_for_height = empty_notice ? 1 : visible_rows_;
+    view_h_ = empty_notice ? row_h_ : std::min(content_h_, max_view);
+    visible_rows_ = hits_.empty() ? 0 : std::max<size_t>(1, static_cast<size_t>(view_h_ / row_h_));
+    scroll_y_ = std::clamp(scroll_y_, 0.f, std::max(0.f, content_h_ - view_h_));
     footer_h_ = style_.footer ? std::round(s(28.f)) : 0.f;
-    panel_h_ = input_h_ + (rows_for_height ? 1.f + 2.f * pad_ + static_cast<float>(rows_for_height) * row_h_ : 0.f) + footer_h_;
+    panel_h_ = input_h_ + (view_h_ > 0 ? 1.f + 2.f * pad_ + view_h_ : 0.f) + footer_h_;
 
     // Swap chain sized for the largest window, so result changes never reallocate buffers.
-    const float max_h = input_h_ + 1.f + 2.f * pad_ + static_cast<float>(max_rows) * row_h_ + footer_h_;
+    const float max_h = input_h_ + 1.f + 2.f * pad_ + max_view + footer_h_;
     renderer_.ensure_size(static_cast<UINT>(std::ceil(px(panel_w_ + 2 * margin_))),
                           static_cast<UINT>(std::ceil(px(max_h + 2 * margin_))));
+}
+
+void LauncherWindow::build_entries() {
+    entries_.clear();
+    row_entry_.assign(hits_.size(), 0);
+    float y = 0;
+    size_t next = 0;  // sections_ are ordered by `first`
+    for (size_t i = 0; i < hits_.size(); ++i) {
+        while (next < sections_.size() && sections_[next].first <= i) {
+            if (sections_[next].first == i) {
+                entries_.push_back(Entry{-1, static_cast<int>(next), y, section_h_});
+                y += section_h_;
+            }
+            ++next;
+        }
+        row_entry_[i] = entries_.size();
+        entries_.push_back(Entry{static_cast<int>(i), -1, y, row_h_});
+        y += row_h_;
+    }
+    content_h_ = y;
+}
+
+size_t LauncherWindow::first_visible_row() const {
+    for (const auto& e : entries_)
+        if (e.hit >= 0 && e.y >= scroll_y_ - 0.5f) return static_cast<size_t>(e.hit);
+    return 0;
 }
 
 void LauncherWindow::place_window() {
@@ -294,6 +325,7 @@ void LauncherWindow::show() {
         mode_ = Mode::Results;
         action_items_.clear();
         hits_.clear();
+        sections_.clear();
         edit_.set_text(saved_query_);
     }
     if (style_.remember_query) {
@@ -306,7 +338,7 @@ void LauncherWindow::show() {
         cb_.query_changed(edit_.text());  // refresh "frequent" list
     }
     selected_ = 0;
-    scroll_ = 0;
+    scroll_y_ = 0;
     layout();
 
     MONITORINFO mi{};
@@ -346,11 +378,12 @@ void LauncherWindow::restart_caret() {
 // ---------------------------------------------------------------------------------------------
 // Results
 
-void LauncherWindow::set_results(std::vector<Hit> hits) {
+void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection> sections) {
     if (mode_ != Mode::Results) return;  // refreshed when the action panel closes
     hits_ = std::move(hits);
+    sections_ = std::move(sections);
     selected_ = 0;
-    scroll_ = 0;
+    scroll_y_ = 0;
     layout();
     if (visible()) {
         place_window();
@@ -371,9 +404,14 @@ void LauncherWindow::move_selection(int delta) {
 }
 
 void LauncherWindow::ensure_visible() {
-    if (visible_rows_ == 0) return;
-    if (selected_ < scroll_) scroll_ = selected_;
-    if (selected_ >= scroll_ + visible_rows_) scroll_ = selected_ + 1 - visible_rows_;
+    if (selected_ >= row_entry_.size() || view_h_ <= 0) return;
+    const size_t ei = row_entry_[selected_];
+    const Entry& e = entries_[ei];
+    float top = e.y;
+    if (ei > 0 && entries_[ei - 1].section >= 0) top = entries_[ei - 1].y;  // keep the heading of a section's first row
+    if (top < scroll_y_) scroll_y_ = top;
+    if (e.y + e.h > scroll_y_ + view_h_) scroll_y_ = e.y + e.h - view_h_;
+    scroll_y_ = std::clamp(scroll_y_, 0.f, std::max(0.f, content_h_ - view_h_));
 }
 
 LaunchMode LauncherWindow::mode_from_keyboard() const {
@@ -468,13 +506,14 @@ void LauncherWindow::prompt(const Item& parent, std::wstring placeholder, std::w
     hint.prepare();
     action_items_ = {std::move(hint)};
     hits_ = {Hit{&action_items_.front(), 0, {}}};
+    sections_.clear();
     placeholder_ = std::move(placeholder);
     input_done_ = std::move(done);
     mode_ = Mode::Input;
     edit_.set_text(std::move(initial));
     input_scroll_ = 0;
     selected_ = 0;
-    scroll_ = 0;
+    scroll_y_ = 0;
     layout();
     if (visible()) place_window();
     restart_caret();
@@ -486,6 +525,7 @@ void LauncherWindow::close_actions() {
     input_done_ = nullptr;
     mode_ = Mode::Results;
     hits_.clear();
+    sections_.clear();
     action_items_.clear();
     edit_.set_text(saved_query_);
     if (cb_.query_changed) cb_.query_changed(edit_.text());
@@ -510,8 +550,9 @@ void LauncherWindow::filter_actions() {
     }
     std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.score > b.score; });
     hits_ = std::move(hits);
+    sections_.clear();
     selected_ = 0;
-    scroll_ = 0;
+    scroll_y_ = 0;
     layout();
     if (visible()) place_window();
 }
@@ -565,8 +606,12 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
 
     if (alt) {
         if (vk >= '1' && vk <= '9') {
-            const size_t index = scroll_ + (vk - '1');
-            if (index < scroll_ + visible_rows_) activate(index, LaunchMode::Normal);
+            // The n-th fully visible row.
+            const size_t index = first_visible_row() + (vk - '1');
+            if (index < row_entry_.size()) {
+                const Entry& e = entries_[row_entry_[index]];
+                if (e.y + e.h <= scroll_y_ + view_h_ + 0.5f) activate(index, LaunchMode::Normal);
+            }
             return true;
         }
         if (vk == VK_F4) {
@@ -695,10 +740,11 @@ int LauncherWindow::row_at(int x_px, int y_px) const {
     const float y = static_cast<float>(y_px) * 96.f / dpi_ - margin_;
     if (x < 0 || x > panel_w_) return -1;
     const float list_top = input_h_ + 1.f + pad_;
-    if (y < list_top) return -1;
-    const int row = static_cast<int>((y - list_top) / row_h_);
-    if (row < 0 || static_cast<size_t>(row) >= visible_rows_) return -1;
-    return static_cast<int>(scroll_) + row;
+    if (y < list_top || y >= list_top + view_h_) return -1;
+    const float cy = y - list_top + scroll_y_;
+    for (const auto& e : entries_)
+        if (e.hit >= 0 && cy >= e.y && cy < e.y + e.h) return e.hit;
+    return -1;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -951,7 +997,7 @@ void LauncherWindow::render() {
 
     // ---- results
     const bool empty_notice = hits_.empty() && !trim(std::wstring_view(edit_.text())).empty();
-    if (visible_rows_ > 0 || empty_notice) {
+    if (view_h_ > 0) {
         brush->SetColor(pal_.divider);
         dc->FillRectangle(D2D1::RectF(x0 + 1.f, y0 + input_h_, x0 + panel_w_ - 1.f, y0 + input_h_ + 1.f), brush.Get());
     }
@@ -967,7 +1013,28 @@ void LauncherWindow::render() {
             dc->DrawTextLayout(D2D1::Point2F(text_x, list_top + (row_h_ - m.height) / 2.f), tl.Get(), brush.Get());
         }
     }
-    for (size_t i = 0; i < visible_rows_; ++i) draw_row(dc, scroll_ + i, list_top + static_cast<float>(i) * row_h_);
+    if (!entries_.empty()) {
+        dc->PushAxisAlignedClip(D2D1::RectF(x0, list_top, x0 + panel_w_, list_top + view_h_), D2D1_ANTIALIAS_MODE_ALIASED);
+        for (const auto& e : entries_) {
+            const float ey = list_top + e.y - scroll_y_;
+            if (ey + e.h <= list_top || ey >= list_top + view_h_) continue;
+            if (e.section >= 0) draw_section(dc, sections_[static_cast<size_t>(e.section)], ey);
+            else draw_row(dc, static_cast<size_t>(e.hit), ey);
+        }
+        dc->PopAxisAlignedClip();
+        // More results below: the bottom edge of the list fades out.
+        if (scroll_y_ + view_h_ < content_h_ - 0.5f) {
+            const float bottom = list_top + view_h_ + pad_, top = bottom - 28.f;
+            const D2D1_GRADIENT_STOP stops[2] = {{0.f, with_alpha(pal_.surface, 0.f)}, {1.f, pal_.surface}};
+            ComPtr<ID2D1GradientStopCollection> collection;
+            ComPtr<ID2D1LinearGradientBrush> fade;
+            dc->CreateGradientStopCollection(stops, 2, &collection);
+            if (collection)
+                dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, top), D2D1::Point2F(0, bottom)),
+                                              collection.Get(), &fade);
+            if (fade) dc->FillRectangle(D2D1::RectF(x0 + 1.f, top, x0 + panel_w_ - 1.f, bottom), fade.Get());
+        }
+    }
     if (footer_h_ > 0) draw_footer(dc);
 
     if (!renderer_.end_draw() || renderer_.generation() != gen) {
@@ -1005,17 +1072,48 @@ float baseline_of(IDWriteTextLayout* tl) {
 
 }  // namespace
 
+void LauncherWindow::draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    if (!dw || !fmt_kind_ || !fmt_tag_) return;
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->CreateSolidColorBrush(pal_.text_secondary, &brush);
+    if (!brush) return;
+    // Bottom-aligned, 6 DIP above the first row, 20 DIP from the window edges.
+    const float base = y + section_h_ - 6.f;
+    ComPtr<IDWriteTextLayout> title, note;
+    dw->CreateTextLayout(section.title.c_str(), static_cast<UINT32>(section.title.size()), fmt_kind_.Get(), panel_w_ * 0.7f, section_h_, &title);
+    if (!section.note.empty())
+        dw->CreateTextLayout(section.note.c_str(), static_cast<UINT32>(section.note.size()), fmt_tag_.Get(), 200.f, section_h_, &note);
+    if (title) {
+        DWRITE_TEXT_METRICS m{};
+        title->GetMetrics(&m);
+        dc->DrawTextLayout(D2D1::Point2F(margin_ + 20.f, base - m.height), title.Get(), brush.Get());
+    }
+    if (note) {
+        DWRITE_TEXT_METRICS m{};
+        note->GetMetrics(&m);
+        brush->SetColor(pal_.text_tertiary);
+        dc->DrawTextLayout(D2D1::Point2F(margin_ + panel_w_ - 20.f - m.widthIncludingTrailingWhitespace, base - m.height), note.Get(), brush.Get());
+    }
+}
+
 float LauncherWindow::draw_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::wstring& text, IDWriteTextFormat* format,
-                                float right, float mid, D2D1_COLOR_F fill, D2D1_COLOR_F color, float pad, float radius) {
+                                float right, float mid, D2D1_COLOR_F fill, D2D1_COLOR_F color, float pad, float radius, float max_w) {
     IDWriteFactory* dw = renderer_.dwrite();
     if (!dw || !format || text.empty()) return right;
     ComPtr<IDWriteTextLayout> tl;
-    dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, 400.f, 40.f, &tl);
+    const float text_max = max_w > 0.f ? std::max(8.f, max_w - 2.f * pad) : 400.f;
+    dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, text_max, 40.f, &tl);
     if (!tl) return right;
+    if (max_w > 0.f) {  // long branch names end in "…"
+        DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        ComPtr<IDWriteInlineObject> ellipsis;
+        if (SUCCEEDED(dw->CreateEllipsisTrimmingSign(format, &ellipsis))) tl->SetTrimming(&trim, ellipsis.Get());
+    }
     DWRITE_TEXT_METRICS m{};
     tl->GetMetrics(&m);
     const float h = std::round(s(20.f));
-    const float w = m.widthIncludingTrailingWhitespace + 2.f * pad;
+    const float w = std::min(m.widthIncludingTrailingWhitespace, text_max) + 2.f * pad;
     const D2D1_RECT_F r = D2D1::RectF(right - w, mid - h / 2.f, right, mid + h / 2.f);
     if (fill.a > 0.f) {
         brush->SetColor(fill);
@@ -1112,7 +1210,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
             const D2D1_COLOR_F color = it->tone == RowTag::Tone::Green    ? pal_.green
                                        : it->tone == RowTag::Tone::Orange ? pal_.orange
                                                                           : pal_.text_secondary;
-            right = draw_chip(dc, brush.Get(), it->text, fmt_tag_.Get(), right, mid, pal_.fill, color, 6.f, 4.f) - 8.f;
+            right = draw_chip(dc, brush.Get(), it->text, fmt_tag_.Get(), right, mid, pal_.fill, color, 6.f, 4.f, s(160.f)) - 8.f;
         }
         if (!info.alias.empty())
             right = draw_chip(dc, brush.Get(), info.alias, fmt_alias_ ? fmt_alias_.Get() : fmt_tag_.Get(), right, mid, pal_.selection, pal_.text,

@@ -534,7 +534,23 @@ void App::run_query(const std::wstring& query) {
     QueryPerformanceCounter(&t1);
     QueryPerformanceFrequency(&freq);
     if (!query.empty()) record_query_time(static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart));
-    launcher_.set_results(std::move(hits));
+
+    // Headings: the empty list is "most likely now" + "recently used"; a search is one "Results"
+    // group in the learned order (grouping by kind would undo the ranking).
+    std::vector<ListSection> sections;
+    if (trim(std::wstring_view(query)).empty()) {
+        size_t start = 0;
+        if (!hits.empty() && clip_item_ && hits.front().item == &*clip_item_) {
+            sections.push_back({0, loc(L"Copied path", L"Kopyalanan yol")});
+            start = 1;
+        }
+        const size_t split = order_recent(hits, usage_, start, 5);
+        if (split > start) sections.push_back({start, loc(L"Most likely now", L"Muhtemelen şimdi")});
+        if (split < hits.size()) sections.push_back({split, loc(L"Recently used", L"Son kullanılanlar")});
+    } else if (!hits.empty()) {
+        sections.push_back({0, loc(L"Results", L"Sonuçlar"), std::to_wstring(hits.size())});
+    }
+    launcher_.set_results(std::move(hits), std::move(sections));
 }
 
 // ---------------------------------------------------------------------------------------------
