@@ -69,6 +69,35 @@ const wchar_t* font_family() {
 
 }  // namespace
 
+namespace {
+
+const wchar_t* kind_label(ItemKind kind) {
+    switch (kind) {
+        case ItemKind::App: return loc(L"Application", L"Uygulama");
+        case ItemKind::Repo: return loc(L"Project", L"Proje");
+        case ItemKind::File: return loc(L"File", L"Dosya");
+        case ItemKind::Folder: return loc(L"Folder", L"Klasör");
+        case ItemKind::Command: return loc(L"Command", L"Komut");
+        case ItemKind::Action: return L"";
+    }
+    return L"";
+}
+
+float text_width(IDWriteTextLayout* tl) {
+    DWRITE_TEXT_METRICS m{};
+    if (tl) tl->GetMetrics(&m);
+    return m.widthIncludingTrailingWhitespace;
+}
+
+float baseline_of(IDWriteTextLayout* tl) {
+    DWRITE_LINE_METRICS lm{};
+    UINT32 count = 0;
+    if (tl && SUCCEEDED(tl->GetLineMetrics(&lm, 1, &count)) && count) return lm.baseline;
+    return 0.f;
+}
+
+}  // namespace
+
 // ---------------------------------------------------------------------------------------------
 // Creation
 
@@ -269,7 +298,7 @@ void LauncherWindow::layout() {
     view_h_ = empty_notice ? row_h_ : std::min(content_h_, max_view);
     visible_rows_ = hits_.empty() ? 0 : std::max<size_t>(1, static_cast<size_t>(view_h_ / row_h_));
     scroll_y_ = std::clamp(scroll_y_, 0.f, std::max(0.f, content_h_ - view_h_));
-    footer_h_ = style_.footer ? std::round(s(28.f)) : 0.f;
+    footer_h_ = style_.footer ? std::round(s(44.f)) : 0.f;
     panel_h_ = input_h_ + (view_h_ > 0 ? 1.f + 2.f * pad_ + view_h_ : 0.f) + footer_h_;
 
     // Swap chain sized for the largest window, so result changes never reallocate buffers.
@@ -365,6 +394,7 @@ void LauncherWindow::show() {
 
 void LauncherWindow::hide() {
     if (!hwnd_) return;
+    alt_held_ = false;
     KillTimer(hwnd_, kCaretTimer);
     if (IsWindowVisible(hwnd_)) hidden_at_ = GetTickCount64();
     ShowWindow(hwnd_, SW_HIDE);
@@ -753,7 +783,10 @@ int LauncherWindow::row_at(int x_px, int y_px) const {
 LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE && style_.hide_on_focus_loss) hide();
+            if (LOWORD(wp) == WA_INACTIVE) {
+                alt_held_ = false;
+                if (style_.hide_on_focus_loss) hide();
+            }
             return 0;
         case WM_CHAR:
             on_char(static_cast<wchar_t>(wp));
@@ -762,7 +795,16 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             if (on_key(wp, false)) return 0;
             break;
         case WM_SYSKEYDOWN:
+            // Alt held alone (not AltGr = Ctrl+Alt): row numbers and the item's Alt+letter keys appear.
+            if (wp == VK_MENU) {
+                if (!(lp & (1 << 30)) && !key_down(VK_CONTROL)) set_alt_held(true);
+                return 0;
+            }
             if (on_key(wp, true)) return 0;
+            break;
+        case WM_KEYUP:
+        case WM_SYSKEYUP:
+            if (wp == VK_MENU) set_alt_held(false);
             break;
         case WM_SYSCHAR:
             return 0;  // no beep for Alt+digit
@@ -809,7 +851,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_LBUTTONUP: {
             if (const int hint = hint_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); hint >= 0) {
-                const FooterHint h = footer_.hints[static_cast<size_t>(hint)];  // the action may redraw the footer
+                const FooterHint h = clickables_[static_cast<size_t>(hint)].second;  // the action may redraw the footer
                 run_hint(h);
                 return 0;
             }
@@ -947,7 +989,26 @@ void LauncherWindow::render() {
                      round_cap());
     }
     const float text_x = x0 + 52.f;
-    const float text_w = panel_w_ - 52.f - 18.f;
+    float header_right = x0 + panel_w_ - 12.f;  // right end of the header's own controls
+    // Context hint at the right: "Complete [Tab]" / "Step into [\]".
+    std::vector<std::wstring> hint_keys;
+    if (const std::wstring hint = header_hint(&hint_keys); !hint.empty() && dw && fmt_kind_) {
+        ComPtr<IDWriteTextLayout> tl;
+        dw->CreateTextLayout(hint.c_str(), static_cast<UINT32>(hint.size()), fmt_kind_.Get(), 300.f, input_h_, &tl);
+        if (tl) {
+            const float mid = y0 + input_h_ / 2.f;
+            const float kw = keys_width(hint_keys);
+            const float w = text_width(tl.Get()) + 6.f + kw;
+            const float hx = header_right - 6.f - w;
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            brush->SetColor(pal_.text_tertiary);
+            dc->DrawTextLayout(D2D1::Point2F(hx, mid - m.height / 2.f), tl.Get(), brush.Get());
+            draw_keys(dc, brush.Get(), hint_keys, hx + text_width(tl.Get()) + 6.f, mid, false);
+            header_right = hx - 10.f;
+        }
+    }
+    const float text_w = std::max(40.f, header_right - text_x);
     if (fmt_input_ && dw) {
         const std::wstring& text = edit_.text();
         const bool placeholder = text.empty();
@@ -1043,34 +1104,6 @@ void LauncherWindow::render() {
     }
 }
 
-namespace {
-
-const wchar_t* kind_label(ItemKind kind) {
-    switch (kind) {
-        case ItemKind::App: return loc(L"Application", L"Uygulama");
-        case ItemKind::Repo: return loc(L"Project", L"Proje");
-        case ItemKind::File: return loc(L"File", L"Dosya");
-        case ItemKind::Folder: return loc(L"Folder", L"Klasör");
-        case ItemKind::Command: return loc(L"Command", L"Komut");
-        case ItemKind::Action: return L"";
-    }
-    return L"";
-}
-
-float text_width(IDWriteTextLayout* tl) {
-    DWRITE_TEXT_METRICS m{};
-    if (tl) tl->GetMetrics(&m);
-    return m.widthIncludingTrailingWhitespace;
-}
-
-float baseline_of(IDWriteTextLayout* tl) {
-    DWRITE_LINE_METRICS lm{};
-    UINT32 count = 0;
-    if (tl && SUCCEEDED(tl->GetLineMetrics(&lm, 1, &count)) && count) return lm.baseline;
-    return 0.f;
-}
-
-}  // namespace
 
 void LauncherWindow::draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y) {
     IDWriteFactory* dw = renderer_.dwrite();
@@ -1192,7 +1225,14 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     // Right side, drawn from the right edge leftwards: item kind, tags, alias chip.
     const float mid = y + row_h_ / 2.f;
     float right = row_r - 10.f;
-    if (const wchar_t* kind = kind_label(item.kind); *kind && fmt_kind_) {
+    // While Alt is held: Alt+n of the visible rows in place of the kind.
+    const size_t first = first_visible_row();
+    if (alt_held_ && mode_ != Mode::Input && index >= first && index - first < 9) {
+        const std::vector<std::wstring> keys{L"Alt", std::to_wstring(index - first + 1)};
+        const float kw = keys_width(keys);
+        draw_keys(dc, brush.Get(), keys, right - kw, mid, false);
+        right -= std::max(kw, 64.f) + 8.f;
+    } else if (const wchar_t* kind = kind_label(item.kind); *kind && fmt_kind_) {
         ComPtr<IDWriteTextLayout> tl;
         dw->CreateTextLayout(kind, static_cast<UINT32>(wcslen(kind)), fmt_kind_.Get(), 300.f, row_h_, &tl);
         if (tl) {
@@ -1266,9 +1306,9 @@ void LauncherWindow::refresh_footer() {
 int LauncherWindow::hint_at(int x_px, int y_px) const {
     const float x = static_cast<float>(x_px) * 96.f / dpi_;
     const float y = static_cast<float>(y_px) * 96.f / dpi_;
-    for (size_t i = 0; i < hint_rects_.size() && i < footer_.hints.size(); ++i) {
-        const auto& r = hint_rects_[i];
-        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && footer_.hints[i].action != FooterHint::Do::None)
+    for (size_t i = 0; i < clickables_.size(); ++i) {
+        const auto& r = clickables_[i].first;
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && clickables_[i].second.action != FooterHint::Do::None)
             return static_cast<int>(i);
     }
     return -1;
@@ -1299,15 +1339,79 @@ void LauncherWindow::run_hint(const FooterHint& hint) {
     }
 }
 
+float LauncherWindow::keys_width(const std::vector<std::wstring>& keys) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    float w = 0;
+    for (size_t i = 0; i < keys.size(); ++i) {
+        ComPtr<IDWriteTextLayout> tl;
+        if (dw && fmt_key_) dw->CreateTextLayout(keys[i].c_str(), static_cast<UINT32>(keys[i].size()), fmt_key_.Get(), 200.f, 40.f, &tl);
+        w += std::max(std::round(s(20.f)), text_width(tl.Get()) + 10.f) + (i ? 3.f : 0.f);
+    }
+    return w;
+}
+
+float LauncherWindow::draw_keys(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::vector<std::wstring>& keys, float x,
+                                float mid, bool prominent) {
+    // One box per key: 20 high, at least 20 wide, corner 4. Prominent (the Enter of the primary
+    // button): filled, no border.
+    IDWriteFactory* dw = renderer_.dwrite();
+    if (!dw || !fmt_key_) return x;
+    const float h = std::round(s(20.f));
+    for (size_t i = 0; i < keys.size(); ++i) {
+        ComPtr<IDWriteTextLayout> tl;
+        dw->CreateTextLayout(keys[i].c_str(), static_cast<UINT32>(keys[i].size()), fmt_key_.Get(), 200.f, 40.f, &tl);
+        if (!tl) continue;
+        DWRITE_TEXT_METRICS m{};
+        tl->GetMetrics(&m);
+        if (i) x += 3.f;
+        const float w = std::max(h, m.widthIncludingTrailingWhitespace + 10.f);
+        const D2D1_RECT_F r = D2D1::RectF(x, std::round(mid - h / 2.f), x + w, std::round(mid - h / 2.f) + h);
+        if (prominent) {
+            brush->SetColor(pal_.selection);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(r, 4.f, 4.f), brush);
+        } else {
+            brush->SetColor(with_alpha(pal_.text, 0.20f));
+            dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 4.f, 4.f),
+                                     brush, 1.f);
+        }
+        brush->SetColor(prominent ? pal_.text : pal_.text_secondary);
+        dc->DrawTextLayout(D2D1::Point2F(r.left + (w - m.widthIncludingTrailingWhitespace) / 2.f, mid - m.height / 2.f), tl.Get(), brush);
+        x += w;
+    }
+    return x;
+}
+
+void LauncherWindow::set_alt_held(bool held) {
+    if (held == alt_held_) return;
+    alt_held_ = held;
+    if (visible()) render();
+}
+
+std::wstring LauncherWindow::header_hint(std::vector<std::wstring>* keys) const {
+    // What Tab or '\' would do with the selected result.
+    if (mode_ != Mode::Results || selected_ >= hits_.size()) return {};
+    const Item& item = *hits_[selected_].item;
+    if (item.kind == ItemKind::Folder || item.kind == ItemKind::Repo) {
+        *keys = {L"\\"};
+        return loc(L"Step into", L"İçine gir");
+    }
+    const std::wstring& completion = item.completion.empty() ? item.title : item.completion;
+    if (!edit_.text().empty() && fold(completion) != fold(edit_.text())) {
+        *keys = {L"Tab"};
+        return loc(L"Complete", L"Tamamla");
+    }
+    return {};
+}
+
 void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
+    using Do = FooterHint::Do;
     if (cb_.footer) {
         const Item* sel = selected_ < hits_.size() ? hits_[selected_].item : nullptr;
         footer_ = cb_.footer(sel, mode_ != Mode::Results ? &action_parent_ : nullptr);
         if (mode_ == Mode::Input)
-            footer_.hints = {{L"Enter", loc(L"Save", L"Kaydet"), FooterHint::Do::Activate},
-                             {L"Esc", loc(L"Cancel", L"İptal"), FooterHint::Do::Back}};
+            footer_.hints = {{L"Enter", loc(L"Save", L"Kaydet"), Do::Activate}, {L"Esc", loc(L"Cancel", L"İptal"), Do::Back}};
     }
-    hint_rects_.clear();
+    clickables_.clear();
     IDWriteFactory* dw = renderer_.dwrite();
     if (!dw || !fmt_footer_ || !fmt_key_) return;
     ComPtr<ID2D1SolidColorBrush> brush;
@@ -1315,87 +1419,161 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
     if (!brush) return;
     const float x0 = margin_, top = margin_ + panel_h_ - footer_h_;
     dc->FillRectangle(D2D1::RectF(x0 + 1.f, top, x0 + panel_w_ - 1.f, top + 1.f), brush.Get());
-    // Slightly tinted strip so the footer reads as chrome, not as another result row.
-    brush->SetColor(with_alpha(pal_.text_secondary, dark_ ? 0.05f : 0.04f));
-    const float r = 10.f;
-    dc->PushAxisAlignedClip(D2D1::RectF(x0, top + 1.f, x0 + panel_w_, top + footer_h_), D2D1_ANTIALIAS_MODE_ALIASED);
-    dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0 + 1.f, top - r, x0 + panel_w_ - 1.f, top + footer_h_ - 1.f), r, r),
-                             brush.Get());
-    dc->PopAxisAlignedClip();
-
-    const float pad = 14.f;
     const float mid = top + footer_h_ / 2.f;
-    auto layout_text = [&](const std::wstring& text, IDWriteTextFormat* format, float max_w) {
+    auto layout_text = [&](const std::wstring& text, float max_w) {
         ComPtr<IDWriteTextLayout> tl;
-        if (!text.empty()) dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, max_w, footer_h_, &tl);
+        if (!text.empty()) dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt_footer_.Get(), max_w, footer_h_, &tl);
         return tl;
-    };
-    auto width_of = [](IDWriteTextLayout* tl) {
-        DWRITE_TEXT_METRICS m{};
-        if (tl) tl->GetMetrics(&m);
-        return m.widthIncludingTrailingWhitespace;
     };
     auto height_of = [](IDWriteTextLayout* tl) {
         DWRITE_TEXT_METRICS m{};
         if (tl) tl->GetMetrics(&m);
         return m.height;
     };
+    auto hovered = [&](size_t index) { return hover_hint_ == static_cast<int>(index); };
 
-    // Key hints, right-aligned: [key] label   [key] label. The context text gets what is left,
-    // but at least 40% of the width; hints that do not fit are dropped from the end.
-    struct Chip {
-        ComPtr<IDWriteTextLayout> key, label;
-        float key_w = 0, label_w = 0, w = 0;
+    // ---- right: one pill with the primary action (Enter) and Actions (Ctrl+K) or Back (Esc)
+    struct Button {
+        FooterHint hint;
+        std::vector<std::wstring> keys;
+        bool primary = false;
+        ComPtr<IDWriteTextLayout> label;
+        float w = 0;
     };
-    const float key_pad = 5.f, key_gap = 5.f, hint_gap = 14.f;
-    std::vector<Chip> chips;
-    float total = 0;
-    const float max_hints_w = panel_w_ * 0.6f - pad;
-    for (const auto& h : footer_.hints) {
-        Chip c;
-        c.key = layout_text(h.key, fmt_key_.Get(), 200.f);
-        c.label = layout_text(h.label, fmt_footer_.Get(), 200.f);
-        c.key_w = width_of(c.key.Get());
-        c.label_w = width_of(c.label.Get());
-        c.w = c.key_w + 2 * key_pad + (c.label ? key_gap + c.label_w : 0.f);
-        const float next = total + (chips.empty() ? 0.f : hint_gap) + c.w;
-        if (next > max_hints_w) break;
-        total = next;
-        chips.push_back(std::move(c));
+    std::vector<Button> buttons;
+    for (const auto& h : footer_.hints)
+        if (h.action == Do::Activate) {
+            buttons.push_back({h, {L"↵"}, true});
+            break;
+        }
+    for (const auto& h : footer_.hints)
+        if (h.action == Do::Actions || h.action == Do::Back) {
+            buttons.push_back({h, h.action == Do::Actions ? std::vector<std::wstring>{L"Ctrl", L"K"} : std::vector<std::wstring>{L"Esc"}});
+            break;
+        }
+    const float btn_h = std::round(s(30.f));
+    float pill_w = 4.f;
+    for (auto& b : buttons) {
+        b.label = layout_text(b.hint.label, panel_w_ * 0.4f);
+        b.w = 10.f + std::min(text_width(b.label.Get()), panel_w_ * 0.4f) + 8.f + keys_width(b.keys) + 6.f;
+        pill_w += b.w;
+    }
+    if (buttons.size() > 1) pill_w += 5.f * static_cast<float>(buttons.size() - 1);  // 2 + separator + 2
+    const float pill_r = x0 + panel_w_ - 8.f, pill_l = pill_r - pill_w;
+    if (!buttons.empty()) {
+        const D2D1_RECT_F pill = D2D1::RectF(pill_l, mid - btn_h / 2.f - 2.f, pill_r, mid + btn_h / 2.f + 2.f);
+        brush->SetColor(pal_.hover);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(pill, 9.f, 9.f), brush.Get());
+        brush->SetColor(pal_.fill);
+        dc->DrawRoundedRectangle(
+            D2D1::RoundedRect(D2D1::RectF(pill.left + 0.5f, pill.top + 0.5f, pill.right - 0.5f, pill.bottom - 0.5f), 9.f, 9.f), brush.Get(), 1.f);
+        float x = pill_l + 2.f;
+        for (size_t i = 0; i < buttons.size(); ++i) {
+            const Button& b = buttons[i];
+            if (i) {  // separator
+                brush->SetColor(pal_.divider);
+                dc->FillRectangle(D2D1::RectF(x + 2.f, mid - 8.f, x + 3.f, mid + 8.f), brush.Get());
+                x += 5.f;
+            }
+            const D2D1_RECT_F r = D2D1::RectF(x, mid - btn_h / 2.f, x + b.w, mid + btn_h / 2.f);
+            clickables_.push_back({r, b.hint});
+            if (hovered(clickables_.size() - 1)) {
+                brush->SetColor(pal_.fill);
+                dc->FillRoundedRectangle(D2D1::RoundedRect(r, 7.f, 7.f), brush.Get());
+            }
+            if (b.label) {
+                b.label->SetMaxWidth(panel_w_ * 0.4f);
+                brush->SetColor(b.primary ? pal_.text : pal_.text_secondary);
+                dc->DrawTextLayout(D2D1::Point2F(x + 10.f, mid - height_of(b.label.Get()) / 2.f), b.label.Get(), brush.Get());
+            }
+            draw_keys(dc, brush.Get(), b.keys, r.right - 6.f - keys_width(b.keys), mid, b.primary);
+            x += b.w;
+        }
     }
 
-    float x = x0 + panel_w_ - pad - total;
-    const float key_h = std::round(s(18.f));
-    for (size_t i = 0; i < chips.size(); ++i) {
-        const Chip& c = chips[i];
-        const D2D1_RECT_F hit = D2D1::RectF(x - 4.f, top + 3.f, x + c.w + 4.f, top + footer_h_ - 3.f);
-        hint_rects_.push_back(hit);
-        if (static_cast<int>(i) == hover_hint_ && footer_.hints[i].action != FooterHint::Do::None) {
-            brush->SetColor(with_alpha(pal_.text, dark_ ? 0.08f : 0.06f));
-            dc->FillRoundedRectangle(D2D1::RoundedRect(hit, 6.f, 6.f), brush.Get());
+    // ---- left: context, or the item's Alt+letter keys while Alt is held
+    const float left_x = x0 + 14.f;
+    const float left_r = (buttons.empty() ? x0 + panel_w_ - 14.f : pill_l - 10.f);
+    std::vector<const FooterHint*> quick;
+    if (mode_ == Mode::Results)
+        for (const auto& h : footer_.hints)
+            if (h.action == Do::Quick) quick.push_back(&h);
+    if (alt_held_ && mode_ != Mode::Input) {
+        float x = left_x;
+        if (quick.empty()) {
+            if (auto tl = layout_text(loc(L"Alt+1…9: open that row", L"Alt+1…9: satırı doğrudan aç"), std::max(10.f, left_r - x))) {
+                brush->SetColor(pal_.text_tertiary);
+                dc->DrawTextLayout(D2D1::Point2F(x, mid - height_of(tl.Get()) / 2.f), tl.Get(), brush.Get());
+            }
         }
-        // Keycap: a soft filled rounded rectangle with a hairline border.
-        const D2D1_RECT_F cap = D2D1::RectF(x, mid - key_h / 2.f, x + c.key_w + 2 * key_pad, mid + key_h / 2.f);
-        brush->SetColor(with_alpha(pal_.text, dark_ ? 0.10f : 0.07f));
-        dc->FillRoundedRectangle(D2D1::RoundedRect(cap, 4.f, 4.f), brush.Get());
-        brush->SetColor(with_alpha(pal_.text, dark_ ? 0.14f : 0.12f));
-        dc->DrawRoundedRectangle(D2D1::RoundedRect(cap, 4.f, 4.f), brush.Get(), 1.f);
-        brush->SetColor(pal_.text);
-        if (c.key) dc->DrawTextLayout(D2D1::Point2F(x + key_pad, mid - height_of(c.key.Get()) / 2.f), c.key.Get(), brush.Get());
-        if (c.label) {
-            brush->SetColor(pal_.text_secondary);
-            dc->DrawTextLayout(D2D1::Point2F(x + c.key_w + 2 * key_pad + key_gap, mid - height_of(c.label.Get()) / 2.f), c.label.Get(),
-                               brush.Get());
+        for (size_t i = 0; i < quick.size(); ++i) {
+            const FooterHint& h = *quick[i];
+            const std::vector<std::wstring> keys{L"Alt", std::wstring(1, h.letter)};
+            auto label = layout_text(h.label, 300.f);
+            const float w = keys_width(keys) + 6.f + text_width(label.Get());
+            if (x + w > left_r) break;
+            const D2D1_RECT_F r = D2D1::RectF(x - 4.f, mid - btn_h / 2.f, x + w + 4.f, mid + btn_h / 2.f);
+            clickables_.push_back({r, h});
+            if (hovered(clickables_.size() - 1)) {
+                brush->SetColor(pal_.fill);
+                dc->FillRoundedRectangle(D2D1::RoundedRect(r, 6.f, 6.f), brush.Get());
+            }
+            const float after = draw_keys(dc, brush.Get(), keys, x, mid, false);
+            brush->SetColor(pal_.text);
+            if (label) dc->DrawTextLayout(D2D1::Point2F(after + 6.f, mid - height_of(label.Get()) / 2.f), label.Get(), brush.Get());
+            x += w + 8.f;
+            if (i + 1 < quick.size()) {
+                brush->SetColor(pal_.text_tertiary);
+                if (auto dot = layout_text(L"·", 40.f)) dc->DrawTextLayout(D2D1::Point2F(x, mid - height_of(dot.Get()) / 2.f), dot.Get(), brush.Get());
+                x += 12.f;
+            }
         }
-        x += c.w + hint_gap;
+    } else {
+        // Kamil mark: a small rounded square with a K.
+        const float logo = 16.f, ly = std::round(mid - logo / 2.f);
+        const D2D1_GRADIENT_STOP stops[2] = {{0.f, rgb(0x0078D4)}, {1.f, rgb(0x7A4CFF)}};
+        ComPtr<ID2D1GradientStopCollection> collection;
+        ComPtr<ID2D1LinearGradientBrush> grad;
+        dc->CreateGradientStopCollection(stops, 2, &collection);
+        if (collection)
+            dc->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(left_x, ly), D2D1::Point2F(left_x + logo, ly + logo)), collection.Get(), &grad);
+        if (grad) dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left_x, ly, left_x + logo, ly + logo), 4.f, 4.f), grad.Get());
+        ComPtr<IDWriteTextLayout> k;
+        dw->CreateTextLayout(L"K", 1, fmt_key_.Get(), 40.f, 40.f, &k);
+        if (k) {
+            DWRITE_TEXT_METRICS m{};
+            k->GetMetrics(&m);
+            brush->SetColor(D2D1::ColorF(1, 1, 1, 1));
+            dc->DrawTextLayout(D2D1::Point2F(left_x + (logo - m.width) / 2.f, ly + (logo - m.height) / 2.f), k.Get(), brush.Get());
+        }
+        float x = left_x + logo + 8.f;
+        // "· [Alt] shortcuts" at the end when the item has Alt+letter keys.
+        ComPtr<IDWriteTextLayout> suffix;
+        float suffix_w = 0;
+        if (!quick.empty()) {
+            suffix = layout_text(loc(L"shortcuts", L"kısayollar"), 200.f);
+            suffix_w = 14.f + keys_width({L"Alt"}) + 6.f + text_width(suffix.Get());
+        }
+        std::wstring context = footer_.left;
+        if (context.empty() && !alt_held_) context = loc(L"F1: shortcuts", L"F1: kısayollar");
+        float used = 0;
+        if (auto left = layout_text(context, std::max(10.f, left_r - x - suffix_w))) {
+            brush->SetColor(footer_.left.empty() ? pal_.text_tertiary : pal_.text_secondary);
+            dc->DrawTextLayout(D2D1::Point2F(x, mid - height_of(left.Get()) / 2.f), left.Get(), brush.Get());
+            used = std::min(text_width(left.Get()), std::max(10.f, left_r - x - suffix_w));
+        }
+        if (suffix && x + used + suffix_w <= left_r) {
+            x += used;
+            brush->SetColor(pal_.text_tertiary);
+            if (auto dot = layout_text(L"·", 40.f)) dc->DrawTextLayout(D2D1::Point2F(x + 4.f, mid - height_of(dot.Get()) / 2.f), dot.Get(), brush.Get());
+            x += 14.f;
+            x = draw_keys(dc, brush.Get(), {L"Alt"}, x, mid, false) + 6.f;
+            brush->SetColor(pal_.text_tertiary);
+            dc->DrawTextLayout(D2D1::Point2F(x, mid - height_of(suffix.Get()) / 2.f), suffix.Get(), brush.Get());
+        }
     }
-    if (hover_hint_ >= static_cast<int>(hint_rects_.size())) hover_hint_ = -1;
-
-    const float left_w = panel_w_ - 2 * pad - (chips.empty() ? 0.f : total + 16.f);
-    if (auto left = layout_text(footer_.left, fmt_footer_.Get(), std::max(10.f, left_w))) {
-        brush->SetColor(pal_.text_secondary);
-        dc->DrawTextLayout(D2D1::Point2F(x0 + pad, mid - height_of(left.Get()) / 2.f), left.Get(), brush.Get());
-    }
+    if (hover_hint_ >= static_cast<int>(clickables_.size())) hover_hint_ = -1;
 }
 
 }  // namespace kamil

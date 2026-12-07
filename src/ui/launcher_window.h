@@ -140,6 +140,12 @@ private:
     void filter_actions();
     void complete();
     void draw_footer(ID2D1DeviceContext* dc);
+    // Key boxes ("Ctrl" "K") from `x`; returns the right edge.
+    float draw_keys(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::vector<std::wstring>& keys, float x, float mid,
+                    bool prominent);
+    float keys_width(const std::vector<std::wstring>& keys);
+    void set_alt_held(bool held);
+    std::wstring header_hint(std::vector<std::wstring>* keys) const;  // "Complete" + Tab, "Step into" + '\'
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
 
     bool on_key(WPARAM vk, bool alt);
@@ -224,7 +230,8 @@ private:
 
     uint64_t hidden_at_ = 0;
     POINT last_mouse_{};
-    std::vector<D2D1_RECT_F> hint_rects_;  // DIPs, parallel to the drawn footer_.hints
+    std::vector<std::pair<D2D1_RECT_F, FooterHint>> clickables_;  // DIPs: footer buttons and Alt+letter keys as drawn
+    bool alt_held_ = false;
     int hover_hint_ = -1;
     bool hover_armed_ = false;
 

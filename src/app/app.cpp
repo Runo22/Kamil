@@ -996,7 +996,9 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         }
         return line;
     };
-    const FooterHint more{L"Ctrl+K", loc(L"More", L"Diğer"), Do::Actions};
+    // v2 footer: the Enter hint is the primary button, Ctrl+K "Actions" the second one; Alt+letter
+    // hints appear while Alt is held.
+    const FooterHint more{L"Ctrl+K", loc(L"Actions", L"Eylemler"), Do::Actions};
     if (parent) {
         f.left = with_job(parent->kind == ItemKind::Repo ? parent->title + L"     " + repo_line(*parent) : parent->title);
         f.hints = {{L"Enter", parent->target == L"jobs" ? loc(L"Cancel job", L"İşi iptal et") : loc(L"Select", L"Seç"), Do::Activate},
@@ -1011,25 +1013,23 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
     switch (selected->kind) {
         case ItemKind::Repo: {
             f.left = with_job(repo_line(*selected));
-            if (is_project(selected->path)) {
-                f.hints = {{L"Alt+C", L"Configure", Do::Quick, L'C'},
-                           {L"Alt+B", L"Build", Do::Quick, L'B'},
-                           {L"Alt+D", L"Debug", Do::Quick, L'D'},
-                           more};
-            } else {
-                const std::wstring def = default_repo_action();
-                const std::wstring what = def == L"code"       ? std::wstring(L"VS Code")
-                                          : def == L"explorer" ? std::wstring(loc(L"Explorer", L"Gezgin"))
-                                          : def == L"terminal" ? std::wstring(L"Terminal")
-                                                               : std::wstring(L"Visual Studio");
-                f.hints = {{L"Enter", what, Do::Activate}, more};
-            }
+            const std::wstring def = default_repo_action();
+            const std::wstring what = def == L"code"       ? std::wstring(loc(L"Open in VS Code", L"VS Code'da aç"))
+                                      : def == L"explorer" ? std::wstring(loc(L"Open in Explorer", L"Gezgin'de aç"))
+                                      : def == L"terminal" ? std::wstring(loc(L"Open in terminal", L"Terminalde aç"))
+                                                           : std::wstring(loc(L"Open in Visual Studio", L"Visual Studio'da aç"));
+            f.hints = {{L"Enter", what, Do::Activate}, more};
+            if (is_project(selected->path))
+                f.hints.insert(f.hints.end(), {{L"Alt+C", L"Configure", Do::Quick, L'C'},
+                                               {L"Alt+B", L"Build", Do::Quick, L'B'},
+                                               {L"Alt+D", L"Debug", Do::Quick, L'D'},
+                                               {L"Alt+R", loc(L"Run", L"Çalıştır"), Do::Quick, L'R'}});
             break;
         }
         case ItemKind::Command:
             f.left = with_job(selected->subtitle);
             if (workspace_of(*selected)) f.hints = {{L"Enter", loc(L"Open all", L"Hepsini aç"), Do::Activate}, more};
-            else f.hints = {{L"Enter", loc(L"Run", L"Çalıştır"), Do::Activate}};
+            else f.hints = {{L"Enter", loc(L"Run", L"Çalıştır"), Do::Activate}, more};
             break;
         case ItemKind::File: {
             f.left = with_job(selected->subtitle);
@@ -1049,7 +1049,7 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         }
         case ItemKind::Folder:
             f.left = with_job(selected->subtitle);
-            f.hints = {{L"Enter", loc(L"Explorer", L"Gezgin"), Do::Activate}, more};
+            f.hints = {{L"Enter", loc(L"Open in Explorer", L"Gezgin'de aç"), Do::Activate}, more};
             break;
         default:
             f.left = with_job(selected->path);
