@@ -17,7 +17,7 @@
 namespace kamil {
 
 struct LauncherStyle {
-    int width = 720;          // DIPs
+    int width = 750;          // DIPs
     int max_rows = 8;
     int font_size = 14;       // DIPs, result titles
     int position = 22;        // top edge, percent of the work area height
@@ -37,6 +37,19 @@ struct FooterHint {
     std::wstring label;  // "Build"
     Do action = Do::None;
     wchar_t letter = 0;  // Do::Quick: the Alt+letter passed to quick_action
+};
+
+// Extra information drawn at the right end of a result row: tags (branch, changes, preset) and the
+// user's alias for it. The item kind ("Project", "File" ...) is drawn by the launcher itself.
+struct RowTag {
+    enum class Tone { Normal, Green, Orange };
+    std::wstring text;
+    Tone tone = Tone::Normal;
+};
+
+struct RowInfo {
+    std::vector<RowTag> tags;
+    std::wstring alias;  // search.aliases entry that opens this item, shown as a chip
 };
 
 struct Footer {
@@ -64,6 +77,8 @@ public:
         // '\' typed at the end of the search: the new search text to step into the selected folder
         // (unchanged: swallow the key), or nullopt to type the '\'.
         std::function<std::optional<std::wstring>(const Item& selected, const std::wstring& query)> step_into;
+        // Tags and alias of a result row. Called while drawing: must not touch the disk.
+        std::function<RowInfo(const Item& item)> row_info;
     };
 
     bool create(HINSTANCE instance, Callbacks callbacks);
@@ -98,7 +113,8 @@ public:
 
 private:
     struct Palette {
-        D2D1_COLOR_F surface, border, text, text_secondary, divider, selection, accent_text, caret, text_selection;
+        D2D1_COLOR_F surface, border, text, text_secondary, text_tertiary, divider, selection, hover, fill, accent_text, caret,
+            text_selection, green, orange;
         float shadow_alpha;
     };
     struct Icon {
@@ -134,7 +150,11 @@ private:
     void place_window();
     void render();
     void draw_row(ID2D1DeviceContext* dc, size_t index, float y);
+    // Draws a rounded "chip" with `text` ending at `right`; returns its left edge.
+    float draw_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::wstring& text, IDWriteTextFormat* format,
+                    float right, float mid, D2D1_COLOR_F fill, D2D1_COLOR_F color, float pad, float radius);
     ID2D1Bitmap1* icon_for(const Item& item);
+    ID2D1StrokeStyle* round_cap();  // device independent, created once
     ID2D1PathGeometry* icon_geometry(wchar_t glyph, float* view, uint32_t* rgb);  // nullptr: no Fluent icon
     int row_at(int x_px, int y_px) const;
     int hint_at(int x_px, int y_px) const;
@@ -148,12 +168,14 @@ private:
     Callbacks cb_;
     LauncherStyle style_;
     Renderer renderer_;
-    std::unordered_map<wchar_t, ComPtr<ID2D1PathGeometry>> icon_geometry_;  // Fluent icons, by glyph code
+    std::unordered_map<wchar_t, ComPtr<ID2D1PathGeometry>> icon_geometry_;
+    ComPtr<ID2D1StrokeStyle> round_cap_;  // Fluent icons, by glyph code
     float dpi_ = 96.f;
     Palette pal_{};
     bool dark_ = true;
 
-    ComPtr<IDWriteTextFormat> fmt_input_, fmt_title_, fmt_subtitle_, fmt_hint_, fmt_letter_, fmt_glyph_, fmt_symbol_, fmt_footer_, fmt_key_;
+    ComPtr<IDWriteTextFormat> fmt_input_, fmt_title_, fmt_subtitle_, fmt_hint_, fmt_letter_, fmt_glyph_, fmt_symbol_, fmt_footer_, fmt_key_,
+        fmt_kind_, fmt_tag_, fmt_alias_;
     ComPtr<IDWriteInlineObject> ellipsis_title_, ellipsis_subtitle_;
 
     LineEdit edit_;

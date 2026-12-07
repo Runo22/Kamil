@@ -96,6 +96,7 @@ private:
     std::vector<Item> actions_for(const Item& item) const;
     void run_action(const Item& parent, const std::wstring& action);
     Footer footer_for(const Item* selected, const Item* action_parent);
+    RowInfo row_info(const Item& item) const;
     std::wstring repo_context(const std::wstring& path);
     void scan_repos();
     std::wstring default_repo_action() const;

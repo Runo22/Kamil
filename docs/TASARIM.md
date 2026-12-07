@@ -619,7 +619,7 @@ bilgi hiyerarşisi yazı ağırlığı ve gri tonlarla.
 
 | Öğe | Değer |
 |---|---|
-| Pencere | 720 px genişlik, ekran yüksekliğinin %22'si hizasında, sonuç sayısına göre büyür (en çok 8 satır) |
+| Pencere | 750 px genişlik (UI v2; önceden 720), ekran yüksekliğinin %22'si hizasında, sonuç sayısına göre büyür (en çok 8 satır) |
 | Köşe / kenar | 10 px yarıçap, 1 px kenar (koyu: beyaz %8, açık: siyah %8), yumuşak gölge |
 | Arama alanı | 56 px yükseklik, 20 px yazı, ikon/çerçeve yok |
 | Satır | 48 px; 32 px ikon; başlık 14 px, alt satır 12 px ikincil renk |

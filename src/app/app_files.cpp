@@ -281,7 +281,7 @@ void App::add_bookmark_items(std::vector<Item>& items) const {
         // titled with the bookmark's own name.
         Item it = make_file_item(b.path, is_dir, !unc);
         it.title = b.name;
-        it.subtitle = it.kind == ItemKind::Repo ? L"CMake   " + b.path : b.path;
+        it.subtitle = b.path;
         it.keywords = bookmark_keywords(b);
         it.prepare();
         items.push_back(std::move(it));
@@ -544,7 +544,7 @@ Item App::make_file_item(const std::wstring& path, bool is_dir, bool probe) cons
         it.kind = ItemKind::Repo;
         it.key = L"repo:" + path;
         it.title = std::filesystem::path(path).filename().wstring();
-        it.subtitle = L"CMake   " + path;
+        it.subtitle = path;
         it.target = path;
         it.path = path;
         it.icon_source = path;
