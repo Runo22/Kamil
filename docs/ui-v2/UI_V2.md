@@ -80,7 +80,12 @@ Hepsi `src/ui/launcher_window.{h,cpp}` içinde; `Renderer` değişmez. Sıra:
 6. **Önizleme**: `Callbacks::preview(const Item&) -> Preview` (başlık, alt başlık, `{anahtar, değer, renk}` satırları, opsiyonel metin bloğu, opsiyonel liste). Dosya içeriği **arka planda**, ilk ~4 KB, sadece metin dosyaları; UI thread'i asla diske/ağa beklemez (§3.2 kural 8). Proje satırları zaten var olan `repo_context()` / `project_context()` verisinden.
 7. **F1 sayfası**: `Mode::Help`; içerik `help.cpp`'deki kısayol listesinden (tek kaynak).
 
-Her adım ayrı commit; `appearance.ui: v1 | v2` ayarıyla eski görünüm geçiş boyunca seçilebilir kalır, v2 kararlı olunca kaldırılır.
+Her adım ayrı commit. Ayrı bir v1/v2 ayarı yok: eski görünüm `master`'da duruyor, v2 bu branch'te onun yerini alır.
+
+Dikkat edilecekler:
+- `show_list()` sadece Ctrl+K için değil; preset, hedef, COM port, git dalı ve VS işleri seçim listeleri de onu kullanıyor. Yüzen panel bunları da taşır (satırda alt başlık da gösterilebilmeli).
+- Panel açıkken `App` öğe listesini (`items_`) yeniden kurabilir. Panelin arkasında görünen sonuç satırları işaretçi (`Hit::item`) olarak değil, **kopya** olarak tutulmalı.
+- `Mode::Input` (prompt) başlıktaki arama kutusunda kalır; kapsam çipi + geri oku eklenir.
 
 **Test**: bu Mac'te Kamil çalıştırılamaz (Win32/Direct2D). Burada: prototip + taşınabilir çekirdek testleri. Windows PC'de: `cmake --preset x64-debug` ile derleme ve gerçek görünüm. GitHub Actions her push'ta `Kamil-x64-release` üretir.
 
