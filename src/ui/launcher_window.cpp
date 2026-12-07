@@ -170,6 +170,7 @@ void LauncherWindow::update_palette() {
     // and the active filter, never the selection.
     if (dark_) {
         pal_.surface = rgb(0x1F1F1F);
+        pal_.raised = rgb(0x2A2A2A);
         pal_.border = D2D1::ColorF(1, 1, 1, 0.09f);
         pal_.text = rgb(0xF2F2F2);
         pal_.text_secondary = with_alpha(pal_.text, 0.62f);
@@ -180,6 +181,7 @@ void LauncherWindow::update_palette() {
         pal_.shadow_alpha = 0.055f;
     } else {
         pal_.surface = rgb(0xF9F9F9);
+        pal_.raised = rgb(0xFFFFFF);
         pal_.border = D2D1::ColorF(0, 0, 0, 0.10f);
         pal_.text = rgb(0x1A1A1A);
         pal_.text_secondary = with_alpha(pal_.text, 0.64f);
@@ -215,6 +217,7 @@ void LauncherWindow::create_text_formats() {
     make(base, DWRITE_FONT_WEIGHT_NORMAL, &fmt_title_);
     make(std::round(base * 13.f / 14.f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_subtitle_);
     make(base * 12.5f / 14.f, DWRITE_FONT_WEIGHT_NORMAL, &fmt_kind_);
+    make(base * 13.5f / 14.f, DWRITE_FONT_WEIGHT_NORMAL, &fmt_action_);
     make(std::round(base * 12.f / 14.f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_tag_);
     fmt_alias_.Reset();
     dw->CreateTextFormat(L"Cascadia Mono", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
@@ -256,6 +259,11 @@ void LauncherWindow::create_text_formats() {
         if (SUCCEEDED(dw->CreateEllipsisTrimmingSign(fmt_footer_.Get(), &ellipsis))) fmt_footer_->SetTrimming(&trim_footer, ellipsis.Get());
     }
     if (fmt_hint_) fmt_hint_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    for (IDWriteTextFormat* f : {fmt_action_.Get(), fmt_kind_.Get()}) {  // action panel rows end in "…"
+        DWRITE_TRIMMING trim_row{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        ComPtr<IDWriteInlineObject> ellipsis;
+        if (f && SUCCEEDED(dw->CreateEllipsisTrimmingSign(f, &ellipsis))) f->SetTrimming(&trim_row, ellipsis.Get());
+    }
     if (fmt_letter_) {
         fmt_letter_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         fmt_letter_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -283,6 +291,58 @@ void LauncherWindow::clear_icons() {
     icon_pending_.clear();
 }
 
+namespace {
+
+// Lays out section headings and rows one below the other; returns the total height.
+float build_list(size_t count, const std::vector<ListSection>& sections, float row_h, float first_section_h, float section_h,
+                 std::vector<LauncherEntry>& entries, std::vector<size_t>& row_entry) {
+    entries.clear();
+    row_entry.assign(count, 0);
+    float y = 0;
+    size_t next = 0;  // sections are ordered by `first`
+    for (size_t i = 0; i < count; ++i) {
+        while (next < sections.size() && sections[next].first <= i) {
+            if (sections[next].first == i) {
+                const float h = entries.empty() ? first_section_h : section_h;
+                entries.push_back(LauncherEntry{-1, static_cast<int>(next), y, h});
+                y += h;
+            }
+            ++next;
+        }
+        row_entry[i] = entries.size();
+        entries.push_back(LauncherEntry{static_cast<int>(i), -1, y, row_h});
+        y += row_h;
+    }
+    return y;
+}
+
+// Scrolls so that row `selected` (and the heading right above it) is visible.
+void scroll_into_view(const std::vector<LauncherEntry>& entries, const std::vector<size_t>& row_entry, size_t selected, float view_h,
+                      float content_h, float* scroll_y) {
+    if (selected >= row_entry.size() || view_h <= 0) return;
+    const size_t ei = row_entry[selected];
+    const LauncherEntry& e = entries[ei];
+    float top = e.y;
+    if (ei > 0 && entries[ei - 1].section >= 0) top = entries[ei - 1].y;
+    if (top < *scroll_y) *scroll_y = top;
+    if (e.y + e.h > *scroll_y + view_h) *scroll_y = e.y + e.h - view_h;
+    *scroll_y = std::clamp(*scroll_y, 0.f, std::max(0.f, content_h - view_h));
+}
+
+size_t first_visible(const std::vector<LauncherEntry>& entries, float scroll_y) {
+    for (const auto& e : entries)
+        if (e.hit >= 0 && e.y >= scroll_y - 0.5f) return static_cast<size_t>(e.hit);
+    return 0;
+}
+
+int entry_at(const std::vector<LauncherEntry>& entries, float content_y) {
+    for (const auto& e : entries)
+        if (e.hit >= 0 && content_y >= e.y && content_y < e.y + e.h) return e.hit;
+    return -1;
+}
+
+}  // namespace
+
 void LauncherWindow::layout() {
     margin_ = 18.f;
     panel_w_ = static_cast<float>(style_.width);
@@ -291,7 +351,7 @@ void LauncherWindow::layout() {
     pad_ = 8.f;
     section_h_ = std::round(s(32.f));
     const size_t max_rows = static_cast<size_t>(std::max(1, style_.max_rows));
-    build_entries();
+    content_h_ = build_list(hits_.size(), sections_, row_h_, section_h_, section_h_, entries_, row_entry_);
     // At most max_rows rows plus two section headings are visible; the rest scrolls.
     const float max_view = static_cast<float>(max_rows) * row_h_ + 2.f * section_h_;
     const bool empty_notice = hits_.empty() && !trim(std::wstring_view(edit_.text())).empty();
@@ -301,37 +361,32 @@ void LauncherWindow::layout() {
     footer_h_ = style_.footer ? std::round(s(44.f)) : 0.f;
     panel_h_ = input_h_ + (view_h_ > 0 ? 1.f + 2.f * pad_ + view_h_ : 0.f) + footer_h_;
 
+    // Floating action panel: 360 wide above the footer, its search field at the bottom. The window
+    // grows to fit it (a short result list must not cut it off).
+    ap_.row_h = std::round(s(34.f));
+    ap_.filter_h = std::round(s(42.f));
+    const float ap_max_list = std::round(s(340.f));
+    const float ap_section = std::round(s(28.f));
+    float ap_total_max = 4.f + ap_max_list + 6.f + ap_.filter_h;
+    if (mode_ == Mode::Actions) {
+        ap_.content_h = build_list(ap_.hits.size(), ap_.hit_sections, ap_.row_h, ap_section, ap_section + 9.f, ap_.entries, ap_.row_entry);
+        ap_.view_h = ap_.hits.empty() ? ap_.row_h : std::min(ap_.content_h, ap_max_list);
+        ap_.scroll_y = std::clamp(ap_.scroll_y, 0.f, std::max(0.f, ap_.content_h - ap_.view_h));
+        const float total = 4.f + ap_.view_h + 6.f + ap_.filter_h;
+        panel_h_ = std::max(panel_h_, input_h_ + 1.f + 6.f + total + 6.f + footer_h_);
+        const float w = std::min(std::round(s(360.f)), panel_w_ - 16.f);
+        const float bottom = margin_ + panel_h_ - footer_h_ - 6.f;
+        const float right = margin_ + panel_w_ - 8.f;
+        ap_.rect = D2D1::RectF(right - w, bottom - total, right, bottom);
+    }
+
     // Swap chain sized for the largest window, so result changes never reallocate buffers.
-    const float max_h = input_h_ + 1.f + 2.f * pad_ + max_view + footer_h_;
+    const float max_h = std::max(input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max) + footer_h_;
     renderer_.ensure_size(static_cast<UINT>(std::ceil(px(panel_w_ + 2 * margin_))),
                           static_cast<UINT>(std::ceil(px(max_h + 2 * margin_))));
 }
 
-void LauncherWindow::build_entries() {
-    entries_.clear();
-    row_entry_.assign(hits_.size(), 0);
-    float y = 0;
-    size_t next = 0;  // sections_ are ordered by `first`
-    for (size_t i = 0; i < hits_.size(); ++i) {
-        while (next < sections_.size() && sections_[next].first <= i) {
-            if (sections_[next].first == i) {
-                entries_.push_back(Entry{-1, static_cast<int>(next), y, section_h_});
-                y += section_h_;
-            }
-            ++next;
-        }
-        row_entry_[i] = entries_.size();
-        entries_.push_back(Entry{static_cast<int>(i), -1, y, row_h_});
-        y += row_h_;
-    }
-    content_h_ = y;
-}
-
-size_t LauncherWindow::first_visible_row() const {
-    for (const auto& e : entries_)
-        if (e.hit >= 0 && e.y >= scroll_y_ - 0.5f) return static_cast<size_t>(e.hit);
-    return 0;
-}
+size_t LauncherWindow::first_visible_row() const { return first_visible(entries_, scroll_y_); }
 
 void LauncherWindow::place_window() {
     const int w = static_cast<int>(std::ceil(px(panel_w_ + 2 * margin_)));
@@ -352,7 +407,9 @@ void LauncherWindow::show() {
 
     if (mode_ != Mode::Results) {  // never reopen inside the action panel
         mode_ = Mode::Results;
-        action_items_.clear();
+        ap_ = ActionPanel{};
+        backdrop_items_.clear();
+        prompt_items_.clear();
         hits_.clear();
         sections_.clear();
         edit_.set_text(saved_query_);
@@ -422,26 +479,22 @@ void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection>
 }
 
 void LauncherWindow::move_selection(int delta) {
-    if (hits_.empty()) return;
-    const int n = static_cast<int>(hits_.size());
-    int next = static_cast<int>(selected_) + delta;
-    if (delta == 1 && next >= n) next = 0;            // wrap with single steps only
+    const bool panel = mode_ == Mode::Actions;
+    const size_t count = panel ? ap_.hits.size() : hits_.size();
+    if (count == 0) return;
+    size_t& sel = panel ? ap_.selected : selected_;
+    const int n = static_cast<int>(count);
+    int next = static_cast<int>(sel) + delta;
+    if (delta == 1 && next >= n) next = 0;  // wrap with single steps only
     else if (delta == -1 && next < 0) next = n - 1;
-    next = std::clamp(next, 0, n - 1);
-    selected_ = static_cast<size_t>(next);
+    sel = static_cast<size_t>(std::clamp(next, 0, n - 1));
     ensure_visible();
     render();
 }
 
 void LauncherWindow::ensure_visible() {
-    if (selected_ >= row_entry_.size() || view_h_ <= 0) return;
-    const size_t ei = row_entry_[selected_];
-    const Entry& e = entries_[ei];
-    float top = e.y;
-    if (ei > 0 && entries_[ei - 1].section >= 0) top = entries_[ei - 1].y;  // keep the heading of a section's first row
-    if (top < scroll_y_) scroll_y_ = top;
-    if (e.y + e.h > scroll_y_ + view_h_) scroll_y_ = e.y + e.h - view_h_;
-    scroll_y_ = std::clamp(scroll_y_, 0.f, std::max(0.f, content_h_ - view_h_));
+    if (mode_ == Mode::Actions) scroll_into_view(ap_.entries, ap_.row_entry, ap_.selected, ap_.view_h, ap_.content_h, &ap_.scroll_y);
+    else scroll_into_view(entries_, row_entry_, selected_, view_h_, content_h_, &scroll_y_);
 }
 
 LaunchMode LauncherWindow::mode_from_keyboard() const {
@@ -452,8 +505,7 @@ LaunchMode LauncherWindow::mode_from_keyboard() const {
 }
 
 void LauncherWindow::activate(size_t index, LaunchMode mode) {
-    if (index >= hits_.size()) return;
-    const Item item = *hits_[index].item;  // the callback may rebuild the item list
+    // `index`: a row of the action panel while it is open, else a result row.
     if (mode_ == Mode::Input) {
         auto done = input_done_;
         const std::wstring text = edit_.text();
@@ -461,15 +513,21 @@ void LauncherWindow::activate(size_t index, LaunchMode mode) {
         return;
     }
     if (mode_ == Mode::Actions) {
+        if (index >= ap_.hits.size()) return;
+        const Item action = *ap_.hits[index].item;  // the callback may open another list
         const Item parent = action_parent_;
-        if (cb_.run_action) cb_.run_action(parent, item);
+        if (cb_.run_action) cb_.run_action(parent, action);
         return;
     }
+    if (index >= hits_.size()) return;
+    const Item item = *hits_[index].item;  // the callback may rebuild the item list
     if (cb_.activate) cb_.activate(item, mode);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Input
+
+LineEdit& LauncherWindow::active_edit() { return mode_ == Mode::Actions ? ap_.edit : edit_; }
 
 void LauncherWindow::text_changed() {
     restart_caret();
@@ -488,43 +546,60 @@ void LauncherWindow::text_changed() {
 
 void LauncherWindow::open_actions() {
     if (mode_ != Mode::Results || selected_ >= hits_.size() || !cb_.actions_for) return;
-    const Item parent = *hits_[selected_].item;
-    std::vector<Item> actions = cb_.actions_for(parent);
-    if (actions.empty()) return;
-    show_list(parent, std::move(actions), fmt(loc(L"Search actions — {}", L"Eylem ara — {}"), parent.title));
+    reopen_actions(*hits_[selected_].item);
 }
 
-void LauncherWindow::show_list(const Item& parent, std::vector<Item> items, std::wstring placeholder) {
+void LauncherWindow::reopen_actions(const Item& parent_ref) {
+    if (!cb_.actions_for) return;
+    const Item parent = parent_ref;  // may point into the list that show_list replaces
+    std::vector<Item> actions = cb_.actions_for(parent);
+    if (actions.empty()) return;
+    std::vector<ListSection> sections;
+    if (cb_.group_actions) sections = cb_.group_actions(parent, actions);
+    show_list(parent, std::move(actions), fmt(loc(L"Search actions — {}", L"Eylem ara — {}"), parent.title), std::move(sections));
+}
+
+void LauncherWindow::enter_overlay() {
+    if (mode_ != Mode::Results) return;
+    // The results stay visible behind the panel, but App may rebuild its item list meanwhile:
+    // keep copies, not pointers into it.
+    saved_query_ = edit_.text();
+    saved_selected_ = selected_;
+    saved_scroll_ = scroll_y_;
+    backdrop_items_.clear();
+    backdrop_items_.reserve(hits_.size());
+    for (const auto& h : hits_) backdrop_items_.push_back(*h.item);
+    backdrop_hits_ = hits_;
+    for (size_t i = 0; i < backdrop_hits_.size(); ++i) backdrop_hits_[i].item = &backdrop_items_[i];
+    backdrop_sections_ = sections_;
+}
+
+void LauncherWindow::show_list(const Item& parent_ref, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections) {
+    const Item parent = parent_ref;  // may point into a list replaced below
     for (auto& a : items) a.prepare();
-    if (mode_ == Mode::Results) {
-        saved_query_ = edit_.text();
-        saved_selected_ = selected_;
-    }
+    enter_overlay();
+    if (mode_ == Mode::Input) edit_.set_text(saved_query_);  // a list opened from a prompt
+    hits_ = backdrop_hits_;
+    sections_ = backdrop_sections_;
+    selected_ = saved_selected_;
+    scroll_y_ = saved_scroll_;
+    prompt_items_.clear();
     action_parent_ = parent;
-    action_items_ = std::move(items);
+    ap_ = ActionPanel{};
+    ap_.items = std::move(items);
+    ap_.sections = std::move(sections);
     placeholder_ = std::move(placeholder);
     input_done_ = nullptr;
     mode_ = Mode::Actions;
-    edit_.clear();
-    input_scroll_ = 0;
     filter_actions();
     restart_caret();
     render();
 }
 
-void LauncherWindow::reopen_actions(const Item& parent) {
-    if (!cb_.actions_for) return;
-    std::vector<Item> actions = cb_.actions_for(parent);
-    if (actions.empty()) return;
-    show_list(parent, std::move(actions), fmt(loc(L"Search actions — {}", L"Eylem ara — {}"), parent.title));
-}
-
-void LauncherWindow::prompt(const Item& parent, std::wstring placeholder, std::wstring initial, std::wstring help,
+void LauncherWindow::prompt(const Item& parent_ref, std::wstring placeholder, std::wstring initial, std::wstring help,
                             std::function<void(const std::wstring&)> done) {
-    if (mode_ == Mode::Results) {
-        saved_query_ = edit_.text();
-        saved_selected_ = selected_;
-    }
+    const Item parent = parent_ref;
+    enter_overlay();
     action_parent_ = parent;
     Item hint;
     hint.kind = ItemKind::Action;
@@ -534,8 +609,9 @@ void LauncherWindow::prompt(const Item& parent, std::wstring placeholder, std::w
     hint.subtitle = std::move(help);
     hint.glyph = 0xE70F;  // MDL2 Edit
     hint.prepare();
-    action_items_ = {std::move(hint)};
-    hits_ = {Hit{&action_items_.front(), 0, {}}};
+    prompt_items_ = {std::move(hint)};
+    ap_ = ActionPanel{};
+    hits_ = {Hit{&prompt_items_.front(), 0, {}}};
     sections_.clear();
     placeholder_ = std::move(placeholder);
     input_done_ = std::move(done);
@@ -556,21 +632,26 @@ void LauncherWindow::close_actions() {
     mode_ = Mode::Results;
     hits_.clear();
     sections_.clear();
-    action_items_.clear();
+    ap_ = ActionPanel{};
+    prompt_items_.clear();
     edit_.set_text(saved_query_);
-    if (cb_.query_changed) cb_.query_changed(edit_.text());
+    if (cb_.query_changed) cb_.query_changed(edit_.text());  // fresh pointers: set_results()
+    backdrop_hits_.clear();
+    backdrop_items_.clear();
     if (saved_selected_ < hits_.size()) {
         selected_ = saved_selected_;
         ensure_visible();
     }
+    layout();
+    if (visible()) place_window();
     restart_caret();
     render();
 }
 
 void LauncherWindow::filter_actions() {
     std::vector<Hit> hits;
-    const FuzzyMatcher matcher(edit_.text());
-    for (const auto& a : action_items_) {
+    const FuzzyMatcher matcher(ap_.edit.text());
+    for (const auto& a : ap_.items) {
         if (matcher.empty()) {
             hits.push_back(Hit{&a, 0, {}});
             continue;
@@ -579,20 +660,25 @@ void LauncherWindow::filter_actions() {
         if (auto sc = matcher.match(a.title, a.title_folded, &pos)) hits.push_back(Hit{&a, *sc, std::move(pos)});
     }
     std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.score > b.score; });
-    hits_ = std::move(hits);
-    sections_.clear();
-    selected_ = 0;
-    scroll_y_ = 0;
+    ap_.hits = std::move(hits);
+    // Headings only for the whole list: a filtered list is ordered by score.
+    if (matcher.empty()) ap_.hit_sections = ap_.sections;
+    else ap_.hit_sections.clear();
+    ap_.selected = 0;
+    ap_.scroll_y = 0;
     layout();
     if (visible()) place_window();
 }
 
 void LauncherWindow::complete() {
-    if (mode_ == Mode::Input || selected_ >= hits_.size()) return;
-    const Item& item = *hits_[selected_].item;
-    std::wstring text = item.completion.empty() ? item.title : item.completion;
-    if (text == edit_.text()) return;
-    edit_.set_text(std::move(text));
+    if (mode_ == Mode::Input) return;
+    LineEdit& e = active_edit();
+    const Hit* hit = mode_ == Mode::Actions ? (ap_.selected < ap_.hits.size() ? &ap_.hits[ap_.selected] : nullptr)
+                                            : (selected_ < hits_.size() ? &hits_[selected_] : nullptr);
+    if (!hit) return;
+    std::wstring text = hit->item->completion.empty() ? hit->item->title : hit->item->completion;
+    if (text == e.text()) return;
+    e.set_text(std::move(text));
     text_changed();
 }
 
@@ -610,7 +696,7 @@ void LauncherWindow::on_char(wchar_t ch) {
             return;
         }
     }
-    if (edit_.insert(std::wstring_view(&ch, 1))) text_changed();
+    if (active_edit().insert(std::wstring_view(&ch, 1))) text_changed();
 }
 
 bool LauncherWindow::on_key(WPARAM vk, bool alt) {
@@ -618,6 +704,10 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
     // so it must not trigger Ctrl shortcuts.
     const bool ctrl = key_down(VK_CONTROL) && !key_down(VK_MENU);
     const bool shift = key_down(VK_SHIFT);
+    const bool panel = mode_ == Mode::Actions;
+    LineEdit& edit = active_edit();
+    const size_t count = panel ? ap_.hits.size() : hits_.size();
+    const size_t sel = panel ? ap_.selected : selected_;
 
     // The user's command shortcuts (settings.yaml → commands: hotkey) work only here, in the window.
     if (cb_.command_hotkey && mode_ == Mode::Results && vk != VK_CONTROL && vk != VK_MENU && vk != VK_SHIFT && vk != VK_LWIN && vk != VK_RWIN) {
@@ -628,19 +718,23 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
         if (key_down(VK_LWIN) || key_down(VK_RWIN)) mods |= kModWin;
         const bool fkey = vk >= VK_F1 && vk <= VK_F24;
         if (fkey || (mods & (kModAlt | kModCtrl | kModWin))) {
-            const Item* sel = selected_ < hits_.size() ? hits_[selected_].item : nullptr;
-            const Item copy = sel ? *sel : Item{};  // the command may rebuild the result list
-            if (cb_.command_hotkey(mods, static_cast<uint32_t>(vk), sel ? &copy : nullptr)) return true;
+            const Item* s = selected_ < hits_.size() ? hits_[selected_].item : nullptr;
+            const Item copy = s ? *s : Item{};  // the command may rebuild the result list
+            if (cb_.command_hotkey(mods, static_cast<uint32_t>(vk), s ? &copy : nullptr)) return true;
         }
     }
 
     if (alt) {
         if (vk >= '1' && vk <= '9') {
-            // The n-th fully visible row.
-            const size_t index = first_visible_row() + (vk - '1');
-            if (index < row_entry_.size()) {
-                const Entry& e = entries_[row_entry_[index]];
-                if (e.y + e.h <= scroll_y_ + view_h_ + 0.5f) activate(index, LaunchMode::Normal);
+            // The n-th fully visible row (of the action panel while it is open).
+            const auto& entries = panel ? ap_.entries : entries_;
+            const auto& row_entry = panel ? ap_.row_entry : row_entry_;
+            const float scroll = panel ? ap_.scroll_y : scroll_y_;
+            const float view = panel ? ap_.view_h : view_h_;
+            const size_t index = first_visible(entries, scroll) + (vk - '1');
+            if (index < row_entry.size()) {
+                const LauncherEntry& e = entries[row_entry[index]];
+                if (e.y + e.h <= scroll + view + 0.5f) activate(index, LaunchMode::Normal);
             }
             return true;
         }
@@ -670,7 +764,7 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
             }
             return true;
         case VK_RETURN:
-            activate(selected_, mode_from_keyboard());
+            activate(sel, mode_from_keyboard());
             return true;
         case VK_UP:
             move_selection(-1);
@@ -679,17 +773,19 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
             move_selection(1);
             return true;
         case VK_PRIOR:
-            move_selection(-static_cast<int>(std::max<size_t>(1, visible_rows_)));
+        case VK_NEXT: {
+            const float view = panel ? ap_.view_h : view_h_;
+            const float row = panel ? ap_.row_h : row_h_;
+            const int page = std::max(1, static_cast<int>(view / std::max(1.f, row)));
+            move_selection(vk == VK_PRIOR ? -page : page);
             return true;
-        case VK_NEXT:
-            move_selection(static_cast<int>(std::max<size_t>(1, visible_rows_)));
-            return true;
+        }
         case VK_LEFT:
-            if (mode_ == Mode::Actions && edit_.text().empty()) {  // ← on an empty filter goes back
+            if (panel && edit.text().empty()) {  // ← on an empty filter goes back
                 close_actions();
                 return true;
             }
-            edit_.move_left(ctrl, shift);
+            edit.move_left(ctrl, shift);
             restart_caret();
             render();
             return true;
@@ -699,33 +795,33 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
                 open_actions();  // → at the end of the text opens the actions, like Alfred
                 return true;
             }
-            edit_.move_right(ctrl, shift);
+            edit.move_right(ctrl, shift);
             restart_caret();
             render();
             return true;
         case VK_HOME:
             if (ctrl) {
-                move_selection(-static_cast<int>(hits_.size()));
+                move_selection(-static_cast<int>(count));
             } else {
-                edit_.home(shift);
+                edit.home(shift);
                 restart_caret();
                 render();
             }
             return true;
         case VK_END:
             if (ctrl) {
-                move_selection(static_cast<int>(hits_.size()));
+                move_selection(static_cast<int>(count));
             } else {
-                edit_.end(shift);
+                edit.end(shift);
                 restart_caret();
                 render();
             }
             return true;
         case VK_BACK:
-            if (edit_.backspace(ctrl)) text_changed();
+            if (edit.backspace(ctrl)) text_changed();
             return true;
         case VK_DELETE:
-            if (edit_.del(ctrl)) text_changed();
+            if (edit.del(ctrl)) text_changed();
             return true;
         default:
             break;
@@ -734,22 +830,23 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
     if (ctrl) {
         switch (vk) {
             case 'A':
-                edit_.select_all();
+                edit.select_all();
                 render();
                 return true;
             case 'V':
-                if (edit_.insert(read_clipboard_text(hwnd_))) text_changed();
+                if (edit.insert(read_clipboard_text(hwnd_))) text_changed();
                 return true;
             case 'X':
-                if (edit_.has_selection()) {
-                    copy_to_clipboard(hwnd_, edit_.selected_text());
-                    edit_.insert(L"");
+                if (edit.has_selection()) {
+                    copy_to_clipboard(hwnd_, edit.selected_text());
+                    edit.insert(L"");
                     text_changed();
                 }
                 return true;
             case 'C':
-                if (edit_.has_selection()) copy_to_clipboard(hwnd_, edit_.selected_text());
-                else if (selected_ < hits_.size() && cb_.copy_item) cb_.copy_item(*hits_[selected_].item);
+                if (edit.has_selection()) copy_to_clipboard(hwnd_, edit.selected_text());
+                else if (panel && cb_.copy_item) cb_.copy_item(action_parent_);  // the item behind the panel
+                else if (!panel && selected_ < hits_.size() && cb_.copy_item) cb_.copy_item(*hits_[selected_].item);
                 return true;
             case 'J':
                 move_selection(1);
@@ -771,10 +868,24 @@ int LauncherWindow::row_at(int x_px, int y_px) const {
     if (x < 0 || x > panel_w_) return -1;
     const float list_top = input_h_ + 1.f + pad_;
     if (y < list_top || y >= list_top + view_h_) return -1;
-    const float cy = y - list_top + scroll_y_;
-    for (const auto& e : entries_)
-        if (e.hit >= 0 && cy >= e.y && cy < e.y + e.h) return e.hit;
-    return -1;
+    return entry_at(entries_, y - list_top + scroll_y_);
+}
+
+int LauncherWindow::panel_row_at(int x_px, int y_px) const {
+    if (mode_ != Mode::Actions) return -1;
+    const float x = static_cast<float>(x_px) * 96.f / dpi_;
+    const float y = static_cast<float>(y_px) * 96.f / dpi_;
+    const D2D1_RECT_F& r = ap_.rect;
+    const float list_top = r.top + 4.f;
+    if (x < r.left || x > r.right || y < list_top || y >= list_top + ap_.view_h) return -1;
+    return entry_at(ap_.entries, y - list_top + ap_.scroll_y);
+}
+
+bool LauncherWindow::in_panel(int x_px, int y_px) const {
+    if (mode_ != Mode::Actions) return false;
+    const float x = static_cast<float>(x_px) * 96.f / dpi_;
+    const float y = static_cast<float>(y_px) * 96.f / dpi_;
+    return x >= ap_.rect.left && x <= ap_.rect.right && y >= ap_.rect.top && y <= ap_.rect.bottom;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -830,6 +941,14 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 hover_hint_ = hint;
                 render();
             }
+            if (mode_ == Mode::Actions) {  // the results behind the panel keep their selection
+                const int row = panel_row_at(p.x, p.y);
+                if (row >= 0 && static_cast<size_t>(row) != ap_.selected) {
+                    ap_.selected = static_cast<size_t>(row);
+                    render();
+                }
+                return 0;
+            }
             const int row = row_at(p.x, p.y);
             if (row >= 0 && static_cast<size_t>(row) != selected_) {
                 selected_ = static_cast<size_t>(row);
@@ -855,7 +974,13 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 run_hint(h);
                 return 0;
             }
-            const int row = row_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+            const int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            if (mode_ == Mode::Actions) {
+                if (const int row = panel_row_at(x, y); row >= 0) activate(static_cast<size_t>(row), LaunchMode::Normal);
+                else if (!in_panel(x, y)) close_actions();  // a click beside the panel closes it
+                return 0;
+            }
+            const int row = row_at(x, y);
             if (row >= 0) activate(static_cast<size_t>(row), mode_from_keyboard());
             return 0;
         }
@@ -1009,51 +1134,14 @@ void LauncherWindow::render() {
         }
     }
     const float text_w = std::max(40.f, header_right - text_x);
-    if (fmt_input_ && dw) {
-        const std::wstring& text = edit_.text();
-        const bool placeholder = text.empty();
-        const std::wstring hint = mode_ != Mode::Results ? placeholder_ : std::wstring(loc(L"Search apps, projects, files or commands…", L"Uygulama, proje, dosya veya komut ara…"));
-        const std::wstring shown = placeholder ? hint : text;
-        ComPtr<IDWriteTextLayout> tl;
-        dw->CreateTextLayout(shown.c_str(), static_cast<UINT32>(shown.size()), fmt_input_.Get(), 10000.f, input_h_, &tl);
-        if (tl) {
-            DWRITE_TEXT_METRICS m{};
-            tl->GetMetrics(&m);
-            const float ty = y0 + (input_h_ - m.height) / 2.f;
-
-            float caret_x = 0, caret_y = 0;
-            DWRITE_HIT_TEST_METRICS hm{};
-            if (!placeholder) tl->HitTestTextPosition(static_cast<UINT32>(edit_.caret()), FALSE, &caret_x, &caret_y, &hm);
-            if (caret_x - input_scroll_ > text_w) input_scroll_ = caret_x - text_w;
-            if (caret_x < input_scroll_) input_scroll_ = caret_x;
-            if (placeholder) input_scroll_ = 0;
-
-            dc->PushAxisAlignedClip(D2D1::RectF(text_x - 2.f, y0, text_x + text_w + 2.f, y0 + input_h_), D2D1_ANTIALIAS_MODE_ALIASED);
-            const float ox = text_x - input_scroll_;
-            if (!placeholder && edit_.has_selection()) {
-                UINT32 count = 0;
-                tl->HitTestTextRange(static_cast<UINT32>(edit_.selection_start()),
-                                     static_cast<UINT32>(edit_.selection_end() - edit_.selection_start()), 0, 0, nullptr, 0, &count);
-                std::vector<DWRITE_HIT_TEST_METRICS> ranges(count);
-                if (count &&
-                    SUCCEEDED(tl->HitTestTextRange(static_cast<UINT32>(edit_.selection_start()),
-                                                   static_cast<UINT32>(edit_.selection_end() - edit_.selection_start()), 0, 0,
-                                                   ranges.data(), count, &count))) {
-                    brush->SetColor(pal_.text_selection);
-                    for (const auto& r : ranges)
-                        dc->FillRectangle(D2D1::RectF(ox + r.left, ty + r.top, ox + r.left + r.width, ty + r.top + r.height), brush.Get());
-                }
-            }
-            brush->SetColor(placeholder ? pal_.text_tertiary : pal_.text);
-            dc->DrawTextLayout(D2D1::Point2F(ox, ty), tl.Get(), brush.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
-            if (caret_on_ && GetForegroundWindow() == hwnd_) {
-                brush->SetColor(pal_.caret);
-                const float cx = std::round(ox + caret_x) + 0.5f;
-                const float ch = placeholder ? m.height : hm.height;
-                dc->DrawLine(D2D1::Point2F(cx, ty + caret_y), D2D1::Point2F(cx, ty + caret_y + ch), brush.Get(), 1.5f);
-            }
-            dc->PopAxisAlignedClip();
-        }
+    {
+        // In Input mode the search box edits the prompt's text; with the action panel open it
+        // shows the search behind the panel (the panel has its own filter field).
+        const std::wstring hint = mode_ == Mode::Input ? placeholder_
+                                                       : std::wstring(loc(L"Search apps, projects, files or commands…",
+                                                                          L"Uygulama, proje, dosya veya komut ara…"));
+        draw_line_edit(dc, brush.Get(), edit_, &input_scroll_, fmt_input_.Get(), D2D1::RectF(text_x, y0, text_x + text_w, y0 + input_h_), hint,
+                       mode_ != Mode::Actions);
     }
 
     // ---- results
@@ -1097,6 +1185,7 @@ void LauncherWindow::render() {
         }
     }
     if (footer_h_ > 0) draw_footer(dc);
+    if (mode_ == Mode::Actions) draw_panel(dc);
 
     if (!renderer_.end_draw() || renderer_.generation() != gen) {
         // Device lost: everything device-dependent is gone; draw again with fresh resources.
@@ -1104,6 +1193,227 @@ void LauncherWindow::render() {
     }
 }
 
+
+void LauncherWindow::draw_icon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float ix, float iy, float size) {
+    // Everything is laid out for the row icon (24 DIP, on whole device pixels); smaller icons
+    // (the action panel's 18) are the same drawing scaled down.
+    const float base = std::round(px(s(24.f))) * 96.f / dpi_;
+    ID2D1Bitmap1* bmp = item.glyph && item.icon_source.empty() ? nullptr : icon_for(item);
+    if (bmp) {
+        const bool exact = std::abs(size - base) < 0.01f;  // 1:1, no resampling blur
+        dc->DrawBitmap(bmp, D2D1::RectF(ix, iy, ix + size, iy + size), 1.f,
+                       exact ? D2D1_INTERPOLATION_MODE_LINEAR : D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
+        return;
+    }
+    D2D1_MATRIX_3X2_F old;
+    dc->GetTransform(&old);
+    const float k = size / base;
+    dc->SetTransform(D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(ix, iy) * old);
+    const D2D1_RECT_F box = D2D1::RectF(0, 0, base, base);
+    const float tile_r = 6.f;
+    float view = 0;
+    uint32_t rgb_value = 0;
+    ID2D1PathGeometry* geometry = item.glyph ? icon_geometry(item.glyph, &view, &rgb_value) : nullptr;
+    IDWriteFactory* dw = renderer_.dwrite();
+    if (geometry) {
+        // A Fluent icon in its category colour on a very light tile of the same colour.
+        D2D1_COLOR_F c = D2D1::ColorF(rgb_value);
+        if (dark_) c = D2D1::ColorF(c.r + (1.f - c.r) * 0.3f, c.g + (1.f - c.g) * 0.3f, c.b + (1.f - c.b) * 0.3f);
+        brush->SetColor(with_alpha(c, dark_ ? 0.22f : 0.13f));
+        dc->FillRoundedRectangle(D2D1::RoundedRect(box, tile_r, tile_r), brush);
+        const float g = base * 16.f / 24.f;
+        const float o = (base - g) / 2.f;
+        D2D1_MATRIX_3X2_F tile;
+        dc->GetTransform(&tile);
+        dc->SetTransform(D2D1::Matrix3x2F::Scale(g / view, g / view) * D2D1::Matrix3x2F::Translation(o, o) * tile);
+        brush->SetColor(c);
+        dc->FillGeometry(geometry, brush);
+    } else if (IDWriteTextFormat* glyph_fmt = item.glyph >= 0xE000 && item.glyph <= 0xF8FF ? fmt_glyph_.Get() : fmt_symbol_.Get();
+               item.glyph && glyph_fmt) {  // no program icon (or it could not be extracted)
+        brush->SetColor(pal_.fill);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(box, tile_r, tile_r), brush);
+        const wchar_t g[2] = {item.glyph, 0};
+        brush->SetColor(pal_.text);
+        dc->DrawText(g, 1, glyph_fmt, box, brush);
+    } else {
+        brush->SetColor(pal_.fill);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(box, tile_r, tile_r), brush);
+        if (fmt_letter_ && dw && !item.title.empty()) {
+            const wchar_t letter[2] = {item.title[0], 0};
+            brush->SetColor(pal_.text_secondary);
+            dc->DrawText(letter, 1, fmt_letter_.Get(), box, brush);
+        }
+    }
+    dc->SetTransform(old);
+}
+
+void LauncherWindow::draw_line_edit(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const LineEdit& edit, float* scroll,
+                                    IDWriteTextFormat* format, D2D1_RECT_F box, const std::wstring& placeholder, bool focused) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    if (!dw || !format) return;
+    const std::wstring& text = edit.text();
+    const bool empty = text.empty();
+    const std::wstring& shown = empty ? placeholder : text;
+    const float box_w = std::max(10.f, box.right - box.left), box_h = box.bottom - box.top;
+    ComPtr<IDWriteTextLayout> tl;
+    dw->CreateTextLayout(shown.c_str(), static_cast<UINT32>(shown.size()), format, 10000.f, box_h, &tl);
+    if (!tl) return;
+    DWRITE_TEXT_METRICS m{};
+    tl->GetMetrics(&m);
+    const float ty = box.top + (box_h - m.height) / 2.f;
+
+    float caret_x = 0, caret_y = 0;
+    DWRITE_HIT_TEST_METRICS hm{};
+    if (!empty) tl->HitTestTextPosition(static_cast<UINT32>(edit.caret()), FALSE, &caret_x, &caret_y, &hm);
+    if (caret_x - *scroll > box_w) *scroll = caret_x - box_w;
+    if (caret_x < *scroll) *scroll = caret_x;
+    if (empty) *scroll = 0;
+
+    dc->PushAxisAlignedClip(D2D1::RectF(box.left - 2.f, box.top, box.right + 2.f, box.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+    const float ox = box.left - *scroll;
+    if (!empty && edit.has_selection()) {
+        const UINT32 start = static_cast<UINT32>(edit.selection_start());
+        const UINT32 len = static_cast<UINT32>(edit.selection_end() - edit.selection_start());
+        UINT32 count = 0;
+        tl->HitTestTextRange(start, len, 0, 0, nullptr, 0, &count);
+        std::vector<DWRITE_HIT_TEST_METRICS> ranges(count);
+        if (count && SUCCEEDED(tl->HitTestTextRange(start, len, 0, 0, ranges.data(), count, &count))) {
+            brush->SetColor(pal_.text_selection);
+            for (const auto& r : ranges)
+                dc->FillRectangle(D2D1::RectF(ox + r.left, ty + r.top, ox + r.left + r.width, ty + r.top + r.height), brush);
+        }
+    }
+    brush->SetColor(empty ? pal_.text_tertiary : pal_.text);
+    dc->DrawTextLayout(D2D1::Point2F(ox, ty), tl.Get(), brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+    if (focused && caret_on_ && GetForegroundWindow() == hwnd_) {
+        brush->SetColor(pal_.caret);
+        const float cx = std::round(ox + caret_x) + 0.5f;
+        const float ch = empty ? m.height : hm.height;
+        dc->DrawLine(D2D1::Point2F(cx, ty + caret_y), D2D1::Point2F(cx, ty + caret_y + ch), brush, 1.5f);
+    }
+    dc->PopAxisAlignedClip();
+}
+
+void LauncherWindow::draw_panel(ID2D1DeviceContext* dc) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    ComPtr<ID2D1SolidColorBrush> brush, accent;
+    dc->CreateSolidColorBrush(pal_.text, &brush);
+    dc->CreateSolidColorBrush(pal_.accent_text, &accent);
+    if (!brush || !accent || !dw || !fmt_action_ || !fmt_tag_) return;
+    const D2D1_RECT_F r = ap_.rect;
+    const float radius = 10.f;
+
+    // Shadow (12 down, 40 blur in the prototype): rounded rectangles with growing size and fading alpha.
+    constexpr int kLayers = 16;
+    for (int i = kLayers; i >= 1; --i) {
+        const float k = static_cast<float>(i) * 1.25f;
+        const float t = 1.f - static_cast<float>(i) / (kLayers + 1.f);
+        brush->SetColor(D2D1::ColorF(0, 0, 0, (dark_ ? 0.07f : 0.025f) * t * t));
+        dc->FillRoundedRectangle(
+            D2D1::RoundedRect(D2D1::RectF(r.left - k, r.top - k + 8.f, r.right + k, r.bottom + k + 8.f), radius + k, radius + k), brush.Get());
+    }
+    brush->SetColor(pal_.raised);
+    dc->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), brush.Get());
+    brush->SetColor(pal_.border);
+    dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), radius, radius),
+                             brush.Get(), 1.f);
+
+    const float list_top = r.top + 4.f;
+    if (ap_.hits.empty()) {
+        const std::wstring msg = loc(L"No matching action", L"Eylem bulunamadı");
+        ComPtr<IDWriteTextLayout> tl;
+        dw->CreateTextLayout(msg.c_str(), static_cast<UINT32>(msg.size()), fmt_tag_.Get(), r.right - r.left, ap_.row_h, &tl);
+        if (tl) {
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            brush->SetColor(pal_.text_secondary);
+            dc->DrawTextLayout(D2D1::Point2F(r.left + 16.f, list_top + (ap_.view_h - m.height) / 2.f), tl.Get(), brush.Get());
+        }
+    }
+    dc->PushAxisAlignedClip(D2D1::RectF(r.left, list_top, r.right, list_top + ap_.view_h), D2D1_ANTIALIAS_MODE_ALIASED);
+    for (const auto& e : ap_.entries) {
+        const float ey = list_top + e.y - ap_.scroll_y;
+        if (ey + e.h <= list_top || ey >= list_top + ap_.view_h) continue;
+        if (e.section >= 0) {
+            // Heading: a separator above every group but the first, 4 DIP above its first row.
+            if (e.y > 0.f) {
+                brush->SetColor(pal_.divider);
+                dc->FillRectangle(D2D1::RectF(r.left + 1.f, ey + 6.f, r.right - 1.f, ey + 7.f), brush.Get());
+            }
+            const std::wstring& title = ap_.hit_sections[static_cast<size_t>(e.section)].title;
+            ComPtr<IDWriteTextLayout> tl;
+            dw->CreateTextLayout(title.c_str(), static_cast<UINT32>(title.size()), fmt_tag_.Get(), r.right - r.left - 32.f, e.h, &tl);
+            if (tl) {
+                DWRITE_TEXT_METRICS m{};
+                tl->GetMetrics(&m);
+                brush->SetColor(pal_.text_secondary);
+                dc->DrawTextLayout(D2D1::Point2F(r.left + 16.f, ey + e.h - 4.f - m.height), tl.Get(), brush.Get());
+            }
+            continue;
+        }
+        const size_t index = static_cast<size_t>(e.hit);
+        const Hit& hit = ap_.hits[index];
+        const Item& item = *hit.item;
+        const float row_l = r.left + 6.f, row_r = r.right - 6.f, mid = ey + e.h / 2.f;
+        if (index == ap_.selected) {
+            brush->SetColor(pal_.selection);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(row_l, ey, row_r, ey + e.h), 6.f, 6.f), brush.Get());
+        }
+        const float icon = std::round(s(18.f));
+        draw_icon(dc, brush.Get(), item, row_l + 8.f, std::round(mid - icon / 2.f), icon);
+
+        float right = row_r - 8.f;
+        if (cb_.action_keys) {
+            const std::vector<std::wstring> keys = cb_.action_keys(action_parent_, item);
+            if (!keys.empty()) {
+                const float kw = keys_width(keys);
+                draw_keys(dc, brush.Get(), keys, right - kw, mid, false);
+                right -= kw + 10.f;
+            }
+        }
+        const float tx = row_l + 8.f + icon + 10.f;
+        const float avail = std::max(10.f, right - tx);
+        ComPtr<IDWriteTextLayout> title, sub;
+        dw->CreateTextLayout(item.title.c_str(), static_cast<UINT32>(item.title.size()), fmt_action_.Get(), avail, e.h, &title);
+        if (!title) continue;
+        for (size_t i = 0; i < hit.positions.size();) {
+            size_t j = i + 1;
+            while (j < hit.positions.size() && hit.positions[j] == hit.positions[j - 1] + 1) ++j;
+            title->SetDrawingEffect(accent.Get(), DWRITE_TEXT_RANGE{hit.positions[i], static_cast<UINT32>(j - i)});
+            title->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_RANGE{hit.positions[i], static_cast<UINT32>(j - i)});
+            i = j;
+        }
+        float title_w = text_width(title.Get());
+        if (!item.subtitle.empty()) {  // pick lists: the subtitle follows the title
+            title_w = std::min(title_w, avail * 0.6f);
+            const float sub_w = avail - title_w - 8.f;
+            if (sub_w >= 24.f)
+                dw->CreateTextLayout(item.subtitle.c_str(), static_cast<UINT32>(item.subtitle.size()), fmt_kind_.Get(), sub_w, e.h, &sub);
+            else
+                title_w = avail;
+        }
+        title->SetMaxWidth(std::max(1.f, title_w));
+        DWRITE_TEXT_METRICS tm{};
+        title->GetMetrics(&tm);
+        const float ty = std::round(mid - tm.height / 2.f);
+        brush->SetColor(pal_.text);
+        dc->DrawTextLayout(D2D1::Point2F(tx, ty), title.Get(), brush.Get());
+        if (sub) {
+            brush->SetColor(pal_.text_secondary);
+            dc->DrawTextLayout(D2D1::Point2F(tx + std::min(title_w, text_width(title.Get())) + 8.f,
+                                             ty + baseline_of(title.Get()) - baseline_of(sub.Get())),
+                               sub.Get(), brush.Get());
+        }
+    }
+    dc->PopAxisAlignedClip();
+
+    // Filter field at the bottom.
+    const float ftop = r.bottom - ap_.filter_h;
+    brush->SetColor(pal_.divider);
+    dc->FillRectangle(D2D1::RectF(r.left + 1.f, ftop, r.right - 1.f, ftop + 1.f), brush.Get());
+    draw_line_edit(dc, brush.Get(), ap_.edit, &ap_.edit_scroll, fmt_action_.Get(), D2D1::RectF(r.left + 14.f, ftop + 1.f, r.right - 14.f, r.bottom),
+                   placeholder_, true);
+}
 
 void LauncherWindow::draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y) {
     IDWriteFactory* dw = renderer_.dwrite();
@@ -1183,43 +1493,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     const float icon = std::round(px(s(24.f))) * to_dip;
     const float ix = std::round(px(row_l + 10.f)) * to_dip;
     const float iy = std::round(px(y + (row_h_ - icon) / 2.f)) * to_dip;
-    const float tile_r = 6.f;
-    ID2D1Bitmap1* bmp = item.glyph && item.icon_source.empty() ? nullptr : icon_for(item);
-    float view = 0;
-    uint32_t rgb = 0;
-    ID2D1PathGeometry* geometry = !bmp && item.glyph ? icon_geometry(item.glyph, &view, &rgb) : nullptr;
-    if (bmp) {
-        dc->DrawBitmap(bmp, D2D1::RectF(ix, iy, ix + icon, iy + icon), 1.f, D2D1_INTERPOLATION_MODE_LINEAR);  // 1:1 when sizes match
-    } else if (geometry) {
-        // A Fluent icon in its category colour on a very light tile of the same colour.
-        D2D1_COLOR_F c = D2D1::ColorF(rgb);
-        if (dark_) c = D2D1::ColorF(c.r + (1.f - c.r) * 0.3f, c.g + (1.f - c.g) * 0.3f, c.b + (1.f - c.b) * 0.3f);
-        brush->SetColor(with_alpha(c, dark_ ? 0.22f : 0.13f));
-        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + icon, iy + icon), tile_r, tile_r), brush.Get());
-        const float size = icon * 16.f / 24.f;
-        const float ox = ix + (icon - size) / 2.f, oy = iy + (icon - size) / 2.f;
-        D2D1_MATRIX_3X2_F old;
-        dc->GetTransform(&old);
-        dc->SetTransform(D2D1::Matrix3x2F::Scale(size / view, size / view) * D2D1::Matrix3x2F::Translation(ox, oy) * old);
-        brush->SetColor(c);
-        dc->FillGeometry(geometry, brush.Get());
-        dc->SetTransform(old);
-    } else if (IDWriteTextFormat* glyph_fmt = item.glyph >= 0xE000 && item.glyph <= 0xF8FF ? fmt_glyph_.Get() : fmt_symbol_.Get();
-               item.glyph && glyph_fmt) {  // no program icon (or it could not be extracted)
-        brush->SetColor(pal_.fill);
-        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + icon, iy + icon), tile_r, tile_r), brush.Get());
-        const wchar_t g[2] = {item.glyph, 0};
-        brush->SetColor(pal_.text);
-        dc->DrawText(g, 1, glyph_fmt, D2D1::RectF(ix, iy, ix + icon, iy + icon), brush.Get());
-    } else {
-        brush->SetColor(pal_.fill);
-        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + icon, iy + icon), tile_r, tile_r), brush.Get());
-        if (fmt_letter_ && dw && !item.title.empty()) {
-            const wchar_t letter[2] = {item.title[0], 0};
-            brush->SetColor(pal_.text_secondary);
-            dc->DrawText(letter, 1, fmt_letter_.Get(), D2D1::RectF(ix, iy, ix + icon, iy + icon), brush.Get());
-        }
-    }
+    draw_icon(dc, brush.Get(), item, ix, iy, icon);
     if (!dw || !fmt_title_ || !fmt_subtitle_) return;
 
     // Right side, drawn from the right edge leftwards: item kind, tags, alias chip.
@@ -1227,7 +1501,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     float right = row_r - 10.f;
     // While Alt is held: Alt+n of the visible rows in place of the kind.
     const size_t first = first_visible_row();
-    if (alt_held_ && mode_ != Mode::Input && index >= first && index - first < 9) {
+    if (alt_held_ && mode_ == Mode::Results && index >= first && index - first < 9) {
         const std::vector<std::wstring> keys{L"Alt", std::to_wstring(index - first + 1)};
         const float kw = keys_width(keys);
         draw_keys(dc, brush.Get(), keys, right - kw, mid, false);
@@ -1317,7 +1591,8 @@ int LauncherWindow::hint_at(int x_px, int y_px) const {
 void LauncherWindow::run_hint(const FooterHint& hint) {
     switch (hint.action) {
         case FooterHint::Do::Activate:
-            if (selected_ < hits_.size()) activate(selected_, LaunchMode::Normal);
+            if (mode_ == Mode::Actions) activate(ap_.selected, LaunchMode::Normal);
+            else if (selected_ < hits_.size() || mode_ == Mode::Input) activate(selected_, LaunchMode::Normal);
             break;
         case FooterHint::Do::Actions:
             if (mode_ == Mode::Results) open_actions();
@@ -1406,7 +1681,8 @@ std::wstring LauncherWindow::header_hint(std::vector<std::wstring>* keys) const 
 void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
     using Do = FooterHint::Do;
     if (cb_.footer) {
-        const Item* sel = selected_ < hits_.size() ? hits_[selected_].item : nullptr;
+        const Item* sel = mode_ == Mode::Actions ? (ap_.selected < ap_.hits.size() ? ap_.hits[ap_.selected].item : nullptr)
+                                                 : (selected_ < hits_.size() ? hits_[selected_].item : nullptr);
         footer_ = cb_.footer(sel, mode_ != Mode::Results ? &action_parent_ : nullptr);
         if (mode_ == Mode::Input)
             footer_.hints = {{L"Enter", loc(L"Save", L"Kaydet"), Do::Activate}, {L"Esc", loc(L"Cancel", L"İptal"), Do::Back}};

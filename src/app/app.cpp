@@ -168,6 +168,8 @@ int App::run(HINSTANCE instance, bool autostart) {
     cb.command_hotkey = [this](uint32_t mods, uint32_t vk, const Item* selected) { return run_command_hotkey(mods, vk, selected); };
     cb.step_into = [this](const Item& item, const std::wstring& query) { return step_into(item, query); };
     cb.row_info = [this](const Item& item) { return row_info(item); };
+    cb.group_actions = [](const Item&, std::vector<Item>& actions) { return group_actions(actions); };
+    cb.action_keys = [this](const Item& parent, const Item& action) { return action_keys(parent, action); };
     if (!launcher_.create(instance_, std::move(cb))) {
         MessageBoxW(nullptr, loc(L"The search window could not be created (Direct2D/DirectComposition).",
                                  L"Arama penceresi oluşturulamadı (Direct2D/DirectComposition)."),
@@ -718,6 +720,76 @@ std::wstring App::default_repo_action() const {
     if (a == "explorer") return L"explorer";
     if (a == "terminal") return L"terminal";
     return L"vs";
+}
+
+std::vector<ListSection> App::group_actions(std::vector<Item>& actions) {
+    // Groups in the order they first appear; the actions keep their order inside a group.
+    auto group_of = [](const std::wstring& t) {
+        auto starts = [&](const wchar_t* p) { return t.rfind(p, 0) == 0; };
+        if (starts(L"cancel-job:") || t == L"cancel-all-jobs" || t == L"jobs-none") return 0;
+        if (starts(L"proj-") || starts(L"pick-") || starts(L"set-") || t == L"edit-args") return 1;
+        if (starts(L"git-") && t != L"git-bash" && t != L"git-gui") return 2;
+        if (starts(L"copy-") || t == L"file-copy") return 3;
+        return 4;
+    };
+    static constexpr int kGroups = 5;
+    std::vector<int> order;
+    std::vector<std::vector<Item>> groups(kGroups);
+    for (auto& a : actions) {
+        const int g = group_of(a.target);
+        if (groups[static_cast<size_t>(g)].empty()) order.push_back(g);
+        groups[static_cast<size_t>(g)].push_back(std::move(a));
+    }
+    actions.clear();
+    std::vector<ListSection> sections;
+    for (const int g : order) {
+        static const wchar_t* const en[kGroups] = {L"Jobs", L"Project", L"Git", L"Copy", L"Open"};
+        static const wchar_t* const tr[kGroups] = {L"VS işleri", L"Proje", L"Git", L"Kopyala", L"Aç"};
+        sections.push_back(ListSection{actions.size(), loc(en[g], tr[g]), {}});
+        for (auto& a : groups[static_cast<size_t>(g)]) actions.push_back(std::move(a));
+    }
+    if (sections.size() < 2) sections.clear();  // one group needs no heading
+    return sections;
+}
+
+std::vector<std::wstring> App::action_keys(const Item& parent, const Item& action) const {
+    const std::wstring& t = action.target;
+    const std::wstring enter = L"↵";
+    if (parent.kind == ItemKind::Repo) {
+        if (t == default_repo_action()) return {enter};
+        if (t == L"explorer") return {L"Ctrl", enter};
+        if (t == L"proj-configure") return {L"Alt", L"C"};
+        if (t == L"proj-build") return {L"Alt", L"B"};
+        if (t == L"proj-debug") return {L"Alt", L"D"};
+        if (t == L"proj-run") return {L"Alt", L"R"};
+        if (t == L"copy-path") return {L"Ctrl", L"C"};
+        return {};
+    }
+    if (parent.kind == ItemKind::File) {
+        const bool edit_first = store_.current()->get_string(keys::kScriptAction) == "edit";
+        if (t == L"file-open") return {enter};
+        if (t == L"file-run") return edit_first ? std::vector<std::wstring>{L"Alt", L"R"} : std::vector<std::wstring>{enter};
+        if (t == L"file-edit") {
+            std::wstring ext = std::filesystem::path(parent.path).extension().wstring();
+            for (auto& c : ext) c = static_cast<wchar_t>(towlower(c));
+            const bool has_run = is_script_extension(ext);
+            return has_run && edit_first ? std::vector<std::wstring>{enter} : std::vector<std::wstring>{L"Alt", L"E"};
+        }
+        if (t == L"file-admin") return {L"Shift", enter};
+        if (t == L"file-location") return {L"Ctrl", enter};
+        if (t == L"file-copy") return {L"Ctrl", L"C"};
+        return {};
+    }
+    if (parent.kind == ItemKind::Folder) {
+        if (t == L"dir-open") return {enter};
+        if (t == L"file-copy") return {L"Ctrl", L"C"};
+        return {};
+    }
+    if (t == L"open" || t == L"run") return {enter};
+    if (t == L"admin") return {L"Shift", enter};
+    if (t == L"location") return {L"Ctrl", enter};
+    if (t == L"copy-path") return {L"Ctrl", L"C"};
+    return {};
 }
 
 std::vector<Item> App::actions_for(const Item& item) const {
