@@ -191,7 +191,7 @@ private:
         bool failed = false;
     };
 
-    enum class Mode { Results, Actions, Input };
+    enum class Mode { Results, Actions, Input, Help };  // Help: the F1 key list in place of the results
 
     static LRESULT CALLBACK wndproc(HWND, UINT, WPARAM, LPARAM);
     void open_actions();
@@ -233,6 +233,24 @@ private:
     void cycle_type_filter(int delta);
     void set_type_menu(bool open);
     void toggle_preview();
+    struct HelpRow {
+        std::wstring label;
+        std::vector<std::wstring> keys;
+        bool context = false;  // a key of the selected result
+    };
+    struct HelpBlock {
+        std::wstring title;
+        std::vector<HelpRow> rows;
+    };
+    std::vector<HelpBlock> build_help(const Item* selected);
+    struct HelpMetrics {
+        float heading_top, heading_h, heading_gap, row_h, row_gap;
+    };
+    HelpMetrics help_metrics(bool compact) const;
+    float help_height(const std::vector<HelpBlock>& blocks, size_t extra_rows = 0, bool compact = false) const;
+    void enter_help();
+    void leave_help();
+    void draw_help(ID2D1DeviceContext* dc, float top);
     void draw_preview(ID2D1DeviceContext* dc, float top, float bottom);
     bool empty_notice() const;  // "No results" row instead of the list
     void draw_icon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float x, float y, float size);
@@ -306,6 +324,9 @@ private:
     };
     ActionPanel ap_;
 
+    std::vector<HelpBlock> help_blocks_;  // Mode::Help
+    bool help_compact_ = false;           // tighter rows when the page would not fit the screen
+    std::wstring help_item_title_;
     bool preview_on_ = false;      // the pane is shown (style_.preview at start, Ctrl+I toggles)
     float list_w_ = 0;             // width of the result list: panel_w_, or 340 beside the preview
 
@@ -332,6 +353,7 @@ private:
           section_h_ = 32.f;
     size_t visible_rows_ = 0;
     POINT origin_px_{};  // top-left of the window, physical pixels
+    RECT work_px_{};     // work area of the monitor the window opened on
 
     uint64_t hidden_at_ = 0;
     POINT last_mouse_{};

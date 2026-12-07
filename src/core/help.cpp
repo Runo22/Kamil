@@ -231,8 +231,72 @@ std::string body_html(std::string_view body) {
 
 std::span<const HelpTopic> help_topics() { return kTopics; }
 
+namespace {
+
+constexpr ShortcutGroup kShortcutGroups[] = {
+    {"General", "Genel"},
+    {"Moving around", "Gezinme"},
+    {"View", "Görünüm"},
+};
+
+constexpr Shortcut kShortcuts[] = {
+    {0, "Open / run", "Aç / çalıştır", "↵"},
+    {0, "As administrator", "Yönetici olarak", "Shift ↵"},
+    {0, "Show its location", "Konumunu göster", "Ctrl ↵"},
+    {0, "Actions", "Eylemler", "Ctrl K"},
+    {0, "Copy the path", "Yolu kopyala", "Ctrl C"},
+    {0, "Complete", "Tamamla", "Tab"},
+    {0, "Back / close", "Geri / kapat", "Esc"},
+    {1, "Select a row", "Satır seç", "↑ ↓"},
+    {1, "Open the n-th row", "n. satırı aç", "Alt 1…9"},
+    {1, "Page", "Sayfa", "PgUp PgDn"},
+    {1, "First / last", "Başa / sona", "Ctrl Home"},
+    {1, "Step into a folder", "Klasöre gir", "\\"},
+    {1, "Actions (at the end of the text)", "Eylemler (metin sonunda)", "→"},
+    {2, "Preview", "Önizleme", "Ctrl I"},
+    {2, "Type filter", "Tür filtresi", "Ctrl P"},
+    {2, "Show the Alt keys (hold)", "Alt tuşlarını göster (basılı tut)", "Alt"},
+    {2, "This page", "Bu sayfa", "F1"},
+};
+
+}  // namespace
+
+std::span<const ShortcutGroup> shortcut_groups() { return kShortcutGroups; }
+std::span<const Shortcut> shortcuts() { return kShortcuts; }
+
 std::string help_html(bool tr, std::string_view version) {
     std::string toc, sections;
+    {  // Keys of the search window, from the same list as the F1 page.
+        const char* title = tr ? "Arama penceresinin tuşları" : "Search window keys";
+        toc += "<a href=\"#keys\">";
+        escape_into(toc, title);
+        toc += "</a>";
+        sections += "<section id=\"keys\"><h2>";
+        escape_into(sections, title);
+        sections += "</h2>";
+        for (size_t g = 0; g < std::size(kShortcutGroups); ++g) {
+            sections += "<h3>";
+            escape_into(sections, tr ? kShortcutGroups[g].title_tr : kShortcutGroups[g].title_en);
+            sections += "</h3><table class=\"keys\">";
+            for (const auto& k : kShortcuts) {
+                if (k.group != g) continue;
+                sections += "<tr><td>";
+                escape_into(sections, tr ? k.label_tr : k.label_en);
+                sections += "</td><td>";
+                std::string_view keys = k.keys;
+                while (!keys.empty()) {
+                    const size_t sp = keys.find(' ');
+                    sections += "<kbd>";
+                    escape_into(sections, keys.substr(0, sp));
+                    sections += "</kbd>";
+                    keys = sp == std::string_view::npos ? std::string_view() : keys.substr(sp + 1);
+                }
+                sections += "</td></tr>";
+            }
+            sections += "</table>";
+        }
+        sections += "</section>";
+    }
     for (const auto& t : kTopics) {
         const char* title = tr ? t.title_tr : t.title_en;
         toc += std::string("<a href=\"#") + t.id + "\">";
@@ -264,6 +328,7 @@ header input{margin-left:auto;width:280px;max-width:45vw;padding:7px 11px;border
 nav{flex:none;width:210px;position:sticky;top:76px;align-self:flex-start;display:flex;flex-direction:column;gap:2px}
 nav a{color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:7px;font-size:14px}nav a:hover{background:var(--card);color:var(--text)}
 main{flex:1;min-width:0;display:flex;flex-direction:column;gap:16px}
+table.keys{border-collapse:collapse;width:100%}table.keys td{padding:4px 0}table.keys td:last-child{text-align:right;white-space:nowrap}kbd{font:12px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:1px 6px;margin-left:3px}h3{font-size:13px;font-weight:600;margin:14px 0 4px}
 section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;scroll-margin-top:80px}
 h2{font-size:17px;margin:0 0 6px}p{margin:6px 0}ul{margin:6px 0;padding-left:20px}li{margin:3px 0}
 code{background:var(--code);padding:1px 5px;border-radius:5px;font:13px Consolas,"Cascadia Mono",monospace}
