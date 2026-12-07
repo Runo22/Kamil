@@ -89,7 +89,7 @@ Dikkat edilecekler:
 
 **Test**: bu Mac'te Kamil çalıştırılamaz (Win32/Direct2D). Burada: prototip + taşınabilir çekirdek testleri. Windows PC'de: `cmake --preset x64-debug` ile derleme ve gerçek görünüm. GitHub Actions her push'ta `Kamil-x64-release` üretir.
 
-## Sonraki adım: dönüşümler (henüz yok)
+## Sonraki adım: dönüşümler (uygulandı: `src/core/units.cpp`, kart `LauncherWindow::draw_card`)
 
 Para birimi **yok** (offline, kur verisi gerekir). Arama kutusuna yazılan ifade tanınınca listenin başında büyük bir dönüşüm kartı çıkar (prototipte "Dönüşüm" senaryosu); `Enter` sonucu kopyalar, önizlemede tüm karşılıklar listelenir.
 

@@ -14,6 +14,7 @@ enum class ItemKind : uint8_t {
     Command,  // built-in Kamil command
     Repo,     // git work tree
     Action,   // entry of the action panel (Ctrl+K)
+    Conversion,  // "120 kt" -> km/h card at the top of the results (core/units.h)
 };
 
 struct Item {

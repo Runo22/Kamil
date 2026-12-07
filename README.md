@@ -89,6 +89,28 @@ Yazmaya başla: sonuçlar her tuşta güncellenir. Boş pencerede en sık / son 
 
 Fareyle de seçilebilir; başka bir yere tıklamak pencereyi kapatır (`general.hide_on_focus_loss`).
 
+### Dönüşümler
+
+Yazılan ifade bir dönüşümse listenin başında büyük bir kart çıkar; diğer sonuçlar altında listelenmeye devam eder.
+`Enter` sonucu kopyalar, `Ctrl+K` diğer karşılıklardan birini, önizleme (`Ctrl+I`) hepsini gösterir. Her şey offline;
+para birimi yok.
+
+| Yaz | Sonuç |
+|---|---|
+| `120 kt`, `120kt to m/s`, `500 fpm`, `60 mph kt` | Hız: kt, km/h, m/s, mph, ft/min |
+| `1,5 nm`, `10 km mi`, `35000 ft`, `FL350` | Mesafe / irtifa: NM, km, m, mi, ft, FL |
+| `1013 hPa`, `29.92 inHg` | Basınç: hPa (mbar), inHg, kPa |
+| `20 C`, `-40 F`, `300 K` | Sıcaklık |
+| `180 deg`, `1 rad`, `41.2583 deg dms` | Açı: derece, radyan, miliradyan, DMS |
+| `41°15'30"N`, `41.2583N` | Koordinat: DMS ↔ ondalık derece |
+| `100 kg`, `250 lb` | Kütle |
+| `0x1F`, `0b1011`, `31 hex`, `31 bin` | Sayı tabanları |
+| `1733600000` (10 hane, 13 hanede ms), `2024-12-07 12:00` | Unix zamanı ↔ yerel saat (ve UTC) |
+
+`to`, `in`, `->` yazılabilir ya da hedef birim doğrudan yazılır; yazılmazsa yaygın karşılıklar gösterilir. Ondalık virgül
+de olur (`1,5 nm`); sonuç `general.language`'e göre virgülle (tr) ya da noktayla (en) yazılır. `m` metre, `nm` deniz
+mili, `mi` kara milidir. Tek başına bir sayı (`2022`) dönüşüm sayılmaz; tür filtresi açıkken kart çıkmaz.
+
 ### Ne aranır, nasıl eşleşir
 
 - **Uygulamalar:** Başlat Menüsü ve Store uygulamaları, kendi ikonlarıyla.

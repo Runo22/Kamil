@@ -336,6 +336,8 @@ private:
     ULONGLONG clip_changed_at_ = 0;             // last WM_CLIPBOARDUPDATE
     bool clip_dirty_ = false, clip_used_ = false;
     std::optional<Item> clip_item_;             // the copied path as a result
+    std::optional<Item> conv_item_;             // "120 kt": the conversion card's item (ItemKind::Conversion)
+    std::optional<Conversion> conv_;            // ... and what it shows (preview, Ctrl+K copies)
     std::vector<ConanPackage> conan_;           // dev.conan: packages of the Conan cache
     std::wstring conan_data_;
     ULONGLONG conan_scanned_at_ = 0;

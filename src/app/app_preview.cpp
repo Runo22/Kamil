@@ -225,6 +225,11 @@ Preview App::preview_for(const Item& item) {
             if (!f.text && f.size > 0) pv.note = loc(L"No text preview (binary file)", L"Metin önizlemesi yok (ikili dosya)");
             break;
         }
+        case ItemKind::Conversion:  // every equivalent; Enter copies the first, Ctrl+K any of them
+            if (conv_)
+                for (const auto& [unit, value] : conv_->table) add(unit, value);
+            pv.note = loc(L"Enter copies the result · Ctrl+K copies another", L"Enter sonucu kopyalar · Ctrl+K başkasını");
+            break;
         case ItemKind::App:
             add(loc(L"Path", L"Yol"), item.path.empty() ? item.target : item.path);
             add(loc(L"Last used", L"Son kullanım"), last_use());

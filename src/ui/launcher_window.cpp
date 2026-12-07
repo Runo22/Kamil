@@ -80,6 +80,7 @@ const wchar_t* kind_label(ItemKind kind) {
         case ItemKind::Folder: return loc(L"Folder", L"Klasör");
         case ItemKind::Command: return loc(L"Command", L"Komut");
         case ItemKind::Action: return L"";
+        case ItemKind::Conversion: return loc(L"Conversion", L"Dönüşüm");
     }
     return L"";
 }
@@ -250,6 +251,8 @@ void LauncherWindow::create_text_formats() {
         }
     }
     make(std::round(base * 16.f / 14.f), DWRITE_FONT_WEIGHT_SEMI_BOLD, &fmt_pv_title_);
+    make(std::round(base * 26.f / 14.f), DWRITE_FONT_WEIGHT_SEMI_BOLD, &fmt_card_);  // conversion card; 17 beside the preview
+    make(std::round(base * 17.f / 14.f), DWRITE_FONT_WEIGHT_SEMI_BOLD, &fmt_card_small_);
     make(std::round(base * 0.86f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_hint_);
     make(std::round(base * 1.15f), DWRITE_FONT_WEIGHT_SEMI_BOLD, &fmt_letter_);
     make(std::round(base * 0.86f), DWRITE_FONT_WEIGHT_NORMAL, &fmt_footer_);
@@ -275,7 +278,7 @@ void LauncherWindow::create_text_formats() {
         if (SUCCEEDED(dw->CreateEllipsisTrimmingSign(fmt_footer_.Get(), &ellipsis))) fmt_footer_->SetTrimming(&trim_footer, ellipsis.Get());
     }
     if (fmt_hint_) fmt_hint_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
-    for (IDWriteTextFormat* f : {fmt_action_.Get(), fmt_kind_.Get(), fmt_pv_title_.Get(), fmt_subtitle_.Get()}) {  // rows end in "…"
+    for (IDWriteTextFormat* f : {fmt_action_.Get(), fmt_kind_.Get(), fmt_pv_title_.Get(), fmt_subtitle_.Get(), fmt_card_.Get(), fmt_card_small_.Get()}) {  // rows end in "…"
         DWRITE_TRIMMING trim_row{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
         ComPtr<IDWriteInlineObject> ellipsis;
         if (f && SUCCEEDED(dw->CreateEllipsisTrimmingSign(f, &ellipsis))) f->SetTrimming(&trim_row, ellipsis.Get());
@@ -311,7 +314,7 @@ namespace {
 
 // Lays out section headings and rows one below the other; returns the total height.
 float build_list(size_t count, const std::vector<ListSection>& sections, float row_h, float first_section_h, float section_h,
-                 std::vector<LauncherEntry>& entries, std::vector<size_t>& row_entry) {
+                 std::vector<LauncherEntry>& entries, std::vector<size_t>& row_entry, float first_row_h = 0.f) {
     entries.clear();
     row_entry.assign(count, 0);
     float y = 0;
@@ -326,8 +329,9 @@ float build_list(size_t count, const std::vector<ListSection>& sections, float r
             ++next;
         }
         row_entry[i] = entries.size();
-        entries.push_back(LauncherEntry{static_cast<int>(i), -1, y, row_h});
-        y += row_h;
+        const float h = i == 0 && first_row_h > 0.f ? first_row_h : row_h;  // the conversion card is taller
+        entries.push_back(LauncherEntry{static_cast<int>(i), -1, y, h});
+        y += h;
     }
     return y;
 }
@@ -368,9 +372,10 @@ void LauncherWindow::layout() {
     pad_ = 8.f;
     section_h_ = std::round(s(32.f));
     const size_t max_rows = static_cast<size_t>(std::max(1, style_.max_rows));
-    content_h_ = build_list(hits_.size(), sections_, row_h_, section_h_, section_h_, entries_, row_entry_);
+    card_h_ = card_ && !hits_.empty() && hits_.front().item->kind == ItemKind::Conversion ? std::round(s(96.f)) : 0.f;
+    content_h_ = build_list(hits_.size(), sections_, row_h_, section_h_, section_h_, entries_, row_entry_, card_h_);
     // At most max_rows rows plus two section headings are visible; the rest scrolls.
-    const float max_view = static_cast<float>(max_rows) * row_h_ + 2.f * section_h_;
+    const float max_view = static_cast<float>(max_rows) * row_h_ + 2.f * section_h_ + (card_h_ > 0.f ? card_h_ - row_h_ : 0.f);
     view_h_ = empty_notice() ? row_h_ : std::min(content_h_, max_view);
     visible_rows_ = hits_.empty() ? 0 : std::max<size_t>(1, static_cast<size_t>(view_h_ / row_h_));
     scroll_y_ = std::clamp(scroll_y_, 0.f, std::max(0.f, content_h_ - view_h_));
@@ -517,10 +522,11 @@ void LauncherWindow::restart_caret() {
 // ---------------------------------------------------------------------------------------------
 // Results
 
-void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection> sections) {
+void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection> sections, std::optional<Conversion> card) {
     if (mode_ == Mode::Actions || mode_ == Mode::Input) return;  // refreshed when the action panel closes
     hits_ = std::move(hits);
     sections_ = std::move(sections);
+    card_ = std::move(card);
     selected_ = 0;
     scroll_y_ = 0;
     layout();
@@ -1287,6 +1293,7 @@ void LauncherWindow::render() {
             const float ey = list_top + e.y - scroll_y_;
             if (ey + e.h <= list_top || ey >= list_top + view_h_) continue;
             if (e.section >= 0) draw_section(dc, sections_[static_cast<size_t>(e.section)], ey);
+            else if (card_h_ > 0.f && e.hit == 0) draw_card(dc, 0, ey);
             else draw_row(dc, static_cast<size_t>(e.hit), ey);
         }
         dc->PopAxisAlignedClip();
@@ -2056,6 +2063,54 @@ float LauncherWindow::draw_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* br
     brush->SetColor(color);
     dc->DrawTextLayout(D2D1::Point2F(r.left + pad, mid - m.height / 2.f), tl.Get(), brush);
     return r.left;
+}
+
+// Conversion card: "120 kt  →  222,24 km/h", each side centred with its unit name below.
+void LauncherWindow::draw_card(ID2D1DeviceContext* dc, size_t index, float y) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    IDWriteTextFormat* big = preview_on_ ? fmt_card_small_.Get() : fmt_card_.Get();
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->CreateSolidColorBrush(pal_.text, &brush);
+    if (!card_ || !brush || !dw || !big || !fmt_kind_ || !fmt_title_) return;
+    const float l = margin_ + 8.f, r = margin_ + list_w_ - 8.f, h = card_h_;
+    if (index == selected_) {
+        brush->SetColor(pal_.selection);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(l, y, r, y + h), 8.f, 8.f), brush.Get());
+    }
+    const float arrow_w = preview_on_ ? 28.f : 44.f, side_w = (r - l - arrow_w) / 2.f;
+    auto layout_of = [&](const std::wstring& text, IDWriteTextFormat* format) {
+        ComPtr<IDWriteTextLayout> tl;
+        if (!text.empty()) dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, side_w - 16.f, h, &tl);
+        if (tl) tl->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        return tl;
+    };
+    auto height = [](IDWriteTextLayout* tl) {
+        DWRITE_TEXT_METRICS m{};
+        if (tl) tl->GetMetrics(&m);
+        return m.height;
+    };
+    auto side = [&](const std::wstring& value, const std::wstring& unit, float x) {
+        auto v = layout_of(value, big), u = layout_of(unit, fmt_kind_.Get());
+        const float total = height(v.Get()) + (u ? 4.f + height(u.Get()) : 0.f);
+        const float top = y + (h - total) / 2.f;
+        if (v) {
+            brush->SetColor(pal_.text);
+            dc->DrawTextLayout(D2D1::Point2F(x + 8.f, top), v.Get(), brush.Get());
+        }
+        if (u) {
+            brush->SetColor(pal_.text_secondary);
+            dc->DrawTextLayout(D2D1::Point2F(x + 8.f, top + height(v.Get()) + 4.f), u.Get(), brush.Get());
+        }
+    };
+    side(card_->input, card_->input_name, l);
+    side(card_->result, card_->result_note, l + side_w + arrow_w);
+    ComPtr<IDWriteTextLayout> arrow;
+    dw->CreateTextLayout(L"→", 1, preview_on_ ? fmt_title_.Get() : fmt_pv_title_.Get(), arrow_w, h, &arrow);
+    if (arrow) {
+        arrow->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        brush->SetColor(pal_.text_tertiary);
+        dc->DrawTextLayout(D2D1::Point2F(l + side_w, y + (h - height(arrow.Get())) / 2.f), arrow.Get(), brush.Get());
+    }
 }
 
 void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
