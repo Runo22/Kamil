@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kamil UI v2 — prototip</title>
+<!--
+  Kamil UI v2 tasarım prototipi. Tek dosya, internet gerektirmez (Windows'ta Edge ile de açılır).
+  Ölçüler DIP (%100 ölçekte piksel) cinsindendir ve docs/ui-v2/UI_V2.md'deki tabloyla aynıdır;
+  Direct2D çiziminde (src/ui/launcher_window.cpp) bu değerler kullanılacak.
+-->
+<style>
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --accent: #4cc2ff;
+  --accent-strong: #0078d4;
+
+  /* Ölçüler (DIP) */
+  --win-w: 750px;
+  --win-w-split: 920px;
+  --list-w-split: 340px;
+  --win-r: 10px;
+  --header-h: 60px;
+  --row-h: 44px;
+  --row-r: 8px;
+  --section-h: 32px;
+  --list-pad: 8px;
+  --icon: 24px;
+  --footer-h: 44px;
+  --kbd-h: 20px;
+}
+/* Koyu (varsayılan) */
+.kamil {
+  --surface: #1f1f1f;
+  --surface-raised: #2a2a2a;
+  --fg: 242, 242, 242;
+  --text: rgb(var(--fg));
+  --text-2: rgba(var(--fg), .62);
+  --text-3: rgba(var(--fg), .40);
+  --fg-5: rgba(var(--fg), .05);
+  --fg-8: rgba(var(--fg), .08);
+  --fg-10: rgba(var(--fg), .10);
+  --fg-20: rgba(var(--fg), .20);
+  --border: rgba(255,255,255,.09);
+  --shadow: 0 18px 50px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.35);
+  --match: #6ccbff;
+  --accent-tint: rgba(76,194,255,.16);
+  --green: #6ccb5f;
+  --orange: #ffb455;
+  --red: #ff8a80;
+}
+.kamil.light {
+  --surface: #f9f9f9;
+  --surface-raised: #ffffff;
+  --fg: 26, 26, 26;
+  --text-2: rgba(var(--fg), .64);
+  --text-3: rgba(var(--fg), .44);
+  --border: rgba(0,0,0,.10);
+  --shadow: 0 18px 50px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.10);
+  --match: #005fb8;
+  --accent-tint: rgba(0,95,184,.10);
+  --green: #0f7b0f;
+  --orange: #9d5d00;
+  --red: #c42b1c;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { font-family: var(--font); background: #101418; color: #e8e8e8; }
+body.page-light { background: #d8dde4; color: #1a1a1a; }
+
+/* ---------------- sahne + kontroller ---------------- */
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 12px 16px; position: sticky; top: 0; z-index: 10;
+  background: rgba(16,20,24,.85); backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+body.page-light .toolbar { background: rgba(216,221,228,.9); border-color: rgba(0,0,0,.08); }
+.toolbar h1 { font-size: 14px; font-weight: 600; margin: 0 12px 0 0; white-space: nowrap; }
+.toolbar .group { display: flex; gap: 4px; flex-wrap: wrap; }
+.toolbar button {
+  font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid rgba(128,128,128,.35); background: transparent; color: inherit;
+}
+.toolbar button[aria-pressed="true"] { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+.toolbar .sep { width: 1px; height: 22px; background: rgba(128,128,128,.35); margin: 0 4px; }
+
+.stage {
+  display: flex; justify-content: center; align-items: flex-start;
+  padding: 48px 16px 24px; min-height: 660px;
+  background:
+    radial-gradient(1200px 500px at 20% 0%, rgba(0,120,212,.30), transparent 60%),
+    radial-gradient(900px 500px at 90% 30%, rgba(120,60,200,.22), transparent 60%);
+}
+body.page-light .stage {
+  background:
+    radial-gradient(1200px 500px at 20% 0%, rgba(0,120,212,.18), transparent 60%),
+    radial-gradient(900px 500px at 90% 30%, rgba(120,60,200,.12), transparent 60%);
+}
+
+/* ---------------- Kamil penceresi ---------------- */
+.kamil {
+  width: var(--win-w); max-width: 100%;
+  background: var(--surface); color: var(--text);
+  border-radius: var(--win-r);
+  box-shadow: var(--shadow), inset 0 0 0 1px var(--border);
+  position: relative; overflow: hidden;
+  font-size: 14px; user-select: none; outline: none;
+  transition: width .12s ease-out;
+}
+.kamil.split { width: var(--win-w-split); }
+
+/* başlık */
+.header {
+  height: var(--header-h); display: flex; align-items: center; gap: 12px;
+  padding: 0 12px 0 18px; position: relative; border-bottom: 1px solid var(--fg-10);
+}
+.header .lead { width: 22px; height: 22px; flex: none; color: var(--text-3); display: grid; place-items: center; border-radius: 6px; }
+.header .lead.back { background: var(--fg-8); color: var(--text-2); cursor: pointer; }
+.scope {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 26px; padding: 0 8px 0 6px; border-radius: 6px;
+  background: var(--fg-8); color: var(--text-2); font-size: 12.5px; max-width: 240px;
+}
+.scope .ico { width: 16px; height: 16px; border-radius: 4px; }
+.scope[hidden], .filter[hidden] { display: none; }
+.scope span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search {
+  flex: 1; min-width: 0; font: inherit; font-size: 20px; background: transparent; border: 0; outline: 0;
+  color: var(--text); padding: 0; caret-color: var(--text);
+}
+.search::placeholder { color: var(--text-3); }
+.header .right { display: flex; gap: 10px; align-items: center; flex: none; font-size: 12.5px; color: var(--text-3); }
+.hint { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.filter {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px;
+  border-radius: 8px; color: var(--text-2); cursor: pointer; white-space: nowrap; font-size: 13px;
+  box-shadow: inset 0 0 0 1px var(--fg-10);
+}
+.filter:hover { background: var(--fg-5); }
+.filter.active { color: var(--match); background: var(--accent-tint); box-shadow: none; }
+.filter svg { opacity: .8; }
+.menu {
+  position: absolute; top: calc(var(--header-h) - 6px); right: 12px; width: 220px; z-index: 5;
+  background: var(--surface-raised); border-radius: 10px; padding: 6px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.45), inset 0 0 0 1px var(--border); display: none;
+}
+.kamil.light .menu { box-shadow: 0 12px 40px rgba(0,0,0,.18), inset 0 0 0 1px var(--border); }
+.menu.open { display: block; }
+.menu .mrow { height: 32px; padding: 0 10px; border-radius: 6px; display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; cursor: pointer; }
+.menu .mrow:hover { background: var(--fg-5); }
+.menu .mrow.sel { background: var(--fg-10); }
+.menu .mrow .n { color: var(--text-3); font-size: 12px; }
+.menu .mfoot { border-top: 1px solid var(--fg-10); margin: 6px -6px -6px; padding: 8px 12px; font-size: 12px; color: var(--text-3); display: flex; gap: 6px; align-items: center; }
+.loader {
+  position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 40% 100%; background-repeat: no-repeat; animation: sweep 1.2s ease-in-out infinite;
+}
+.loader.on { opacity: 1; }
+@keyframes sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+
+/* gövde: liste (+ önizleme) */
+.body { display: flex; min-height: 0; }
+.listwrap { position: relative; flex: 1; min-width: 0; }
+.kamil.split .listwrap { flex: none; width: var(--list-w-split); border-right: 1px solid var(--fg-10); }
+.list {
+  padding: var(--list-pad) 0; overflow-y: auto; scrollbar-width: none;
+  max-height: calc(var(--row-h) * 8 + var(--section-h) * 2 + 16px);
+}
+.list::-webkit-scrollbar { display: none; }
+.fade {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 36px; pointer-events: none; opacity: 0;
+  background: linear-gradient(to bottom, transparent, var(--surface)); transition: opacity .12s;
+}
+.fade.on { opacity: 1; }
+.section {
+  height: var(--section-h); display: flex; align-items: flex-end; justify-content: space-between;
+  padding: 0 20px 6px; font-size: 12.5px; color: var(--text-2);
+}
+.section .n { color: var(--text-3); font-size: 12px; }
+.row {
+  height: var(--row-h); margin: 0 8px; padding: 0 10px; border-radius: var(--row-r);
+  display: flex; align-items: center; gap: 12px; cursor: default; position: relative;
+}
+.row:hover { background: var(--fg-5); }
+.row.sel { background: var(--fg-10); }
+.ico {
+  width: var(--icon); height: var(--icon); flex: none; border-radius: 6px;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff;
+}
+.ico svg { width: 62%; height: 62%; }
+.texts { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
+.title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; max-width: 62%; }
+.title b { color: var(--match); font-weight: 600; }
+.sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-size: 13px; flex: 1 1 0; min-width: 0; }
+.kamil.split .sub, .kamil.split .tag, .kamil.split .kind { display: none; }
+.kamil.split .title { max-width: 100%; }
+.acc { display: flex; align-items: center; gap: 8px; flex: none; font-size: 12.5px; color: var(--text-2); }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px; font-size: 12px; background: var(--fg-8); color: var(--text-2); white-space: nowrap; }
+.tag.green { color: var(--green); }
+.tag.orange { color: var(--orange); }
+.alias { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; font-size: 12px; background: var(--fg-10); color: var(--text); font-family: var(--mono); }
+.kind { color: var(--text-3); font-size: 12.5px; min-width: 64px; text-align: right; }
+.numhint { display: none; }
+.kamil.alt-held .numhint { display: inline-flex; }
+.kamil.alt-held .kind { display: none; }
+
+/* klavye tuşu */
+.kbd { display: inline-flex; gap: 3px; }
+.kbd i {
+  font-style: normal; min-width: var(--kbd-h); height: var(--kbd-h); padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 4px; box-shadow: inset 0 0 0 1px var(--fg-20); color: var(--text-2);
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.kbd.prominent i { box-shadow: none; background: var(--fg-10); color: var(--text); }
+
+/* boş durum */
+.empty { padding: 34px 16px 38px; text-align: center; color: var(--text-2); }
+.empty .big { font-size: 15px; color: var(--text); margin-bottom: 6px; }
+.empty .small { font-size: 12.5px; color: var(--text-3); }
+.empty code { font-family: var(--mono); font-size: 12px; background: var(--fg-8); padding: 1px 4px; border-radius: 4px; }
+
+/* dönüşüm kartı (sonraki adım) */
+.convert {
+  margin: 0 8px; border-radius: var(--row-r); height: 96px; display: grid;
+  grid-template-columns: 1fr 44px 1fr; align-items: center; position: relative;
+}
+.convert.sel { background: var(--fg-10); }
+.convert .side { text-align: center; min-width: 0; }
+.convert .val { font-size: 26px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.convert .unit { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+.convert .arrow { color: var(--text-3); text-align: center; font-size: 20px; }
+.kamil.split .convert .val { font-size: 17px; }
+.kamil.split .convert { grid-template-columns: 1fr 28px 1fr; }
+.badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: rgba(255,180,85,.16); color: var(--orange); font-weight: 600; }
+
+/* önizleme paneli */
+.preview { display: none; flex: 1; min-width: 0; padding: 14px 16px 12px; overflow-y: auto; scrollbar-width: none;
+  max-height: calc(var(--row-h) * 8 + var(--section-h) * 2 + 16px); }
+.preview::-webkit-scrollbar { display: none; }
+.kamil.split .preview { display: block; }
+.pv-head { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.pv-head .ico { width: 36px; height: 36px; border-radius: 8px; }
+.pv-head .t { font-size: 16px; font-weight: 600; }
+.pv-head .s { font-size: 12.5px; color: var(--text-2); margin-top: 2px; word-break: break-all; }
+.pv-code {
+  font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre; overflow: hidden;
+  background: var(--fg-5); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; color: var(--text);
+  max-height: 190px; -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent); mask-image: linear-gradient(to bottom, #000 80%, transparent);
+}
+.pv-title { font-size: 12.5px; color: var(--text-2); margin: 10px 0 4px; }
+.meta { font-size: 13px; }
+.meta .mr { display: flex; gap: 16px; padding: 6px 8px; border-radius: 6px; }
+.meta .mr:nth-child(odd) { background: var(--fg-5); }
+.meta .k { color: var(--text-2); white-space: nowrap; flex: none; }
+.meta .v { margin-left: auto; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.meta .v.green { color: var(--green); }
+.meta .v.orange { color: var(--orange); }
+.pv-list { font-size: 13px; }
+.pv-list div { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px; }
+.pv-list .ico { width: 16px; height: 16px; border-radius: 4px; }
+.pv-list .h { font-family: var(--mono); font-size: 12px; color: var(--text-3); flex: none; }
+.pv-list .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pv-list .d { margin-left: auto; color: var(--text-3); font-size: 12px; white-space: nowrap; }
+
+/* kısayol sayfası (F1) */
+.help { padding: 10px 20px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; }
+.kamil.split .help { grid-template-columns: 1fr; }
+.help h3 { grid-column: 1 / -1; font-size: 12.5px; font-weight: 400; color: var(--text-2); margin: 10px 0 2px; }
+.help .h { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13.5px; min-height: 28px; }
+.help .h.ctx span:first-child { color: var(--match); }
+
+/* alt çubuk */
+.footer {
+  height: var(--footer-h); display: flex; align-items: center; gap: 10px;
+  padding: 0 8px 0 14px; border-top: 1px solid var(--fg-10); font-size: 12.5px;
+}
+.footer .ctx { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--text-2); overflow: hidden; white-space: nowrap; }
+.logo { width: 16px; height: 16px; border-radius: 4px; background: linear-gradient(135deg, #0078d4, #7a4cff); flex: none; display: grid; place-items: center; font-size: 9px; font-weight: 800; color: #fff; }
+.footer .ctx .dim { color: var(--text-3); }
+.footer .ctx .q { display: inline-flex; gap: 6px; align-items: center; color: var(--text); cursor: pointer; }
+.footer .toast { color: var(--green); display: inline-flex; gap: 6px; align-items: center; }
+.pill { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fg-5); box-shadow: inset 0 0 0 1px var(--fg-8); flex: none; }
+.fbtn { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; border-radius: 7px; color: var(--text); white-space: nowrap; cursor: pointer; }
+.fbtn:hover { background: var(--fg-8); }
+.fbtn.secondary { color: var(--text-2); }
+.vsep { width: 1px; height: 16px; background: var(--fg-10); flex: none; }
+
+/* eylem paneli */
+.actions {
+  position: absolute; right: 8px; bottom: calc(var(--footer-h) + 6px); width: 360px; z-index: 4;
+  background: var(--surface-raised); border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.45), inset 0 0 0 1px var(--border);
+  display: none; flex-direction: column; overflow: hidden;
+}
+.actions.left { left: 8px; right: auto; }
+.kamil.light .actions { box-shadow: 0 12px 40px rgba(0,0,0,.18), inset 0 0 0 1px var(--border); }
+.actions.open { display: flex; }
+.actions .alist { padding: 4px 0 6px; max-height: 340px; overflow-y: auto; scrollbar-width: none; }
+.actions .alist::-webkit-scrollbar { display: none; }
+.actions .asec { padding: 10px 16px 4px; font-size: 12px; color: var(--text-2); }
+.actions .asep { height: 1px; background: var(--fg-10); margin: 6px 0 2px; }
+.actions .arow { height: 34px; margin: 0 6px; padding: 0 8px; border-radius: 6px; display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.actions .arow.sel { background: var(--fg-10); }
+.actions .arow .ico { width: 18px; height: 18px; border-radius: 4px; color: var(--text); }
+.actions .arow .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.actions .arow .t b { color: var(--match); font-weight: 600; }
+.actions .afilter { border-top: 1px solid var(--fg-10); height: 42px; display: flex; align-items: center; padding: 0 14px; }
+.actions .afilter input { flex: 1; font: inherit; font-size: 13.5px; background: transparent; border: 0; outline: 0; color: var(--text); }
+.actions .afilter input::placeholder { color: var(--text-3); }
+/* Panel açıkken pencere en az panel kadar uzar (C++: panel_h_ = max(içerik, başlık + panel + alt çubuk)). */
+.kamil.actions-open .list, .kamil.actions-open .preview { min-height: 340px; }
+.kamil.menu-open .list { min-height: 270px; }
+
+/* açıklama */
+.notes { max-width: 920px; margin: 0 auto; padding: 8px 16px 48px; font-size: 13.5px; line-height: 1.55; opacity: .9; }
+.notes h2 { font-size: 15px; margin: 18px 0 6px; }
+.notes ul { margin: 0; padding-left: 18px; }
+.notes code { font-family: var(--mono); font-size: 12.5px; background: rgba(128,128,128,.16); padding: 1px 4px; border-radius: 4px; }
+.keys { opacity: .75; font-size: 12.5px; margin-left: auto; }
+
+@media (max-width: 760px) {
+  .stage { padding-top: 20px; }
+  .sub, .hint { display: none; }
+  .actions { width: calc(100% - 16px); }
+  .keys { display: none; }
+  .kind { min-width: 0; }
+  .kamil.split .listwrap { width: 45%; }
+  .footer .ctx { display: none; }
+  .footer { justify-content: flex-end; }
+}
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <h1>Kamil UI v2 — prototip</h1>
+  <div class="group" id="scenarios"></div>
+  <div class="sep"></div>
+  <div class="group"><button id="themeBtn" aria-pressed="false">Açık tema</button></div>
+  <span class="keys">F1: tüm kısayollar</span>
+</div>
+
+<div class="stage">
+  <div class="kamil" id="kamil" tabindex="0">
+    <div class="header">
+      <div class="lead" id="lead"></div>
+      <div class="scope" id="scope" hidden></div>
+      <input class="search" id="search" autocomplete="off" spellcheck="false">
+      <div class="right">
+        <span class="hint" id="hint"></span>
+        <span class="filter" id="filterBtn" title="Tür filtresi (Ctrl+P)"></span>
+      </div>
+      <div class="loader" id="loader"></div>
+      <div class="menu" id="menu"></div>
+    </div>
+    <div class="body">
+      <div class="listwrap"><div class="list" id="list"></div><div class="fade" id="fade"></div></div>
+      <div class="preview" id="preview"></div>
+    </div>
+    <div class="footer" id="footer"></div>
+    <div class="actions" id="actions">
+      <div class="alist" id="alist"></div>
+      <div class="afilter"><input id="afilter" placeholder="Eylem ara…" autocomplete="off" spellcheck="false"></div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <h2>v2'de ne var</h2>
+  <ul>
+    <li><b>Önizleme paneli — <code>Ctrl+I</code>:</b> pencere 920'ye genişler, solda liste, sağda seçili öğenin ayrıntısı. Proje: dal, değişiklik, preset, son build, açık VS, son commit'ler. Dosya: ilk satırlar + bilgiler. Klasör: içindekiler. Uygulama: yol, kullanım sayısı, takma ad.</li>
+    <li><b>Tür filtresi — <code>Ctrl+P</code> (geri: <code>Ctrl+Shift+P</code>):</b> sonuçları Uygulama / Proje / Dosya / Klasör / Komut olarak daraltır. Başlığın sağındaki düğmeyle fareyle de seçilir.</li>
+    <li><b>Alt çubuk:</b> solda bağlam (dal, değişiklik, preset, çalışan iş) kalır; sağda birincil eylem ve Eylemler tek bir hap içinde.</li>
+    <li><b>Alt basılı tut:</b> satırlarda <code>Alt+1…9</code>, alt çubukta o öğenin Alt harfleri (Build, Debug…) görünür; tıklanabilir.</li>
+    <li><b>Eylem paneli — <code>Ctrl+K</code>:</b> ayırıcılı bölümler, her tuş ayrı kutuda; önizleme açıkken solda, kapalıyken sağda açılır.</li>
+    <li><b>Takma ad çipi:</b> takma adı olan öğede (<code>code</code>) yanında görünür, ezberlemeden öğrenilir.</li>
+    <li><b>Başlık ipucu:</b> seçime göre "Tamamla Tab" ya da "İçine gir \".</li>
+    <li><b>Kısayol sayfası — <code>F1</code>:</b> seçili öğeye göre geçerli tüm tuşlar.</li>
+    <li><b>Liste altı soluk biter</b> (aşağıda sonuç var). Seçim köşesi 8, bölüm başlıkları normal kalınlıkta.</li>
+  </ul>
+  <p>Birim / sayı dönüşümü kartları <b>sonraki adımın</b> taslağıdır, Kamil'de henüz yok. Ayrıntılar: <code>docs/ui-v2/UI_V2.md</code>.</p>
+</div>
+
+<script>
+(() => {
+  // ------------------------------------------------------------------ ikonlar ve örnek veri
+  const icons = {
+    vs: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M17 2l5 2.5v15L17 22 7.5 13.5 3.5 16.5 2 15.7V8.3l1.5-.8 4 3L17 2zm0 5.4l-5.3 4.6 5.3 4.6V7.4zM3.5 9.6v4.8L5.9 12 3.5 9.6z"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2h7A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11z"/></svg>',
+    file: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V8h4.5L13 3.5z"/></svg>',
+    branch: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M6 3a3 3 0 0 1 1 5.83v6.34A3 3 0 1 1 5 15.17V8.83A3 3 0 0 1 6 3zm12 0a3 3 0 0 1 1 5.83V10a4 4 0 0 1-4 4H9v-2h6a2 2 0 0 0 2-2V8.83A3 3 0 0 1 18 3z"/></svg>',
+    term: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm4.3 3.3L6 9.6 8.4 12 6 14.4l1.3 1.3L11 12 7.3 8.3zM12 15v2h6v-2h-6z"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L2 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8.5-2.6z"/></svg>',
+    help: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 14.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zM12 6a3.5 3.5 0 0 0-3.5 3.5h2A1.5 1.5 0 1 1 12 11c-.8 0-1 .5-1 1v2h2v-1.2A3.5 3.5 0 0 0 12 6z"/></svg>',
+    calc: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm1 3v4h10V5H7zm0 7v2h2v-2H7zm4 0v2h2v-2h-2zm4 0v6h2v-6h-2zm-8 4v2h2v-2H7zm4 0v2h2v-2h-2z"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l12-7.5-12-7.5z"/></svg>',
+    bug: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5a4 4 0 0 1 8 0v1H8V5zm-3 4h3V8h8v1h3v2h-3v2h3v2h-3a4 4 0 0 1-8 0H5v-2h3v-2H5V9z"/></svg>',
+    hammer: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M13 3l8 8-3 3-2-2-9 9-3-3 9-9-2-2 2-2z"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M8 3h10a2 2 0 0 1 2 2v12h-2V5H8V3zM5 7h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7zm0 3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>',
+    swap: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M7 4l-4 4 4 4V9h11V7H7V4zm10 8v3H6v2h11v3l4-4-4-4z"/></svg>',
+  };
+  // Eylem paneli ikonları: tek renk, metin rengiyle.
+  const mono = (n) => (icons[n] || '').replace('fill="#fff"', 'fill="currentColor"');
+  const C = { vs: '#8661c5', code: '#1f8ad2', term: '#2b2b2b', folder: '#e3a21a', file: '#5b8def', repo: '#f05133', cmd: '#6b7280', calc: '#0f7b6c', script: '#2e9d5b', yaml: '#c45cad' };
+  const KIND = { app: 'Uygulama', project: 'Proje', folder: 'Klasör', file: 'Dosya', cmd: 'Komut' };
+  const TYPES = [['all', 'Tümü'], ['app', 'Uygulama'], ['project', 'Proje'], ['file', 'Dosya'], ['folder', 'Klasör'], ['cmd', 'Komut']];
+
+  const items = [
+    { id: 'kamil', kind: 'project', title: 'Kamil', sub: 'D:\\src\\Kamil', ic: 'branch', color: C.repo,
+      tags: [{ t: '⎇ ui-v2', c: '' }, { t: '±3', c: 'orange' }, { t: '◎ x64-debug', c: '' }],
+      ctx: ['⎇ ui-v2', '3 değişiklik · ↑1', '◎ x64-debug'], primary: "Visual Studio'da aç",
+      quick: [['C', 'Configure'], ['B', 'Build'], ['D', 'Debug'], ['R', 'Çalıştır']],
+      meta: [['Dal', 'ui-v2'], ['Değişiklik', '2 değişmiş, 1 yeni', 'orange'], ['Uzak', '↑1 ↓0'], ['Preset', 'x64-debug'],
+             ['Son build', '✓ Başarılı · 14:02 · 0 uyarı', 'green'], ['Visual Studio', 'Açık — VS 2026']],
+      commits: [['7dd2775', 'Help: "Kamil: Help" page with settings examples', '2 gün'], ['58569e6', 'Spell check: configurable keywords', '3 gün'], ['a2a8326', 'Spell check: Turkish + English together', '4 gün']] },
+    { id: 'flight', kind: 'project', title: 'Flight-Model', sub: 'D:\\src\\Flight-Model', ic: 'branch', color: C.repo,
+      tags: [{ t: '⎇ master', c: '' }, { t: '✓', c: 'green' }], ctx: ['⎇ master', 'temiz', '◎ x64-release'], primary: "Visual Studio'da aç",
+      quick: [['C', 'Configure'], ['B', 'Build'], ['D', 'Debug'], ['R', 'Çalıştır']],
+      meta: [['Dal', 'master'], ['Değişiklik', 'temiz', 'green'], ['Uzak', '↑0 ↓0'], ['Preset', 'x64-release'], ['Son build', '✗ 2 hata · dün 17:40', 'orange'], ['Visual Studio', 'Kapalı']],
+      commits: [['c41b0e2', 'Atmosphere: ISA table up to FL600', '1 hafta']] },
+    { id: 'vs', kind: 'app', title: 'Visual Studio 2026', sub: 'C:\\Program Files\\Microsoft Visual Studio\\18\\Community', ic: 'vs', color: C.vs, primary: 'Aç',
+      meta: [['Yol', 'C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\IDE\\devenv.exe'], ['Sürüm', '18.0'], ['Kullanım', '214 kez · son: bugün'], ['Takma ad', '—']] },
+    { id: 'code', kind: 'app', title: 'Visual Studio Code', sub: 'Microsoft', alias: 'code', ic: 'file', color: C.code, primary: 'Aç',
+      meta: [['Yol', '%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe'], ['Kullanım', '88 kez · son: dün'], ['Takma ad', 'code']] },
+    { id: 'tera', kind: 'app', title: 'Tera Term', sub: 'COM3 · 115200', ic: 'term', color: C.term, primary: 'Aç',
+      meta: [['Yol', 'C:\\Program Files (x86)\\teraterm\\ttermpro.exe'], ['Kullanım', '131 kez · son: bugün'], ['Öğrenilen', '"te" yazınca hep bu seçildi']] },
+    { id: 'wt', kind: 'app', title: 'Terminal', sub: 'Windows Terminal', alias: 'wt', ic: 'term', color: '#3a3a3a', primary: 'Aç',
+      meta: [['Uygulama', 'Microsoft.WindowsTerminal'], ['Kullanım', '57 kez'], ['Takma ad', 'wt']] },
+    { id: 'calc', kind: 'app', title: 'Hesap Makinesi', sub: 'Windows uygulaması', ic: 'calc', color: C.calc, primary: 'Aç',
+      meta: [['Uygulama', 'Microsoft.WindowsCalculator'], ['Kullanım', '12 kez']] },
+    { id: 'src', kind: 'folder', title: 'src', sub: 'D:\\src', ic: 'folder', color: C.folder, primary: "Gezgin'de aç", quick: [['T', 'Terminal']],
+      meta: [['Konum', 'D:\\'], ['İçerik', '3 klasör, 1 dosya'], ['Değiştirilme', 'bugün 13:51']],
+      children: [
+        { id: 'src-kamil', kind: 'folder', title: 'Kamil', sub: 'D:\\src\\Kamil', ic: 'folder', color: C.folder, primary: "Gezgin'de aç", meta: [['Konum', 'D:\\src']] },
+        { id: 'src-flight', kind: 'folder', title: 'Flight-Model', sub: 'D:\\src\\Flight-Model', ic: 'folder', color: C.folder, primary: "Gezgin'de aç", meta: [['Konum', 'D:\\src']] },
+        { id: 'src-debrief', kind: 'folder', title: 'DebriefTool', sub: 'D:\\src\\DebriefTool', ic: 'folder', color: C.folder, primary: "Gezgin'de aç", meta: [['Konum', 'D:\\src']] },
+        { id: 'src-notes', kind: 'file', title: 'notlar.md', sub: 'D:\\src\\notlar.md', ic: 'file', color: C.file, primary: 'Aç', code: '# Notlar\n\n- UI v2 prototipini Windows\'ta Edge ile aç\n- Birim dönüşümü: kt, nm, ft, rad\n', meta: [['Boyut', '1 kB']] },
+      ] },
+    { id: 'main', kind: 'file', title: 'launcher_window.cpp', sub: 'D:\\src\\Kamil\\src\\ui', ic: 'file', color: C.file, primary: 'Aç', quick: [['E', 'Düzenle']],
+      code: '#include "ui/launcher_window.h"\n\n#include <shellscalingapi.h>\n#include <windowsx.h>\n\n#include <algorithm>\n#include <cmath>\n\n#include "core/fuzzy.h"\n#include "core/hotkey.h"\n#include "core/i18n.h"\n\nnamespace kamil {',
+      meta: [['Konum', 'D:\\src\\Kamil\\src\\ui'], ['Tür', 'C++ kaynak'], ['Boyut', '46 kB · 1186 satır'], ['Değiştirilme', 'bugün 12:30']] },
+    { id: 'settings', kind: 'file', title: 'settings.yaml', sub: '%APPDATA%\\Kamil', ic: 'gear', color: C.yaml, primary: 'Aç', quick: [['E', 'Düzenle']],
+      code: 'general:\n  hotkey: Alt+Space\n  language: auto\n\nappearance:\n  theme: auto\n  width: 750\n  preview: false\n\ndev:\n  project_roots:\n    - D:\\src',
+      meta: [['Konum', '%APPDATA%\\Kamil'], ['Tür', 'YAML · kaydedince uygulanır'], ['Boyut', '6 kB']] },
+    { id: 'flash', kind: 'file', title: 'flash_board.ps1', sub: 'D:\\scripts · script', ic: 'play', color: C.script, primary: 'Çalıştır', quick: [['E', 'Düzenle']],
+      code: 'param([string]$Port = "COM3")\n\nWrite-Host "Flashing on $Port..."\n& .\\tools\\flasher.exe --port $Port --verify\nif ($LASTEXITCODE -ne 0) { exit 1 }',
+      meta: [['Konum', 'D:\\scripts'], ['Tür', 'PowerShell script'], ['Son çalışma', 'bugün 11:05 · ✓ çıkış 0']] },
+    { id: 'help', kind: 'cmd', title: 'Kamil: Help', sub: 'Ayar örnekleri ve kısayollar', ic: 'help', color: C.cmd, primary: 'Çalıştır',
+      meta: [['Ne yapar', 'Ayar örneklerini ve kısayolları gösteren sayfayı açar']] },
+    { id: 'conan', kind: 'cmd', title: 'conan', sub: 'Conan önbelleğindeki paketler', ic: 'swap', color: C.cmd, primary: 'Çalıştır',
+      meta: [['Ne yapar', 'Conan önbelleğindeki paketleri listeler'], ['Kullanım', 'conan fmt → sadece paketlerde ara']] },
+  ];
+  const frequent = ['kamil', 'vs', 'tera', 'flash', 'settings', 'code'];
+  const recent = ['flight', 'main', 'src', 'wt'];
+
+  const actionSets = {
+    project: [
+      ['Proje', [['hammer', 'Configure', ['Alt', 'C']], ['hammer', 'Build', ['Alt', 'B']], ['hammer', 'Rebuild', []], ['bug', 'Debug', ['Alt', 'D']], ['play', 'Çalıştır', ['Alt', 'R']], ['gear', 'Preset seç: x64-debug', []]]],
+      ['Aç', [['vs', "Visual Studio'da aç", ['↵']], ['file', 'VS Code ile aç', []], ['term', "Terminal'de aç", ['Alt', 'T']], ['folder', "Gezgin'de göster", ['Ctrl', '↵']]]],
+      ['Git', [['branch', 'Durum', []], ['branch', 'Dal değiştir', []], ['branch', 'Fetch', []], ['branch', 'Pull', []], ['branch', 'Push', []], ['branch', 'Log', []]]],
+      ['Kopyala', [['copy', 'Yolu kopyala', ['Ctrl', 'C']]]],
+    ],
+    app: [
+      ['Uygulama', [['play', 'Aç', ['↵']], ['play', 'Yönetici olarak çalıştır', ['Shift', '↵']], ['folder', 'Dosya konumunu göster', ['Ctrl', '↵']]]],
+      ['Diğer', [['copy', 'Yolu kopyala', ['Ctrl', 'C']], ['eye', 'Aramadan çıkar', []]]],
+    ],
+    folder: [
+      ['Klasör', [['folder', "Gezgin'de aç", ['↵']], ['folder', 'İçine gir', ['\\']], ['term', "Terminal'de aç", ['Alt', 'T']], ['file', 'VS Code ile aç', []]]],
+      ['Diğer', [['copy', 'Yolu kopyala', ['Ctrl', 'C']], ['eye', 'Aramadan çıkar', []]]],
+    ],
+    file: [
+      ['Dosya', [['play', 'Aç', ['↵']], ['file', 'Düzenle', ['Alt', 'E']], ['folder', 'Klasörünü göster', ['Ctrl', '↵']]]],
+      ['Diğer', [['copy', 'Yolu kopyala', ['Ctrl', 'C']], ['eye', 'Aramadan çıkar', []]]],
+    ],
+    cmd: [['Komut', [['play', 'Çalıştır', ['↵']]]]],
+  };
+
+  // ------------------------------------------------------------------ durum
+  const S = { query: '', sel: 0, folder: null, actionsOpen: false, aSel: 0, aQuery: '', toast: null, alt: false,
+              prompt: null, loading: false, preview: false, type: 'all', menu: false, help: false };
+  const $ = (id) => document.getElementById(id);
+  const kamil = $('kamil'), search = $('search'), list = $('list'), footer = $('footer');
+  let rows = [];
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fold = (s) => s.toLocaleLowerCase('tr').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/ı/g, 'i');
+  function match(q, text) {
+    if (!q) return [];
+    const t = fold(text), f = fold(q).replace(/\s+/g, '');
+    const pos = []; let j = 0;
+    for (let i = 0; i < t.length && j < f.length; i++) if (t[i] === f[j]) { pos.push(i); j++; }
+    return j === f.length ? pos : null;
+  }
+  function hl(text, pos) {
+    if (!pos || !pos.length) return esc(text);
+    const set = new Set(pos); let out = '';
+    for (let i = 0; i < text.length; i++) out += set.has(i) ? '<b>' + esc(text[i]) + '</b>' : esc(text[i]);
+    return out.replace(/<\/b><b>/g, '');
+  }
+  const kbd = (keys, prominent) => keys.length ? `<span class="kbd${prominent ? ' prominent' : ''}">${keys.map((k) => `<i>${esc(k)}</i>`).join('')}</span>` : '';
+  const ico = (name, color) => `<div class="ico" style="background:${color}">${icons[name] || ''}</div>`;
+  const byId = (id) => items.find((x) => x.id === id);
+  const typeName = () => TYPES.find((t) => t[0] === S.type)[1];
+  const typeOk = (it) => S.type === 'all' || it.kind === S.type;
+
+  // ------------------------------------------------------------------ dönüşümler (sonraki adımın taslağı)
+  const UNITS = {
+    kt: { to: 'km/h', f: (v) => v * 1.852, name: 'knot', alt: [['m/s', (v) => v * 0.514444], ['mph', (v) => v * 1.150779]] },
+    nm: { to: 'km', f: (v) => v * 1.852, name: 'deniz mili', alt: [['m', (v) => v * 1852], ['mi', (v) => v * 1.150779]] },
+    ft: { to: 'm', f: (v) => v * 0.3048, name: 'feet', alt: [['FL', (v) => v / 100]] },
+    m: { to: 'ft', f: (v) => v / 0.3048, name: 'metre', alt: [['nm', (v) => v / 1852]] },
+    rad: { to: '°', f: (v) => v * 180 / Math.PI, name: 'radyan', alt: [] },
+    deg: { to: 'rad', f: (v) => v * Math.PI / 180, name: 'derece', alt: [] },
+  };
+  const num = (x) => (Math.abs(x) >= 100 ? x.toFixed(1) : x.toFixed(Math.abs(x) >= 1 ? 3 : 5)).replace(/\.?0+$/, '').replace('.', ',');
+  function parseConversion(q) {
+    const s = q.trim();
+    const hx = s.match(/^0x([0-9a-f]+)$/i);
+    if (hx) {
+      const v = parseInt(hx[1], 16);
+      return { left: '0x' + hx[1].toUpperCase(), lname: 'hex', right: String(v), rname: 'decimal', rest: '0b' + v.toString(2), copy: String(v),
+        table: [['Decimal', String(v)], ['Hex', '0x' + v.toString(16).toUpperCase()], ['Binary', '0b' + v.toString(2)], ['Octal', '0o' + v.toString(8)]] };
+    }
+    const m = s.replace(',', '.').match(/^(-?\d+(?:\.\d+)?)\s*(kt|knots?|nm|ft|m|rad|deg|°)$/i);
+    if (!m) return null;
+    let u = m[2].toLowerCase();
+    if (u.startsWith('knot')) u = 'kt';
+    if (u === '°') u = 'deg';
+    const v = parseFloat(m[1]), d = UNITS[u], out = d.f(v);
+    return { left: `${num(v)} ${u === 'deg' ? '°' : u}`, lname: d.name, right: `${num(out)} ${d.to}`, rname: d.alt.map(([au, f]) => num(f(v)) + ' ' + au).join(' · '),
+      copy: num(out), table: [[d.to, num(out)], ...d.alt.map(([au, f]) => [au, num(f(v))])] };
+  }
+
+  // ------------------------------------------------------------------ satırlar
+  function currentRows() {
+    if (S.prompt || S.help) return [];
+    const pool = (S.folder ? S.folder.children : items).filter(typeOk);
+    const q = S.query;
+    if (!q && !S.folder) {
+      const f = frequent.map(byId).filter(typeOk), r = recent.map(byId).filter(typeOk);
+      const out = [];
+      if (f.length) out.push({ section: 'Muhtemelen şimdi' }, ...f.map((item) => ({ item, pos: [] })));
+      if (r.length) out.push({ section: 'Son kullanılanlar' }, ...r.map((item) => ({ item, pos: [] })));
+      return out;
+    }
+    const out = [];
+    const conv = !S.folder && S.type === 'all' && parseConversion(q);
+    if (conv) out.push({ section: 'Dönüşüm', badge: 'sonraki adım' }, { conv });
+    const hits = [];
+    for (const it of pool) {
+      const p = match(q, it.title) || (it.alias && fold(q) === it.alias ? [] : null);
+      if (p) hits.push({ item: it, pos: p, score: it.alias && fold(q) === it.alias ? 1e3 : p.length ? -p[0] - (p[p.length - 1] - p[0]) * 0.3 : 0 });
+    }
+    hits.sort((a, b) => b.score - a.score);
+    const title = S.folder ? S.folder.sub : S.type === 'all' ? 'Sonuçlar' : typeName();
+    if (hits.length) out.push({ section: title, count: hits.length }, ...hits);
+    return out;
+  }
+  const selected = () => rows[S.sel];
+
+  // ------------------------------------------------------------------ çizim
+  function render() {
+    kamil.classList.toggle('alt-held', S.alt);
+    kamil.classList.toggle('split', S.preview);
+    renderHeader();
+    const data = currentRows();
+    rows = data.filter((r) => !r.section);
+    if (S.sel >= rows.length) S.sel = Math.max(0, rows.length - 1);
+    let html = '', idx = 0;
+    if (S.help) {
+      html = helpHtml();
+    } else if (S.prompt) {
+      html = `<div class="empty"><div class="big">${esc(S.prompt.help)}</div><div class="small">Enter ile kaydet · Esc ile vazgeç</div></div>`;
+    } else if (!rows.length) {
+      html = `<div class="empty"><div class="big">Sonuç yok</div><div class="small">${S.type !== 'all' ? `Filtre: ${esc(typeName())} — <code>Ctrl+P</code> ile değiştir. ` : ''}<code>\\</code> ile klasörde gez, <code>f</code> ile tüm diskte ara.</div></div>`;
+    } else {
+      for (const r of data) {
+        if (r.section) { html += `<div class="section"><span>${esc(r.section)}</span><span class="n">${r.badge ? `<span class="badge">${esc(r.badge)}</span>` : r.count || ''}</span></div>`; continue; }
+        const sel = idx === S.sel ? ' sel' : '', n = idx + 1;
+        if (r.conv) {
+          const c = r.conv;
+          html += `<div class="convert${sel}" data-i="${idx}">
+            <div class="side"><div class="val">${esc(c.left)}</div><div class="unit">${esc(c.lname)}</div></div><div class="arrow">→</div>
+            <div class="side"><div class="val">${esc(c.right)}</div><div class="unit">${esc(c.rname) || '&nbsp;'}</div></div></div>`;
+        } else {
+          const it = r.item;
+          const tags = (it.tags || []).map((t) => `<span class="tag ${t.c}">${esc(t.t)}</span>`).join('');
+          html += `<div class="row${sel}" data-i="${idx}">${ico(it.ic, it.color)}
+            <div class="texts"><span class="title">${hl(it.title, r.pos)}</span><span class="sub">${esc(it.sub)}</span></div>
+            <div class="acc">${it.alias ? `<span class="alias" title="Takma ad">${esc(it.alias)}</span>` : ''}${tags}<span class="kind">${KIND[it.kind]}</span>${n <= 9 ? `<span class="numhint">${kbd(['Alt', String(n)])}</span>` : ''}</div></div>`;
+        }
+        idx++;
+      }
+    }
+    list.innerHTML = html;
+    const selEl = list.querySelector('.sel');
+    if (selEl) selEl.scrollIntoView({ block: 'nearest' });
+    updateFade();
+    renderPreview();
+    renderFooter();
+    renderActions();
+    renderMenu();
+  }
+
+  function renderHeader() {
+    const lead = $('lead'), scope = $('scope');
+    const ctxItem = S.folder || (S.prompt && S.prompt.parent);
+    if (ctxItem || S.help) {
+      lead.className = 'lead back';
+      lead.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M15.4 4.6L8 12l7.4 7.4 1.4-1.4-6-6 6-6z"/></svg>';
+      scope.hidden = !ctxItem;
+      if (ctxItem) scope.innerHTML = ico(ctxItem.ic, ctxItem.color) + `<span>${esc(S.folder ? ctxItem.sub + '\\' : ctxItem.title)}</span>`;
+    } else {
+      lead.className = 'lead';
+      lead.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>';
+      scope.hidden = true;
+    }
+    search.placeholder = S.help ? 'Kısayollar — Esc ile geri' : S.prompt ? S.prompt.placeholder : S.folder ? 'Bu klasörde ara…' : 'Uygulama, proje, dosya veya komut ara…';
+    $('loader').classList.toggle('on', S.loading);
+
+    // bağlama göre ipucu
+    const r = currentRowsSelected();
+    let hint = '';
+    if (!S.prompt && !S.help && r && r.item) {
+      if (r.item.children) hint = `İçine gir ${kbd(['\\'])}`;
+      else if (S.query && fold(r.item.title) !== fold(S.query)) hint = `Tamamla ${kbd(['Tab'])}`;
+    }
+    $('hint').innerHTML = hint;
+    const fb = $('filterBtn');
+    fb.hidden = !!(S.prompt || S.help);
+    fb.classList.toggle('active', S.type !== 'all');
+    fb.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6h18v2H3zm3 5h12v2H6zm4 5h4v2h-4z"/></svg>${esc(typeName())}<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 9l5 5 5-5z"/></svg>`;
+  }
+  // Başlık, satırlar hesaplanmadan çizildiği için seçili satırı ayrıca bulur.
+  function currentRowsSelected() { const rs = currentRows().filter((x) => !x.section); return rs[Math.min(S.sel, rs.length - 1)]; }
+
+  function updateFade() {
+    $('fade').classList.toggle('on', list.scrollHeight - list.scrollTop - list.clientHeight > 4);
+  }
+
+  function renderPreview() {
+    const pv = $('preview');
+    if (!S.preview) { pv.innerHTML = ''; return; }
+    const r = selected();
+    if (S.help || S.prompt || !r) { pv.innerHTML = `<div class="empty"><div class="small">Önizlenecek öğe yok</div></div>`; return; }
+    if (r.conv) {
+      pv.innerHTML = `<div class="pv-head">${ico('swap', C.calc)}<div><div class="t">${esc(r.conv.left)}</div><div class="s">${esc(r.conv.lname)} · sonraki adım taslağı</div></div></div>
+        <div class="meta">${r.conv.table.map(([k, v]) => `<div class="mr"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}</div>`;
+      return;
+    }
+    const it = r.item;
+    let html = `<div class="pv-head">${ico(it.ic, it.color)}<div><div class="t">${esc(it.title)}</div><div class="s">${esc(it.sub)}</div></div></div>`;
+    if (it.code) html += `<div class="pv-code">${esc(it.code)}</div>`;
+    if (it.meta) html += `<div class="pv-title">Bilgiler</div><div class="meta">${it.meta.map(([k, v, c]) => `<div class="mr"><span class="k">${esc(k)}</span><span class="v ${c || ''}">${esc(v)}</span></div>`).join('')}</div>`;
+    if (it.children) html += `<div class="pv-title">İçindekiler</div><div class="pv-list">${it.children.map((c) => `<div>${ico(c.ic, c.color)}<span>${esc(c.title)}</span></div>`).join('')}</div>`;
+    if (it.commits) html += `<div class="pv-title">Son commit'ler</div><div class="pv-list">${it.commits.map(([h, m, d]) => `<div><span class="h">${h}</span><span class="m">${esc(m)}</span><span class="d">${d}</span></div>`).join('')}</div>`;
+    pv.innerHTML = html;
+  }
+
+  function renderFooter() {
+    const r = selected();
+    let ctx = '', right = '';
+    if (S.toast) {
+      ctx = `<span class="toast">✓ ${esc(S.toast)}</span>`;
+    } else if (S.alt && r && r.item) {
+      const q = r.item.quick || [];
+      ctx = q.length ? q.map(([k, label]) => `<span class="q" data-do="quick:${k}">${kbd(['Alt', k])}${esc(label)}</span>`).join('<span class="dim">·</span>')
+                     : `<span class="dim">Alt+1…9: satırı doğrudan aç</span>`;
+    } else if (S.help) {
+      ctx = `<span class="logo">K</span><span>Seçili öğe: ${S.helpItem ? esc(S.helpItem.title) : '—'}</span>`;
+    } else if (S.prompt) {
+      ctx = `<span class="logo">K</span><span>${esc(S.prompt.parent.title)}</span>`;
+    } else if (r && r.item) {
+      const parts = r.item.ctx || [r.item.sub];
+      ctx = `<span class="logo">K</span>` + parts.map((c, i) => `<span class="${i ? 'dim' : ''}">${esc(c)}</span>`).join('<span class="dim">·</span>');
+      if (r.item.quick) ctx += `<span class="dim">·</span><span class="dim">${kbd(['Alt'])} kısayollar</span>`;
+    } else if (r && r.conv) {
+      ctx = `<span class="logo">K</span><span>Enter: sonucu kopyala</span>`;
+    } else {
+      ctx = `<span class="logo">K</span><span class="dim">F1: kısayollar</span>`;
+    }
+    if (S.help) {
+      right = `<div class="pill"><span class="fbtn" data-do="esc">Geri ${kbd(['Esc'], true)}</span></div>`;
+    } else if (S.prompt) {
+      right = `<div class="pill"><span class="fbtn" data-do="enter">Kaydet ${kbd(['↵'], true)}</span><span class="vsep"></span><span class="fbtn secondary" data-do="esc">İptal ${kbd(['Esc'])}</span></div>`;
+    } else if (r) {
+      right = `<div class="pill"><span class="fbtn" data-do="enter">${esc(r.conv ? 'Sonucu kopyala' : r.item.primary)} ${kbd(['↵'], true)}</span>`;
+      if (!r.conv) right += `<span class="vsep"></span><span class="fbtn secondary" data-do="actions">Eylemler ${kbd(['Ctrl', 'K'])}</span>`;
+      right += '</div>';
+    } else {
+      right = `<div class="pill"><span class="fbtn secondary" data-do="esc">Kapat ${kbd(['Esc'])}</span></div>`;
+    }
+    footer.innerHTML = `<div class="ctx">${ctx}</div>${right}`;
+  }
+
+  function actionRows() {
+    const r = selected();
+    if (!r || !r.item) return [];
+    const out = [];
+    for (const [sec, acts] of actionSets[r.item.kind] || actionSets.file) {
+      const hits = acts.map(([ic, t, k]) => ({ ic, t, k, pos: match(S.aQuery, t) })).filter((a) => a.pos);
+      if (hits.length) out.push({ sec }, ...hits);
+    }
+    return out;
+  }
+  function renderActions() {
+    const panel = $('actions');
+    panel.classList.toggle('open', S.actionsOpen);
+    panel.classList.toggle('left', S.preview);
+    kamil.classList.toggle('actions-open', S.actionsOpen);
+    if (!S.actionsOpen) return;
+    const data = actionRows();
+    const n = data.filter((a) => !a.sec).length;
+    if (S.aSel >= n) S.aSel = Math.max(0, n - 1);
+    let i = 0, html = '', first = true;
+    for (const a of data) {
+      if (a.sec) { html += (first ? '' : '<div class="asep"></div>') + `<div class="asec">${esc(a.sec)}</div>`; first = false; continue; }
+      html += `<div class="arow${i === S.aSel ? ' sel' : ''}" data-a="${i}"><div class="ico">${mono(a.ic)}</div><span class="t">${hl(a.t, a.pos)}</span>${kbd(a.k)}</div>`;
+      i++;
+    }
+    if (!n) html = `<div class="asec" style="padding:14px 16px">Eylem bulunamadı</div>`;
+    $('alist').innerHTML = html;
+    const selEl = $('alist').querySelector('.sel');
+    if (selEl) selEl.scrollIntoView({ block: 'nearest' });
+  }
+
+  function renderMenu() {
+    const m = $('menu');
+    m.classList.toggle('open', S.menu);
+    kamil.classList.toggle('menu-open', S.menu);
+    if (!S.menu) return;
+    const pool = S.folder ? S.folder.children : items;
+    m.innerHTML = TYPES.map(([k, name]) => {
+      const n = k === 'all' ? pool.length : pool.filter((it) => it.kind === k).length;
+      return `<div class="mrow${S.type === k ? ' sel' : ''}" data-type="${k}"><span>${esc(name)}</span><span class="n">${n}</span></div>`;
+    }).join('') + `<div class="mfoot">${kbd(['Ctrl', 'P'])} sıradaki tür</div>`;
+  }
+
+  function helpHtml() {
+    const it = S.helpItem;  // yardıma girmeden önce seçili olan öğe
+    const ctxKeys = [];
+    if (it) {
+      for (const [k, label] of it.quick || []) ctxKeys.push([label, ['Alt', k]]);
+      if (it.children) ctxKeys.push(['İçine gir', ['\\']]);
+    }
+    const groups = [
+      ['Genel', [['Aç / çalıştır', ['↵']], ['Yönetici olarak', ['Shift', '↵']], ['Konumunu göster', ['Ctrl', '↵']], ['Eylemler', ['Ctrl', 'K']], ['Yolu kopyala', ['Ctrl', 'C']], ['Tamamla', ['Tab']], ['Geri / kapat', ['Esc']]]],
+      ['Gezinme', [['Satır seç', ['↑', '↓']], ['n. satırı aç', ['Alt', '1…9']], ['Sayfa', ['PgUp', 'PgDn']], ['Başa / sona', ['Ctrl', 'Home']], ['Klasöre gir', ['\\']], ['Eylemler (metin sonunda)', ['→']]]],
+      ['Görünüm', [['Önizleme', ['Ctrl', 'I']], ['Tür filtresi', ['Ctrl', 'P']], ['Bu sayfa', ['F1']]]],
+    ];
+    let html = '';
+    if (ctxKeys.length) html += `<h3>Seçili öğe: ${esc(it.title)}</h3>` + ctxKeys.map(([l, k]) => `<div class="h ctx"><span>${esc(l)}</span>${kbd(k)}</div>`).join('');
+    for (const [g, keys] of groups) html += `<h3>${g}</h3>` + keys.map(([l, k]) => `<div class="h"><span>${esc(l)}</span>${kbd(k)}</div>`).join('');
+    return `<div class="help">${html}</div>`;
+  }
+
+  // ------------------------------------------------------------------ davranış
+  let toastTimer = 0;
+  function toast(msg) {
+    S.toast = msg; renderFooter();
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = null; renderFooter(); }, 2000);
+  }
+  const focusInput = () => (S.actionsOpen ? $('afilter') : search).focus({ preventScroll: true });
+  function openActions() {
+    const r = selected();
+    if (!r || !r.item || S.help || S.prompt) return;
+    S.menu = false; S.actionsOpen = true; S.aSel = 0; S.aQuery = ''; $('afilter').value = '';
+    render(); focusInput();
+  }
+  function closeActions() { S.actionsOpen = false; render(); focusInput(); }
+  function activate() {
+    if (S.help) return;
+    if (S.prompt) { const v = search.value; S.prompt = null; search.value = S.query; render(); toast(`Kaydedildi: ${v || '(boş)'}`); return; }
+    const r = selected();
+    if (!r) return;
+    if (r.conv) { toast(`${r.conv.copy} kopyalandı`); return; }
+    toast(`${r.item.primary}: ${r.item.title}`);
+  }
+  function quick(k) {
+    const r = selected();
+    const q = r && r.item && (r.item.quick || []).find((x) => x[0] === k.toUpperCase());
+    if (q) toast(`${q[1]} — ${r.item.title}`);
+    return !!q;
+  }
+  function stepInto() {
+    const r = selected();
+    if (!r || !r.item || !r.item.children) return false;
+    S.folder = r.item; S.query = ''; search.value = ''; S.sel = 0; render(); return true;
+  }
+  function back() {
+    if (S.menu) { S.menu = false; renderMenu(); return; }
+    if (S.actionsOpen) return closeActions();
+    if (S.help) { S.help = false; render(); return; }
+    if (S.prompt) { S.prompt = null; search.value = S.query; render(); return; }
+    if (S.folder) { S.folder = null; S.query = ''; search.value = ''; S.sel = 0; render(); return; }
+    if (search.value) { search.value = ''; S.query = ''; S.sel = 0; render(); return; }
+    toast('Esc: pencere gizlenir');
+  }
+  function move(d) {
+    if (S.actionsOpen) { const n = actionRows().filter((a) => !a.sec).length; if (n) S.aSel = (S.aSel + d + n) % n; renderActions(); return; }
+    if (!rows.length) return;
+    S.sel = (S.sel + d + rows.length) % rows.length; render();
+  }
+  function cycleType(d) {
+    const i = TYPES.findIndex((t) => t[0] === S.type);
+    S.type = TYPES[(i + d + TYPES.length) % TYPES.length][0]; S.sel = 0; render();
+  }
+
+  search.addEventListener('input', () => {
+    if (S.prompt || S.help) return;
+    if (search.value.endsWith('\\') && stepInto()) return;
+    S.query = search.value; S.sel = 0; render();
+    S.loading = !!S.query; $('loader').classList.toggle('on', S.loading);
+    clearTimeout(search._t); search._t = setTimeout(() => { S.loading = false; $('loader').classList.remove('on'); }, 450);
+  });
+  $('afilter').addEventListener('input', (e) => { S.aQuery = e.target.value; S.aSel = 0; renderActions(); });
+  list.addEventListener('scroll', updateFade);
+
+  document.addEventListener('keydown', (e) => {
+    const ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+    if (e.key === 'Alt') { S.alt = true; kamil.classList.add('alt-held'); renderFooter(); e.preventDefault(); return; }
+    if (e.key === 'F1') {
+      e.preventDefault();
+      if (!S.help) { const r = selected(); S.helpItem = r && r.item; }
+      S.actionsOpen = false; S.menu = false; S.help = !S.help; render(); focusInput(); return;
+    }
+    if (e.altKey && /^[1-9]$/.test(e.key)) { const i = +e.key - 1; if (rows[i]) { S.sel = i; render(); activate(); } e.preventDefault(); return; }
+    if (e.altKey && /^[a-z]$/.test(key)) { quick(key); e.preventDefault(); return; }
+    if (ctrl && key === 'k') { e.preventDefault(); S.actionsOpen ? closeActions() : openActions(); return; }
+    if (ctrl && key === 'i') { e.preventDefault(); S.preview = !S.preview; render(); focusInput(); return; }
+    if (ctrl && key === 'p') { e.preventDefault(); if (!S.prompt && !S.help) cycleType(e.shiftKey ? -1 : 1); return; }
+    if (ctrl && key === 'c' && !window.getSelection().toString() && document.activeElement !== $('afilter')) {
+      const r = selected(); if (r && r.item) { e.preventDefault(); toast('Yol kopyalandı'); } return;
+    }
+    switch (e.key) {
+      case 'ArrowDown': move(1); e.preventDefault(); break;
+      case 'ArrowUp': move(-1); e.preventDefault(); break;
+      case 'Escape': back(); e.preventDefault(); break;
+      case 'Enter':
+        e.preventDefault();
+        if (S.actionsOpen) { const a = actionRows().filter((x) => !x.sec)[S.aSel]; const t = selected().item.title; S.actionsOpen = false; render(); search.focus(); if (a) toast(`${a.t} — ${t}`); }
+        else activate();
+        break;
+      case 'ArrowRight':
+        if (!S.actionsOpen && document.activeElement === search && search.selectionStart === search.value.length) { openActions(); e.preventDefault(); }
+        break;
+      case 'ArrowLeft':
+        if (S.actionsOpen && !$('afilter').value) { closeActions(); e.preventDefault(); }
+        break;
+      case 'Tab': {
+        e.preventDefault();
+        const r = selected(); if (r && r.item && !S.prompt && !S.help) { search.value = r.item.title; S.query = r.item.title; S.sel = 0; render(); }
+        break;
+      }
+    }
+  });
+  const altUp = () => { if (!S.alt) return; S.alt = false; kamil.classList.remove('alt-held'); renderFooter(); };
+  document.addEventListener('keyup', (e) => { if (e.key === 'Alt') altUp(); });
+  window.addEventListener('blur', altUp);
+
+  list.addEventListener('mousemove', (e) => { const el = e.target.closest('[data-i]'); if (el && +el.dataset.i !== S.sel) { S.sel = +el.dataset.i; render(); } });
+  list.addEventListener('click', (e) => { if (e.target.closest('[data-i]')) activate(); });
+  $('alist').addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (el) { S.aSel = +el.dataset.a; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); } });
+  $('lead').addEventListener('click', () => { if ($('lead').classList.contains('back')) back(); });
+  $('filterBtn').addEventListener('click', () => { S.menu = !S.menu; S.actionsOpen = false; render(); });
+  $('menu').addEventListener('click', (e) => { const el = e.target.closest('[data-type]'); if (el) { S.type = el.dataset.type; S.menu = false; S.sel = 0; render(); focusInput(); } });
+  footer.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-do]'); if (!b) return;
+    const d = b.dataset.do;
+    if (d === 'enter') activate(); else if (d === 'esc') back(); else if (d === 'actions') openActions();
+    else if (d.startsWith('quick:')) quick(d.slice(6));
+  });
+  kamil.addEventListener('mousedown', (e) => { if (!e.target.closest('input')) { e.preventDefault(); focusInput(); } });
+
+  // ------------------------------------------------------------------ senaryolar
+  const scenarios = [
+    ['Boş pencere', () => {}],
+    ['Arama', () => { S.query = 'vs'; }],
+    ['Proje + eylemler', () => { S.query = 'kam'; S.actionsOpen = true; }],
+    ['Önizleme: proje', () => { S.preview = true; }],
+    ['Önizleme: dosya', () => { S.preview = true; S.query = 'launch'; }],
+    ['Tür filtresi', () => { S.type = 'file'; S.menu = true; }],
+    ['Takma ad', () => { S.query = 'code'; }],
+    ['Klasörde gez', () => { S.folder = byId('src'); }],
+    ['Kısayollar (F1)', () => { S.help = true; S.helpItem = byId('kamil'); }],
+    ['Girdi modu', () => { S.prompt = { parent: byId('kamil'), placeholder: 'COM port (ör. COM3)', help: 'Kamil — exe argümanı: --port {com}' }; }],
+    ['Sonuç yok', () => { S.query = 'zzqx'; }],
+    ['Dönüşüm (sonraki adım)', () => { S.query = '120 kt'; S.preview = true; }],
+  ];
+  function runScenario(i) {
+    Object.assign(S, { query: '', sel: 0, folder: null, actionsOpen: false, aSel: 0, aQuery: '', toast: null, prompt: null, loading: false, preview: false, type: 'all', menu: false, help: false });
+    scenarios[i][1]();
+    search.value = S.prompt ? '' : S.query;
+    $('afilter').value = '';
+    document.querySelectorAll('#scenarios button').forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+    render();
+    focusInput();
+  }
+  scenarios.forEach(([name], i) => {
+    const b = document.createElement('button'); b.textContent = name; b.onclick = () => runScenario(i); $('scenarios').appendChild(b);
+  });
+  $('themeBtn').onclick = () => {
+    const light = !kamil.classList.contains('light');
+    kamil.classList.toggle('light', light); document.body.classList.toggle('page-light', light);
+    $('themeBtn').setAttribute('aria-pressed', String(light));
+    focusInput();
+  };
+  if (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) $('themeBtn').click();
+  runScenario(0);
+})();
+</script>
+</body>
+</html>
