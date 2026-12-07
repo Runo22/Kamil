@@ -537,6 +537,15 @@ void App::run_query(const std::wstring& query) {
     QueryPerformanceFrequency(&freq);
     if (!query.empty()) record_query_time(static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart));
 
+    // Type filter (Ctrl+P): count every kind for the menu, then keep the chosen one.
+    TypeCounts counts{};
+    counts[0] = hits.size();
+    for (const auto& h : hits) ++counts[static_cast<size_t>(type_filter_of(h.item->kind))];
+    const TypeFilter filter = launcher_.type_filter();
+    if (filter != TypeFilter::All)
+        hits.erase(std::remove_if(hits.begin(), hits.end(), [&](const Hit& h) { return type_filter_of(h.item->kind) != filter; }), hits.end());
+    launcher_.set_type_counts(counts);
+
     // Headings: the empty list is "most likely now" + "recently used"; a search is one "Results"
     // group in the learned order (grouping by kind would undo the ranking).
     std::vector<ListSection> sections;
@@ -550,7 +559,8 @@ void App::run_query(const std::wstring& query) {
         if (split > start) sections.push_back({start, loc(L"Most likely now", L"Muhtemelen şimdi")});
         if (split < hits.size()) sections.push_back({split, loc(L"Recently used", L"Son kullanılanlar")});
     } else if (!hits.empty()) {
-        sections.push_back({0, loc(L"Results", L"Sonuçlar"), std::to_wstring(hits.size())});
+        const std::wstring title = filter == TypeFilter::All ? std::wstring(loc(L"Results", L"Sonuçlar")) : std::wstring(type_filter_name(filter));
+        sections.push_back({0, title, std::to_wstring(hits.size())});
     }
     launcher_.set_results(std::move(hits), std::move(sections));
 }

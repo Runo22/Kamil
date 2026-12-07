@@ -197,6 +197,7 @@ void LauncherWindow::update_palette() {
     pal_.fill = with_alpha(pal_.text, 0.08f);
     pal_.caret = pal_.text;
     pal_.text_selection = with_alpha(accent, 0.40f);
+    pal_.accent_tint = with_alpha(accent, dark_ ? 0.20f : 0.12f);
 }
 
 void LauncherWindow::create_text_formats() {
@@ -354,8 +355,7 @@ void LauncherWindow::layout() {
     content_h_ = build_list(hits_.size(), sections_, row_h_, section_h_, section_h_, entries_, row_entry_);
     // At most max_rows rows plus two section headings are visible; the rest scrolls.
     const float max_view = static_cast<float>(max_rows) * row_h_ + 2.f * section_h_;
-    const bool empty_notice = hits_.empty() && !trim(std::wstring_view(edit_.text())).empty();
-    view_h_ = empty_notice ? row_h_ : std::min(content_h_, max_view);
+    view_h_ = empty_notice() ? row_h_ : std::min(content_h_, max_view);
     visible_rows_ = hits_.empty() ? 0 : std::max<size_t>(1, static_cast<size_t>(view_h_ / row_h_));
     scroll_y_ = std::clamp(scroll_y_, 0.f, std::max(0.f, content_h_ - view_h_));
     footer_h_ = style_.footer ? std::round(s(44.f)) : 0.f;
@@ -379,9 +379,16 @@ void LauncherWindow::layout() {
         const float right = margin_ + panel_w_ - 8.f;
         ap_.rect = D2D1::RectF(right - w, bottom - total, right, bottom);
     }
+    // Type filter menu below its button; the window grows to fit it.
+    const float menu_h = 12.f + static_cast<float>(kTypeFilters) * std::round(s(32.f)) + std::round(s(34.f));
+    if (type_menu_open_) {
+        panel_h_ = std::max(panel_h_, input_h_ - 6.f + menu_h + 10.f + footer_h_);
+        const float right = margin_ + panel_w_ - 12.f;
+        type_menu_ = D2D1::RectF(right - std::round(s(220.f)), margin_ + input_h_ - 6.f, right, margin_ + input_h_ - 6.f + menu_h);
+    }
 
     // Swap chain sized for the largest window, so result changes never reallocate buffers.
-    const float max_h = std::max(input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max) + footer_h_;
+    const float max_h = std::max({input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max, input_h_ + 4.f + menu_h}) + footer_h_;
     renderer_.ensure_size(static_cast<UINT>(std::ceil(px(panel_w_ + 2 * margin_))),
                           static_cast<UINT>(std::ceil(px(max_h + 2 * margin_))));
 }
@@ -405,6 +412,8 @@ void LauncherWindow::show() {
     if (FAILED(GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dx, &dy))) dx = 96;
     update_dpi(static_cast<float>(dx));
 
+    type_filter_ = TypeFilter::All;  // a filter left on would hide what the user looks for next time
+    type_menu_open_ = false;
     if (mode_ != Mode::Results) {  // never reopen inside the action panel
         mode_ = Mode::Results;
         ap_ = ActionPanel{};
@@ -452,6 +461,7 @@ void LauncherWindow::show() {
 void LauncherWindow::hide() {
     if (!hwnd_) return;
     alt_held_ = false;
+    type_menu_open_ = false;
     KillTimer(hwnd_, kCaretTimer);
     if (IsWindowVisible(hwnd_)) hidden_at_ = GetTickCount64();
     ShowWindow(hwnd_, SW_HIDE);
@@ -749,6 +759,21 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
         return false;
     }
 
+    if (type_menu_open_) {  // the menu takes the arrows, Enter and Esc; other keys close it
+        switch (vk) {
+            case VK_UP:
+            case VK_DOWN:
+                cycle_type_filter(vk == VK_UP ? -1 : 1);
+                return true;
+            case VK_RETURN:
+            case VK_ESCAPE:
+                set_type_menu(false);
+                return true;
+            default:
+                if (!(ctrl && vk == 'P')) set_type_menu(false);
+                break;
+        }
+    }
     switch (vk) {
         case VK_TAB:
             complete();
@@ -851,6 +876,9 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
             case 'J':
                 move_selection(1);
                 return true;
+            case 'P':
+                if (mode_ == Mode::Results) cycle_type_filter(shift ? -1 : 1);
+                return true;
             case 'K':
                 if (mode_ == Mode::Results) open_actions();
                 else close_actions();
@@ -936,6 +964,14 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 if (std::abs(screen.x - last_mouse_.x) + std::abs(screen.y - last_mouse_.y) < 4) return 0;
                 hover_armed_ = true;
             }
+            const bool on_button = on_type_button(p.x, p.y);
+            const int menu_row = type_menu_row_at(p.x, p.y);
+            if (on_button != type_button_hover_ || menu_row != type_menu_hover_) {
+                type_button_hover_ = on_button;
+                type_menu_hover_ = menu_row;
+                render();
+            }
+            if (type_menu_open_) return 0;  // the list under the menu keeps its selection
             const int hint = hint_at(p.x, p.y);
             if (hint != hover_hint_) {
                 hover_hint_ = hint;
@@ -957,7 +993,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_SETCURSOR:
-            if (LOWORD(lp) == HTCLIENT && hover_hint_ >= 0) {
+            if (LOWORD(lp) == HTCLIENT && (hover_hint_ >= 0 || type_button_hover_ || type_menu_hover_ >= 0)) {
                 SetCursor(LoadCursorW(nullptr, IDC_HAND));
                 return TRUE;
             }
@@ -969,6 +1005,16 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_LBUTTONUP: {
+            if (on_type_button(GET_X_LPARAM(lp), GET_Y_LPARAM(lp))) {
+                if (mode_ == Mode::Actions) close_actions();
+                set_type_menu(!type_menu_open_);
+                return 0;
+            }
+            if (type_menu_open_) {
+                if (const int row = type_menu_row_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); row >= 0) set_type_filter(static_cast<TypeFilter>(row));
+                set_type_menu(false);
+                return 0;
+            }
             if (const int hint = hint_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); hint >= 0) {
                 const FooterHint h = clickables_[static_cast<size_t>(hint)].second;  // the action may redraw the footer
                 run_hint(h);
@@ -1115,6 +1161,8 @@ void LauncherWindow::render() {
     }
     const float text_x = x0 + 52.f;
     float header_right = x0 + panel_w_ - 12.f;  // right end of the header's own controls
+    if (mode_ != Mode::Input) header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
+    else type_button_ = {};
     // Context hint at the right: "Complete [Tab]" / "Step into [\]".
     std::vector<std::wstring> hint_keys;
     if (const std::wstring hint = header_hint(&hint_keys); !hint.empty() && dw && fmt_kind_) {
@@ -1145,14 +1193,15 @@ void LauncherWindow::render() {
     }
 
     // ---- results
-    const bool empty_notice = hits_.empty() && !trim(std::wstring_view(edit_.text())).empty();
     if (view_h_ > 0) {
         brush->SetColor(pal_.divider);
         dc->FillRectangle(D2D1::RectF(x0 + 1.f, y0 + input_h_, x0 + panel_w_ - 1.f, y0 + input_h_ + 1.f), brush.Get());
     }
     const float list_top = y0 + input_h_ + 1.f + pad_;
-    if (empty_notice && fmt_title_ && dw) {
-        const std::wstring msg = loc(L"No results", L"Sonuç yok");
+    if (empty_notice() && fmt_title_ && dw) {
+        std::wstring msg = loc(L"No results", L"Sonuç yok");
+        if (type_filter_ != TypeFilter::All)
+            msg += fmt(loc(L"  ·  filter: {} (Ctrl+P changes it)", L"  ·  filtre: {} (Ctrl+P ile değiştir)"), type_filter_name(type_filter_));
         brush->SetColor(pal_.text_secondary);
         ComPtr<IDWriteTextLayout> tl;
         dw->CreateTextLayout(msg.c_str(), static_cast<UINT32>(msg.size()), fmt_title_.Get(), panel_w_, row_h_, &tl);
@@ -1186,6 +1235,7 @@ void LauncherWindow::render() {
     }
     if (footer_h_ > 0) draw_footer(dc);
     if (mode_ == Mode::Actions) draw_panel(dc);
+    if (type_menu_open_) draw_type_menu(dc);
 
     if (!renderer_.end_draw() || renderer_.generation() != gen) {
         // Device lost: everything device-dependent is gone; draw again with fresh resources.
@@ -1301,22 +1351,7 @@ void LauncherWindow::draw_panel(ID2D1DeviceContext* dc) {
     dc->CreateSolidColorBrush(pal_.accent_text, &accent);
     if (!brush || !accent || !dw || !fmt_action_ || !fmt_tag_) return;
     const D2D1_RECT_F r = ap_.rect;
-    const float radius = 10.f;
-
-    // Shadow (12 down, 40 blur in the prototype): rounded rectangles with growing size and fading alpha.
-    constexpr int kLayers = 16;
-    for (int i = kLayers; i >= 1; --i) {
-        const float k = static_cast<float>(i) * 1.25f;
-        const float t = 1.f - static_cast<float>(i) / (kLayers + 1.f);
-        brush->SetColor(D2D1::ColorF(0, 0, 0, (dark_ ? 0.07f : 0.025f) * t * t));
-        dc->FillRoundedRectangle(
-            D2D1::RoundedRect(D2D1::RectF(r.left - k, r.top - k + 8.f, r.right + k, r.bottom + k + 8.f), radius + k, radius + k), brush.Get());
-    }
-    brush->SetColor(pal_.raised);
-    dc->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), brush.Get());
-    brush->SetColor(pal_.border);
-    dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), radius, radius),
-                             brush.Get(), 1.f);
+    draw_raised(dc, brush.Get(), r);
 
     const float list_top = r.top + 4.f;
     if (ap_.hits.empty()) {
@@ -1413,6 +1448,180 @@ void LauncherWindow::draw_panel(ID2D1DeviceContext* dc) {
     dc->FillRectangle(D2D1::RectF(r.left + 1.f, ftop, r.right - 1.f, ftop + 1.f), brush.Get());
     draw_line_edit(dc, brush.Get(), ap_.edit, &ap_.edit_scroll, fmt_action_.Get(), D2D1::RectF(r.left + 14.f, ftop + 1.f, r.right - 14.f, r.bottom),
                    placeholder_, true);
+}
+
+const wchar_t* type_filter_name(TypeFilter filter) {
+    switch (filter) {
+        case TypeFilter::All: return loc(L"All", L"Tümü");
+        case TypeFilter::App: return loc(L"Application", L"Uygulama");
+        case TypeFilter::Project: return loc(L"Project", L"Proje");
+        case TypeFilter::File: return loc(L"File", L"Dosya");
+        case TypeFilter::Folder: return loc(L"Folder", L"Klasör");
+        case TypeFilter::Command: return loc(L"Command", L"Komut");
+    }
+    return L"";
+}
+
+void LauncherWindow::set_type_filter(TypeFilter filter) {
+    if (filter == type_filter_) return;
+    type_filter_ = filter;
+    if (mode_ == Mode::Results && cb_.query_changed) cb_.query_changed(edit_.text());  // calls set_results()
+    render();
+}
+
+void LauncherWindow::cycle_type_filter(int delta) {
+    const int n = static_cast<int>(kTypeFilters);
+    set_type_filter(static_cast<TypeFilter>((static_cast<int>(type_filter_) + delta + n) % n));
+}
+
+void LauncherWindow::set_type_menu(bool open) {
+    if (open == type_menu_open_) return;
+    type_menu_open_ = open;
+    type_menu_hover_ = -1;
+    layout();
+    if (visible()) {
+        place_window();
+        render();
+    }
+}
+
+bool LauncherWindow::on_type_button(int x_px, int y_px) const {
+    const float x = static_cast<float>(x_px) * 96.f / dpi_;
+    const float y = static_cast<float>(y_px) * 96.f / dpi_;
+    const D2D1_RECT_F& r = type_button_;
+    return r.right > r.left && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+int LauncherWindow::type_menu_row_at(int x_px, int y_px) const {
+    if (!type_menu_open_) return -1;
+    const float x = static_cast<float>(x_px) * 96.f / dpi_;
+    const float y = static_cast<float>(y_px) * 96.f / dpi_;
+    const D2D1_RECT_F& r = type_menu_;
+    const float row_h = std::round(s(32.f));
+    if (x < r.left + 6.f || x > r.right - 6.f || y < r.top + 6.f) return -1;
+    const int row = static_cast<int>((y - r.top - 6.f) / row_h);
+    return row < static_cast<int>(kTypeFilters) ? row : -1;
+}
+
+void LauncherWindow::draw_raised(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RECT_F r) {
+    // Shadow (12 down, 40 blur in the prototype): rounded rectangles with growing size and fading alpha.
+    const float radius = 10.f;
+    constexpr int kLayers = 16;
+    for (int i = kLayers; i >= 1; --i) {
+        const float k = static_cast<float>(i) * 1.25f;
+        const float t = 1.f - static_cast<float>(i) / (kLayers + 1.f);
+        brush->SetColor(D2D1::ColorF(0, 0, 0, (dark_ ? 0.07f : 0.025f) * t * t));
+        dc->FillRoundedRectangle(
+            D2D1::RoundedRect(D2D1::RectF(r.left - k, r.top - k + 8.f, r.right + k, r.bottom + k + 8.f), radius + k, radius + k), brush);
+    }
+    brush->SetColor(pal_.raised);
+    dc->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), brush);
+    brush->SetColor(pal_.border);
+    dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), radius, radius),
+                             brush, 1.f);
+}
+
+float LauncherWindow::draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid) {
+    // [≡ Projects ▾]: outlined while All, accent-tinted while a filter is on.
+    IDWriteFactory* dw = renderer_.dwrite();
+    type_button_ = {};
+    if (!dw || !fmt_subtitle_) return right;
+    const std::wstring label = type_filter_name(type_filter_);
+    ComPtr<IDWriteTextLayout> tl;
+    dw->CreateTextLayout(label.c_str(), static_cast<UINT32>(label.size()), fmt_subtitle_.Get(), 300.f, 40.f, &tl);
+    if (!tl) return right;
+    DWRITE_TEXT_METRICS m{};
+    tl->GetMetrics(&m);
+    const float h = std::round(s(30.f)), icon = 14.f, chevron = 12.f;
+    const float w = 10.f + icon + 6.f + m.widthIncludingTrailingWhitespace + 6.f + chevron + 8.f;
+    const D2D1_RECT_F r = D2D1::RectF(right - w, std::round(mid - h / 2.f), right, std::round(mid - h / 2.f) + h);
+    type_button_ = r;
+    const bool active = type_filter_ != TypeFilter::All;
+    if (active) {
+        brush->SetColor(pal_.accent_tint);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(r, 8.f, 8.f), brush);
+    } else {
+        if (type_button_hover_ || type_menu_open_) {
+            brush->SetColor(pal_.hover);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(r, 8.f, 8.f), brush);
+        }
+        brush->SetColor(pal_.divider);
+        dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 8.f, 8.f), brush,
+                                 1.f);
+    }
+    const D2D1_COLOR_F color = active ? pal_.accent_text : pal_.text_secondary;
+    // Filter icon: three bars getting shorter (24-unit box drawn at 14).
+    const float k = icon / 24.f, ix = r.left + 10.f, iy = mid - icon / 2.f;
+    brush->SetColor(with_alpha(color, color.a * 0.8f));
+    dc->FillRectangle(D2D1::RectF(ix + 3 * k, iy + 6 * k, ix + 21 * k, iy + 8 * k), brush);
+    dc->FillRectangle(D2D1::RectF(ix + 6 * k, iy + 11 * k, ix + 18 * k, iy + 13 * k), brush);
+    dc->FillRectangle(D2D1::RectF(ix + 10 * k, iy + 16 * k, ix + 14 * k, iy + 18 * k), brush);
+    brush->SetColor(color);
+    const float tx = ix + icon + 6.f;
+    dc->DrawTextLayout(D2D1::Point2F(tx, mid - m.height / 2.f), tl.Get(), brush);
+    // Chevron.
+    const float cx = tx + m.widthIncludingTrailingWhitespace + 6.f + chevron / 2.f;
+    brush->SetColor(with_alpha(color, color.a * 0.8f));
+    dc->DrawLine(D2D1::Point2F(cx - 3.f, mid - 1.5f), D2D1::Point2F(cx, mid + 1.5f), brush, 1.4f, round_cap());
+    dc->DrawLine(D2D1::Point2F(cx, mid + 1.5f), D2D1::Point2F(cx + 3.f, mid - 1.5f), brush, 1.4f, round_cap());
+    return r.left;
+}
+
+void LauncherWindow::draw_type_menu(ID2D1DeviceContext* dc) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->CreateSolidColorBrush(pal_.text, &brush);
+    if (!brush || !dw || !fmt_action_ || !fmt_tag_) return;
+    const D2D1_RECT_F r = type_menu_;
+    draw_raised(dc, brush.Get(), r);
+    const float row_h = std::round(s(32.f));
+    for (size_t i = 0; i < kTypeFilters; ++i) {
+        const float y = r.top + 6.f + static_cast<float>(i) * row_h;
+        const D2D1_RECT_F row = D2D1::RectF(r.left + 6.f, y, r.right - 6.f, y + row_h);
+        const bool current = static_cast<size_t>(type_filter_) == i;
+        if (current || type_menu_hover_ == static_cast<int>(i)) {
+            brush->SetColor(current ? pal_.selection : pal_.hover);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(row, 6.f, 6.f), brush.Get());
+        }
+        const wchar_t* name = type_filter_name(static_cast<TypeFilter>(i));
+        ComPtr<IDWriteTextLayout> tl, count;
+        dw->CreateTextLayout(name, static_cast<UINT32>(wcslen(name)), fmt_action_.Get(), r.right - r.left, row_h, &tl);
+        const std::wstring n = std::to_wstring(type_counts_[i]);
+        dw->CreateTextLayout(n.c_str(), static_cast<UINT32>(n.size()), fmt_tag_.Get(), 100.f, row_h, &count);
+        const float mid = y + row_h / 2.f;
+        if (tl) {
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            brush->SetColor(pal_.text);
+            dc->DrawTextLayout(D2D1::Point2F(row.left + 10.f, mid - m.height / 2.f), tl.Get(), brush.Get());
+        }
+        if (count) {
+            DWRITE_TEXT_METRICS m{};
+            count->GetMetrics(&m);
+            brush->SetColor(pal_.text_tertiary);
+            dc->DrawTextLayout(D2D1::Point2F(row.right - 10.f - m.widthIncludingTrailingWhitespace, mid - m.height / 2.f), count.Get(),
+                               brush.Get());
+        }
+    }
+    // Footer: "[Ctrl][P] next type".
+    const float ftop = r.top + 6.f + static_cast<float>(kTypeFilters) * row_h + 6.f;
+    brush->SetColor(pal_.divider);
+    dc->FillRectangle(D2D1::RectF(r.left + 1.f, ftop, r.right - 1.f, ftop + 1.f), brush.Get());
+    const float mid = (ftop + r.bottom) / 2.f;
+    const float after = draw_keys(dc, brush.Get(), {L"Ctrl", L"P"}, r.left + 12.f, mid, false);
+    const std::wstring label = loc(L"next type", L"sıradaki tür");
+    ComPtr<IDWriteTextLayout> tl;
+    dw->CreateTextLayout(label.c_str(), static_cast<UINT32>(label.size()), fmt_tag_.Get(), 200.f, 40.f, &tl);
+    if (tl) {
+        DWRITE_TEXT_METRICS m{};
+        tl->GetMetrics(&m);
+        brush->SetColor(pal_.text_tertiary);
+        dc->DrawTextLayout(D2D1::Point2F(after + 6.f, mid - m.height / 2.f), tl.Get(), brush.Get());
+    }
+}
+
+bool LauncherWindow::empty_notice() const {
+    return hits_.empty() && (!trim(std::wstring_view(edit_.text())).empty() || type_filter_ != TypeFilter::All);
 }
 
 void LauncherWindow::draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y) {

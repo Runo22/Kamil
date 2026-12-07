@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -59,6 +60,23 @@ struct ListSection {
     std::wstring note;  // right-aligned, e.g. the number of results
 };
 
+// Type filter in the search header (Ctrl+P / Ctrl+Shift+P): narrows the results to one kind.
+// Back to All every time the window opens.
+enum class TypeFilter : uint8_t { All, App, Project, File, Folder, Command };
+inline constexpr size_t kTypeFilters = 6;
+using TypeCounts = std::array<size_t, kTypeFilters>;  // results per filter, All first
+
+inline TypeFilter type_filter_of(ItemKind kind) {
+    switch (kind) {
+        case ItemKind::App: return TypeFilter::App;
+        case ItemKind::Repo: return TypeFilter::Project;
+        case ItemKind::File: return TypeFilter::File;
+        case ItemKind::Folder: return TypeFilter::Folder;
+        default: return TypeFilter::Command;
+    }
+}
+const wchar_t* type_filter_name(TypeFilter filter);
+
 // A list as drawn: section headings and rows, with their offset from the top of the list.
 struct LauncherEntry {
     int hit = -1;      // row: index into the hits
@@ -116,6 +134,9 @@ public:
     // GetTickCount64() of the last hide, used to ignore the tray click that caused the hide.
     uint64_t hidden_at() const { return hidden_at_; }
     const std::wstring& query() const { return edit_.text(); }
+    TypeFilter type_filter() const { return type_filter_; }
+    // Number of results per type, shown in the filter menu; call before set_results().
+    void set_type_counts(const TypeCounts& counts) { type_counts_ = counts; }
     bool in_action_panel() const { return mode_ != Mode::Results; }
     // The item whose action panel / pick list is open, or nullptr.
     const Item* action_parent() const { return mode_ == Mode::Actions && visible() ? &action_parent_ : nullptr; }
@@ -132,7 +153,7 @@ public:
 
 private:
     struct Palette {
-        D2D1_COLOR_F surface, raised, border, text, text_secondary, text_tertiary, divider, selection, hover, fill, accent_text, caret,
+        D2D1_COLOR_F surface, raised, border, accent_tint, text, text_secondary, text_tertiary, divider, selection, hover, fill, accent_text, caret,
             text_selection, green, orange;
         float shadow_alpha;
     };
@@ -179,6 +200,13 @@ private:
     void draw_row(ID2D1DeviceContext* dc, size_t index, float y);
     void draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y);
     void draw_panel(ID2D1DeviceContext* dc);
+    void draw_raised(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RECT_F rect);  // shadow, surface, border
+    float draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
+    void draw_type_menu(ID2D1DeviceContext* dc);
+    void set_type_filter(TypeFilter filter);
+    void cycle_type_filter(int delta);
+    void set_type_menu(bool open);
+    bool empty_notice() const;  // "No results" row instead of the list
     void draw_icon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float x, float y, float size);
     void draw_line_edit(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const LineEdit& edit, float* scroll, IDWriteTextFormat* format,
                         D2D1_RECT_F box, const std::wstring& placeholder, bool focused);
@@ -191,6 +219,8 @@ private:
     ID2D1PathGeometry* icon_geometry(wchar_t glyph, float* view, uint32_t* rgb);  // nullptr: no Fluent icon
     int row_at(int x_px, int y_px) const;
     int panel_row_at(int x_px, int y_px) const;
+    int type_menu_row_at(int x_px, int y_px) const;  // -1: not on a row
+    bool on_type_button(int x_px, int y_px) const;
     bool in_panel(int x_px, int y_px) const;
     int hint_at(int x_px, int y_px) const;
     void run_hint(const FooterHint& hint);
@@ -247,6 +277,14 @@ private:
         D2D1_RECT_F rect{};  // DIPs, window coordinates
     };
     ActionPanel ap_;
+
+    TypeFilter type_filter_ = TypeFilter::All;
+    TypeCounts type_counts_{};
+    bool type_menu_open_ = false;
+    int type_menu_hover_ = -1;
+    bool type_button_hover_ = false;
+    D2D1_RECT_F type_button_{};  // DIPs, as last drawn (empty when hidden)
+    D2D1_RECT_F type_menu_{};    // DIPs, computed by layout()
     Footer footer_;
 
     std::vector<Hit> hits_;
