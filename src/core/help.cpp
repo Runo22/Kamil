@@ -250,11 +250,12 @@ constexpr Shortcut kShortcuts[] = {
     {1, "Select a row", "Satır seç", "↑ ↓"},
     {1, "Open the n-th row", "n. satırı aç", "Alt 1…9"},
     {1, "Page up / down", "Sayfa yukarı / aşağı", "PgUp PgDn"},
-    {1, "First / last", "Başa / sona", "Ctrl Home"},
+    {1, "First / last", "Başa / sona", "Ctrl Home End"},
     {1, "Browse a folder", "Klasöre göz at", "\\"},
     {1, "Actions (cursor at the end)", "Eylemler (imleç sondayken)", "→"},
     {2, "Preview", "Önizleme", "Ctrl I"},
     {2, "Type filter", "Tür filtresi", "Ctrl P"},
+    {2, "Previous type", "Önceki tür", "Ctrl Shift P"},
     {2, "Show the Alt keys (hold)", "Alt tuşlarını göster (basılı tut)", "Alt"},
     {2, "This page", "Bu sayfa", "F1"},
 };

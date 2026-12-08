@@ -35,7 +35,8 @@ Item make_item(std::wstring title, std::wstring parsing, std::wstring path) {
     it.title = std::move(title);
     it.target = L"shell:AppsFolder\\" + parsing;
     it.path = std::move(path);
-    it.subtitle = it.path.empty() ? std::wstring(loc(L"Application", L"Uygulama")) : it.path;
+    // No exe path: a Store / packaged app (the row already says "Application").
+    it.subtitle = it.path.empty() ? std::wstring(loc(L"Windows app", L"Windows uygulaması")) : it.path;
     it.prepare();
     return it;
 }

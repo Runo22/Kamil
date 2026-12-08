@@ -19,6 +19,9 @@ namespace kamil {
 namespace {
 
 constexpr UINT_PTR kCaretTimer = 1;
+// Alt hints appear only when Alt is held a moment: a quick Alt+B must not flash them.
+constexpr UINT_PTR kAltTimer = 2;
+constexpr UINT kAltDelayMs = 200;
 
 D2D1_COLOR_F rgb(uint32_t rgb, float a = 1.f) {
     return D2D1::ColorF(static_cast<float>((rgb >> 16) & 0xFF) / 255.f, static_cast<float>((rgb >> 8) & 0xFF) / 255.f,
@@ -469,6 +472,7 @@ void LauncherWindow::show() {
     if (FAILED(GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dx, &dy))) dx = 96;
     update_dpi(static_cast<float>(dx));
 
+    bool stale = type_filter_ != TypeFilter::All;  // the list was built for another filter
     type_filter_ = TypeFilter::All;  // a filter left on would hide what the user looks for next time
     if (mode_ == Mode::Help) {
         mode_ = Mode::Results;
@@ -483,9 +487,11 @@ void LauncherWindow::show() {
         hits_.clear();
         sections_.clear();
         edit_.set_text(saved_query_);
+        stale = true;
     }
     if (style_.remember_query) {
         edit_.select_all();
+        if (stale && cb_.query_changed) cb_.query_changed(edit_.text());
     } else if (!edit_.text().empty()) {
         edit_.clear();
         input_scroll_ = 0;
@@ -525,6 +531,7 @@ void LauncherWindow::hide() {
     alt_held_ = false;
     type_menu_open_ = false;
     KillTimer(hwnd_, kCaretTimer);
+    KillTimer(hwnd_, kAltTimer);
     if (IsWindowVisible(hwnd_)) hidden_at_ = GetTickCount64();
     ShowWindow(hwnd_, SW_HIDE);
 }
@@ -784,12 +791,15 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
     const size_t count = panel ? ap_.hits.size() : hits_.size();
     const size_t sel = panel ? ap_.selected : selected_;
 
-    if (mode_ == Mode::Help) {  // F1 page: F1, Esc or Enter go back; Ctrl+I still toggles the preview
+    if (mode_ == Mode::Help) {  // F1 page: F1, Esc or Enter go back; Ctrl and Alt keys still work
         if (vk == VK_F1 || vk == VK_ESCAPE || vk == VK_RETURN || vk == VK_BACK) {
+            const bool to_panel = help_from_actions_ && vk != VK_RETURN;
             leave_help();
+            if (to_panel) open_actions();
             return true;
         }
-        if (!(ctrl && vk != VK_CONTROL)) return vk != VK_SHIFT && vk != VK_CONTROL && vk != VK_MENU;
+        if (alt && vk != VK_MENU) leave_help();  // Alt+B, Alt+1 ... act on the results
+        else if (!(ctrl && vk != VK_CONTROL)) return vk != VK_SHIFT && vk != VK_CONTROL && vk != VK_MENU;
     }
 
     // The user's command shortcuts (settings.yaml → commands: hotkey) work only here, in the window.
@@ -1010,6 +1020,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE) {
+                KillTimer(hwnd_, kAltTimer);
                 alt_held_ = false;
                 if (style_.hide_on_focus_loss) hide();
             }
@@ -1018,19 +1029,24 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             on_char(static_cast<wchar_t>(wp));
             return 0;
         case WM_KEYDOWN:
+            KillTimer(hwnd_, kAltTimer);
             if (on_key(wp, false)) return 0;
             break;
         case WM_SYSKEYDOWN:
             // Alt held alone (not AltGr = Ctrl+Alt): row numbers and the item's Alt+letter keys appear.
             if (wp == VK_MENU) {
-                if (!(lp & (1 << 30)) && !key_down(VK_CONTROL)) set_alt_held(true);
+                if (!(lp & (1 << 30)) && !key_down(VK_CONTROL)) SetTimer(hwnd_, kAltTimer, kAltDelayMs, nullptr);
                 return 0;
             }
+            KillTimer(hwnd_, kAltTimer);  // Alt+key pressed right away: no hints
             if (on_key(wp, true)) return 0;
             break;
         case WM_KEYUP:
         case WM_SYSKEYUP:
-            if (wp == VK_MENU) set_alt_held(false);
+            if (wp == VK_MENU) {
+                KillTimer(hwnd_, kAltTimer);
+                set_alt_held(false);
+            }
             break;
         case WM_SYSCHAR:
             return 0;  // no beep for Alt+digit
@@ -1038,6 +1054,11 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             if ((wp & 0xFFF0) == SC_KEYMENU) return 0;  // a lone Alt must not enter (invisible) menu mode
             break;
         case WM_TIMER:
+            if (wp == kAltTimer) {
+                KillTimer(hwnd_, kAltTimer);
+                if (key_down(VK_MENU) && !key_down(VK_CONTROL)) set_alt_held(true);
+                return 0;
+            }
             if (wp == kCaretTimer) {
                 caret_on_ = !caret_on_;
                 render();
@@ -1944,6 +1965,13 @@ std::vector<LauncherWindow::HelpBlock> LauncherWindow::build_help(const Item* it
             if (k.group == g) b.rows.push_back({widen(loc(k.label_en, k.label_tr)), split(k.keys), false});
         blocks.push_back(std::move(b));
     }
+    // The user's own command keys (settings.yaml → commands:); they win over Kamil's keys.
+    if (cb_.user_shortcuts) {
+        HelpBlock mine;
+        mine.title = loc(L"Your commands", L"Komutlarınız");
+        for (auto& [label, keys] : cb_.user_shortcuts()) mine.rows.push_back({label, keys, false});
+        if (!mine.rows.empty()) blocks.push_back(std::move(mine));
+    }
     return blocks;
 }
 
@@ -1965,6 +1993,7 @@ float LauncherWindow::help_height(const std::vector<HelpBlock>& blocks, size_t e
 
 void LauncherWindow::enter_help() {
     if (mode_ == Mode::Input) return;
+    help_from_actions_ = mode_ == Mode::Actions;
     if (mode_ == Mode::Actions) close_actions();
     type_menu_open_ = false;
     const Item* item = selected_ < hits_.size() ? hits_[selected_].item : nullptr;
@@ -1981,6 +2010,7 @@ void LauncherWindow::enter_help() {
 void LauncherWindow::leave_help() {
     if (mode_ != Mode::Help) return;
     mode_ = Mode::Results;
+    help_from_actions_ = false;
     help_blocks_.clear();
     layout();
     ensure_visible();
@@ -2328,11 +2358,15 @@ std::wstring LauncherWindow::header_hint(std::vector<std::wstring>* keys) const 
     // What Tab or '\' would do with the selected result.
     if (mode_ != Mode::Results || selected_ >= hits_.size()) return {};
     const Item& item = *hits_[selected_].item;
+    const std::wstring& completion = item.completion.empty() ? item.title : item.completion;
+    const std::wstring& text = edit_.text();
     if (item.kind == ItemKind::Folder || item.kind == ItemKind::Repo) {
+        // Not on "This folder" while browsing: the search already shows its contents.
+        const bool inside = !text.empty() && (text.back() == L'\\' || text.back() == L'/') && fold(completion) == fold(text);
+        if (inside) return {};
         *keys = {L"\\"};
         return loc(L"Browse", L"Göz at");
     }
-    const std::wstring& completion = item.completion.empty() ? item.title : item.completion;
     if (!edit_.text().empty() && fold(completion) != fold(edit_.text())) {
         *keys = {L"Tab"};
         return loc(L"Complete", L"Tamamla");
@@ -2490,15 +2524,20 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
             dc->DrawTextLayout(D2D1::Point2F(left_x + (logo - m.width) / 2.f, ly + (logo - m.height) / 2.f), k.Get(), brush.Get());
         }
         float x = left_x + logo + 8.f;
-        // "· [Alt] shortcuts" at the end when the item has Alt+letter keys.
+        // "· [Alt] shortcuts" at the end when the item has Alt+letter keys (holding Alt shows them),
+        // "· [F1] shortcuts" (the whole list) otherwise.
+        const std::wstring suffix_key = quick.empty() ? L"F1" : L"Alt";
         ComPtr<IDWriteTextLayout> suffix;
         float suffix_w = 0;
-        if (!quick.empty()) {
+        if (mode_ == Mode::Results || mode_ == Mode::Actions) {
             suffix = layout_text(loc(L"shortcuts", L"kısayollar"), 200.f);
-            suffix_w = 14.f + keys_width({L"Alt"}) + 6.f + text_width(suffix.Get());
+            suffix_w = (footer_.left.empty() ? 0.f : 14.f) + keys_width({suffix_key}) + 6.f + text_width(suffix.Get());
         }
-        std::wstring context = footer_.left;
-        if (context.empty() && !alt_held_) context = loc(L"F1: shortcuts", L"F1: kısayollar");
+        const std::wstring& context = footer_.left;
+        if (suffix && quick.empty() && !context.empty()) {  // the F1 hint gives way to a long context
+            auto full = layout_text(context, 4000.f);
+            if (full && x + text_width(full.Get()) + suffix_w > left_r) suffix.Reset(), suffix_w = 0;
+        }
         float used = 0;
         if (auto left = layout_text(context, std::max(10.f, left_r - x - suffix_w))) {
             brush->SetColor(footer_.left.empty() ? pal_.text_tertiary : pal_.text_secondary);
@@ -2508,9 +2547,11 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
         if (suffix && x + used + suffix_w <= left_r) {
             x += used;
             brush->SetColor(pal_.text_tertiary);
-            if (auto dot = layout_text(L"·", 40.f)) dc->DrawTextLayout(D2D1::Point2F(x + 4.f, mid - height_of(dot.Get()) / 2.f), dot.Get(), brush.Get());
-            x += 14.f;
-            x = draw_keys(dc, brush.Get(), {L"Alt"}, x, mid, false) + 6.f;
+            if (!context.empty()) {
+                if (auto dot = layout_text(L"·", 40.f)) dc->DrawTextLayout(D2D1::Point2F(x + 4.f, mid - height_of(dot.Get()) / 2.f), dot.Get(), brush.Get());
+                x += 14.f;
+            }
+            x = draw_keys(dc, brush.Get(), {suffix_key}, x, mid, false) + 6.f;
             brush->SetColor(pal_.text_tertiary);
             dc->DrawTextLayout(D2D1::Point2F(x, mid - height_of(suffix.Get()) / 2.f), suffix.Get(), brush.Get());
         }
