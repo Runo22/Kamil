@@ -241,7 +241,7 @@ constexpr ShortcutGroup kShortcutGroups[] = {
 
 constexpr Shortcut kShortcuts[] = {
     {0, "Open / run", "Aç / çalıştır", "↵"},
-    {0, "As administrator", "Yönetici olarak", "Shift ↵"},
+    {0, "Run as administrator", "Yönetici olarak çalıştır", "Shift ↵"},
     {0, "Show its location", "Konumunu göster", "Ctrl ↵"},
     {0, "Actions", "Eylemler", "Ctrl K"},
     {0, "Copy the path", "Yolu kopyala", "Ctrl C"},
@@ -249,10 +249,10 @@ constexpr Shortcut kShortcuts[] = {
     {0, "Back / close", "Geri / kapat", "Esc"},
     {1, "Select a row", "Satır seç", "↑ ↓"},
     {1, "Open the n-th row", "n. satırı aç", "Alt 1…9"},
-    {1, "Page", "Sayfa", "PgUp PgDn"},
+    {1, "Page up / down", "Sayfa yukarı / aşağı", "PgUp PgDn"},
     {1, "First / last", "Başa / sona", "Ctrl Home"},
     {1, "Browse a folder", "Klasöre göz at", "\\"},
-    {1, "Actions (at the end of the text)", "Eylemler (metin sonunda)", "→"},
+    {1, "Actions (cursor at the end)", "Eylemler (imleç sondayken)", "→"},
     {2, "Preview", "Önizleme", "Ctrl I"},
     {2, "Type filter", "Tür filtresi", "Ctrl P"},
     {2, "Show the Alt keys (hold)", "Alt tuşlarını göster (basılı tut)", "Alt"},

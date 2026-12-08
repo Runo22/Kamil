@@ -55,7 +55,7 @@ struct RowInfo {
     std::wstring alias;  // search.aliases entry that opens this item, shown as a chip
 };
 
-// A heading drawn above the result `first` ("Most likely now", "Results  12"). Not selectable.
+// A heading drawn above the result `first` ("Frequently used", "Results  12"). Not selectable.
 struct ListSection {
     size_t first = 0;
     std::wstring title;

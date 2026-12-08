@@ -605,7 +605,7 @@ void App::run_query(const std::wstring& query) {
             start = 1;
         }
         const size_t split = order_recent(hits, usage_, start, 5);
-        if (split > start) sections.push_back({start, loc(L"Most likely now", L"Muhtemelen şimdi")});
+        if (split > start) sections.push_back({start, loc(L"Frequently used", L"Sık kullanılanlar")});
         if (split < hits.size()) sections.push_back({split, loc(L"Recently used", L"Son kullanılanlar")});
     } else if (!hits.empty()) {
         const size_t first = card ? 1 : 0;
@@ -870,13 +870,13 @@ std::vector<Item> App::actions_for(const Item& item) const {
             const std::wstring other_vs = vs == "vs2022" ? tools_.devenv_2026 : tools_.devenv_2022;
             std::vector<Item> list;
             // Always offered: when Visual Studio was not found, the subtitle says why.
-            list.push_back(make_action(L"vs", fmt(loc(L"Open in {}", L"{}'da aç"), vs_title(!devenv.empty() && devenv == tools_.devenv_2022 ? "vs2022" : (devenv.empty() ? vs : "vs2026"))),
+            list.push_back(make_action(L"vs", fmt(loc(L"Open in {}", L"{} ile aç"), vs_title(!devenv.empty() && devenv == tools_.devenv_2022 ? "vs2022" : (devenv.empty() ? vs : "vs2026"))),
                                        devenv, kGlyphFolder,
                                        devenv.empty() ? std::wstring(loc(L"⚠ Visual Studio not found: set dev.devenv_path, or see Kamil: Test VS connection",
                                                                          L"⚠ Visual Studio bulunamadı: dev.devenv_path ayarlayın ya da Kamil: VS bağlantısını test et"))
                                                       : L"Open Folder (CMake)"));
             if (!other_vs.empty() && other_vs != devenv)
-                list.push_back(make_action(L"vs-other", fmt(loc(L"Open in {}", L"{}'da aç"), vs_title(other_vs == tools_.devenv_2022 ? "vs2022" : "vs2026")),
+                list.push_back(make_action(L"vs-other", fmt(loc(L"Open in {}", L"{} ile aç"), vs_title(other_vs == tools_.devenv_2022 ? "vs2022" : "vs2026")),
                                            other_vs, 0, L"Open Folder (CMake)"));
             add_solution_actions(item.path, list);
             if (!tools_.code.empty()) list.push_back(make_action(L"code", loc(L"Open in VS Code", L"VS Code'da aç"), tools_.code, 0));
@@ -922,7 +922,7 @@ std::vector<Item> App::actions_for(const Item& item) const {
         case ItemKind::Conversion:
             if (conv_)
                 for (const auto& [unit, value] : conv_->table)
-                    actions.push_back(make_action(L"copy-value:" + value, fmt(loc(L"Copy {}", L"{} kopyala"), value), {}, kGlyphCopy, unit));
+                    actions.push_back(make_action(L"copy-value:" + value, fmt(loc(L"Copy: {}", L"Kopyala: {}"), value), {}, kGlyphCopy, unit));
             break;
         case ItemKind::Command:
             if (workspace_of(item)) {
@@ -1176,7 +1176,7 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         }
         case ItemKind::Conversion:
             f.left = with_job(conv_ && !conv_->result_note.empty() ? conv_->result + L"  ·  " + conv_->result_note : std::wstring());
-            f.hints = {{L"Enter", loc(L"Copy result", L"Sonucu kopyala"), Do::Activate}, {L"Ctrl+K", loc(L"Copy other", L"Diğerini kopyala"), Do::Actions}};
+            f.hints = {{L"Enter", loc(L"Copy result", L"Sonucu kopyala"), Do::Activate}, {L"Ctrl+K", loc(L"Actions", L"Eylemler"), Do::Actions}};
             break;
         case ItemKind::Command:
             f.left = with_job(selected->subtitle);

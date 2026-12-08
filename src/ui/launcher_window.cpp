@@ -1707,7 +1707,7 @@ void LauncherWindow::draw_type_menu(ID2D1DeviceContext* dc) {
     dc->FillRectangle(D2D1::RectF(r.left + 1.f, ftop, r.right - 1.f, ftop + 1.f), brush.Get());
     const float mid = (ftop + r.bottom) / 2.f;
     const float after = draw_keys(dc, brush.Get(), {L"Ctrl", L"P"}, r.left + 12.f, mid, false);
-    const std::wstring label = loc(L"next type", L"sıradaki tür");
+    const std::wstring label = loc(L"next type", L"sonraki tür");
     ComPtr<IDWriteTextLayout> tl;
     dw->CreateTextLayout(label.c_str(), static_cast<UINT32>(label.size()), fmt_tag_.Get(), 200.f, 40.f, &tl);
     if (tl) {
@@ -1830,7 +1830,7 @@ void LauncherWindow::draw_preview(ID2D1DeviceContext* dc, float top, float botto
     };
     // Details: key at the left, value at the right; every other row on a light fill.
     if (!pv.meta.empty()) {
-        heading(loc(L"Details", L"Bilgiler"));
+        heading(loc(L"Details", L"Ayrıntılar"));
         const float row_h = std::round(s(29.f));
         for (size_t i = 0; i < pv.meta.size() && y < bottom; ++i) {
             const PreviewMeta& m = pv.meta[i];
