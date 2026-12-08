@@ -185,7 +185,7 @@ Hepsi offline ve geliştirici odaklı:
   - Seçenek 2: `appearance.preview: auto`. Önizleme yalnız işe yarayan öğelerde açılır: proje, metin dosyası,
     klasörde gezinme, dönüşüm. Sorun: seçim değiştikçe pencere genişleyip daralır. Bunu önlemek için `auto` modda
     yer hep ayrılmalı, ya da pencere yalnız aramaya başlanınca bir kez genişlemeli.
-  - Karar verilmedi; seçenek 1 hemen yapılabilir.
+  - Seçenek 1 yapıldı (2026-12-08, `ui-state.tsv`). Seçenek 2 bekliyor.
 - **Renk seçici**: yalnız maliyetli değilse.
   - Ucuz kısım: `#FF8800` ya da `rgb(255,136,0)` yazınca dönüşüm kartı HEX / RGB / HSL gösterir. `units.cpp`'ye birkaç
     ayrıştırıcı yeter.
