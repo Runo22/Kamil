@@ -151,10 +151,11 @@ Ayrıntılı bulgular: [REVIEW.md](REVIEW.md).
 - **Bilerek yapılmayanlar:**
   - `Alt+B Build · Alt+D Debug` alt çubukta hep görünmüyor; Alt basılı tutunca çıkıyor (sahibin kararı).
   - Döviz, ağır akrilik arka plan ve son sorguyu hatırlama eklenmedi.
+- **Sonradan eklenenler:**
+  - Proje önizlemesi: son VS işi (tür, preset, sonuç, süre, hata/uyarı sayısı, ilk hata `dosya:satır`) ve son 5 commit.
+  - Beyaz genel dosya ikonu açık temada hafif bir kutu üstünde, koyu temada biraz soluk.
 - **Açık kalanlar** (istenirse):
-  - Proje önizlemesine son build sonucu ve son commit'ler.
   - Satırdaki çiplerle alt çubuğun aynı bilgiyi göstermesi.
-  - Açık temada dosya ikonunun silik görünmesi.
   - Ortadan kısaltılan yollar.
   - Yeni birimler (bayt, süre).
   - 100% / 150% ölçekte deneme: test ekranı 300%'de kaldı.
