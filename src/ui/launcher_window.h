@@ -142,6 +142,8 @@ public:
         std::function<Preview(const Item& item)> preview;
         // Ctrl+I turned the preview pane on or off.
         std::function<void(bool on)> preview_toggled;
+        // F1 page: the user's command keys (settings.yaml → commands: hotkey), label and key caps.
+        std::function<std::vector<std::pair<std::wstring, std::vector<std::wstring>>>()> user_shortcuts;
     };
 
     bool create(HINSTANCE instance, Callbacks callbacks);
@@ -333,6 +335,7 @@ private:
     float card_h_ = 0;
     bool help_compact_ = false;           // tighter rows when the page would not fit the screen
     std::wstring help_item_title_;
+    bool help_from_actions_ = false;  // F1 opened over the action panel: Esc goes back to it
     bool preview_on_ = false;      // the pane is shown (style_.preview at start, Ctrl+I toggles)
     float list_w_ = 0;             // width of the result list: panel_w_, or 340 beside the preview
 

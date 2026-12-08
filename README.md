@@ -239,10 +239,15 @@ varsayılan 90 sn). Neyi beklediği alt bilgide yazar ("VS açılıyor", "CMake 
 
 ### Eylem paneli (`Ctrl+K`)
 
-Sırasıyla: çalışan işi **iptal et** (varsa) · **Configure** · **Build** · **Debug** · **Run** · *Open in Visual Studio*
-· *Open in VS Code* · **Preset** seç · **Hedef** seç (birden çok exe varsa) · **COM port** seç · **Argümanlar** ·
-diğer preset'lerin build'lerini ayrı ayrı çalıştır · Rebuild · Önbelleği silip yeniden yapılandır · Gezgin, terminal,
-Git Bash, Git GUI, yolu / dal adını kopyala. Listede yazarak süzebilirsin; `Tab` tamamlar.
+Eylemler başlıklı bölümler halinde gelir:
+- **VS işleri:** çalışan işi iptal et (varsa).
+- **Proje:** **Configure** · **Build** · **Debug** · **Run** · **Preset** seç · **Hedef** seç (birden çok exe varsa) ·
+  **COM port** seç · **Argümanlar** · diğer preset'lerin build'lerini ayrı ayrı çalıştır · Rebuild · Önbelleği silip
+  yeniden yapılandır.
+- **Aç:** Visual Studio, VS Code, Gezgin, terminal, Git Bash, Git GUI.
+- **Git** ve **Kopyala:** yol, dal adı.
+
+Listede yazarak süzebilirsin; `Tab` tamamlar.
 
 - **Preset:** `CMakePresets.json` okunur. Kamil'de bir preset seçersen, Kamil her Configure / Build / Debug işinden önce
   Visual Studio'nun yapılandırma listesinde de **o preset'i seçer**; böylece VS doğru preset'i derler. VS geçmezse

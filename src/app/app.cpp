@@ -167,6 +167,22 @@ int App::run(HINSTANCE instance, bool autostart) {
     cb.footer = [this](const Item* selected, const Item* parent) { return footer_for(selected, parent); };
     cb.quick_action = [this](const Item& item, wchar_t key) { return quick_action(item, key); };
     cb.command_hotkey = [this](uint32_t mods, uint32_t vk, const Item* selected) { return run_command_hotkey(mods, vk, selected); };
+    cb.user_shortcuts = [this] {
+        std::vector<std::pair<std::wstring, std::vector<std::wstring>>> out;
+        for (const UserCommand& c : user_commands_) {
+            if (!c.key) continue;
+            std::vector<std::wstring> keys;
+            const std::wstring text = widen(format_hotkey(*c.key));  // "Ctrl+Alt+B" -> Ctrl Alt B
+            for (size_t start = 0; start <= text.size();) {
+                const size_t plus = text.find(L'+', start + 1);  // "Ctrl++" keeps the last '+'
+                keys.push_back(text.substr(start, plus == std::wstring::npos ? std::wstring::npos : plus - start));
+                if (plus == std::wstring::npos) break;
+                start = plus + 1;
+            }
+            out.emplace_back(c.name, std::move(keys));
+        }
+        return out;
+    };
     cb.step_into = [this](const Item& item, const std::wstring& query) { return step_into(item, query); };
     cb.row_info = [this](const Item& item) { return row_info(item); };
     cb.group_actions = [](const Item&, std::vector<Item>& actions) { return group_actions(actions); };
