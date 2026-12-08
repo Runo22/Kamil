@@ -19,6 +19,19 @@ TEST(git_parse_head) {
     CHECK(!parse_head("garbage").valid);
 }
 
+TEST(git_parse_log) {
+    const auto commits = parse_git_log("65e97f0\t1733600000\tdocs: next ideas\r\n"
+                                       "9b6e807\t1733599000\tTab\tin subject\n"
+                                       "garbage line\n"
+                                       "abc\tnotanumber\tx\n");
+    CHECK_EQ(commits.size(), size_t(2));
+    CHECK_EQ(commits[0].hash, std::string("65e97f0"));
+    CHECK_EQ(commits[0].time, int64_t(1733600000));
+    CHECK_EQ(commits[0].subject, std::string("docs: next ideas"));
+    CHECK_EQ(commits[1].subject, std::string("Tab\tin subject"));
+    CHECK(parse_git_log("").empty());
+}
+
 TEST(git_parse_porcelain) {
     const char* out =
         "## main...origin/main [ahead 2, behind 1]\n"

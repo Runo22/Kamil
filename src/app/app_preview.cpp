@@ -172,7 +172,7 @@ Preview App::preview_for(const Item& item) {
             if (auto it = repo_states_.find(item.path); it != repo_states_.end()) state = &it->second;
             const bool git = std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return r.path == item.path && r.git; });
             if (git) {
-                if ((!state || GetTickCount64() - state->tick > 5000) && git_) git_->request(item.path);
+                if ((!state || !state->log_valid || GetTickCount64() - state->tick > 5000) && git_) git_->request(item.path, true);
                 std::string branch = state ? state->head.display() : std::string();
                 if (branch.empty())
                     for (const auto& r : repos_)
@@ -195,8 +195,36 @@ Preview App::preview_for(const Item& item) {
                 if (!v.com.empty()) add(L"COM", v.com);
                 if (!v.problem.empty()) add(loc(L"Note", L"Not"), v.problem, RowTag::Tone::Orange);
             }
+            // Visual Studio: the job running now, else the last one that finished.
+            for (const auto& j : jobs_)
+                if (j.root == item.path) {
+                    add(loc(L"VS job", L"VS işi"), j.running ? (j.text.empty() ? job_title(j) : j.text) : fmt(loc(L"{} queued", L"{} sırada"), job_title(j)),
+                        RowTag::Tone::Orange);
+                    break;
+                }
+            if (auto pj = project_jobs_.find(item.path); pj != project_jobs_.end()) {
+                const ProjectJob& j = pj->second;
+                std::wstring what = vs_job_verb(j.kind);
+                if (!j.label.empty()) what += L" " + j.label;
+                what += L" · " + std::wstring(j.cancelled ? loc(L"cancelled", L"iptal edildi") : j.ok ? loc(L"succeeded", L"başarılı") : loc(L"failed", L"başarısız"));
+                if (j.ms >= 1000) {
+                    const ULONGLONG sec = j.ms / 1000;
+                    what += L" · " + (sec < 60 ? fmt(loc(L"{} s", L"{} sn"), std::to_wstring(sec))
+                                               : fmt(loc(L"{} min {} s", L"{} dk {} sn"), std::to_wstring(sec / 60), std::to_wstring(sec % 60)));
+                }
+                add(loc(L"Last job", L"Son iş"), what, j.cancelled ? RowTag::Tone::Normal : j.ok ? RowTag::Tone::Green : RowTag::Tone::Orange);
+                add(loc(L"Finished", L"Bitti"), when_text(j.finished));
+                if (j.errors || j.warnings)
+                    add(loc(L"Errors", L"Hatalar"), fmt(loc(L"{} errors · {} warnings", L"{} hata · {} uyarı"), std::to_wstring(j.errors), std::to_wstring(j.warnings)),
+                        j.errors ? RowTag::Tone::Orange : RowTag::Tone::Normal);
+                if (!j.first_error.empty()) add(loc(L"First error", L"İlk hata"), j.first_error, RowTag::Tone::Orange);
+            }
             add(loc(L"Folder", L"Klasör"), item.path);
             add(loc(L"Last used", L"Son kullanım"), last_use());
+            if (state && !state->commits.empty()) {
+                pv.list_title = loc(L"Recent commits", L"Son commit'ler");
+                for (const auto& c : state->commits) pv.list.push_back({widen(c.hash), widen(c.subject), when_text(c.time), 0});
+            }
             break;
         }
         case ItemKind::File:

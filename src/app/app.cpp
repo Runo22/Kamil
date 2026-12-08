@@ -1392,7 +1392,12 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KAMIL_GIT_STATUS: {
             std::unique_ptr<RepoState> state(reinterpret_cast<RepoState*>(lp));
             std::wstring path = state->path;
-            repo_states_[path] = std::move(*state);
+            RepoState& slot = repo_states_[path];
+            if (!state->log_valid && slot.log_valid) {  // a status-only refresh keeps the commits read before
+                state->commits = std::move(slot.commits);
+                state->log_valid = true;
+            }
+            slot = std::move(*state);
             launcher_.refresh_footer();
             return 0;
         }

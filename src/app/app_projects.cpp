@@ -731,6 +731,17 @@ void App::on_vs_event(const VsEvent& e) {
     std::wstring root;
     if (it != jobs_.end()) {
         root = it->root;
+        ProjectJob& pj = project_jobs_[root];
+        pj = ProjectJob{e.kind, it->label, e.ok, e.cancelled, std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(),
+                        it->started ? GetTickCount64() - it->started : 0,
+                        e.build.errors, e.build.warnings, {}};
+        for (const auto& issue : e.build.issues) {
+            if (!issue.error) continue;
+            std::wstring where = std::filesystem::path(widen(issue.file)).filename().wstring();
+            if (issue.line > 0) where += L":" + std::to_wstring(issue.line);
+            pj.first_error = where + (where.empty() ? L"" : L"  ") + widen(issue.code) + (issue.code.empty() ? L"" : L" ") + widen(issue.message);
+            break;
+        }
         jobs_.erase(it);
     }
     last_job_ = LastJob{e.text, GetTickCount64(), e.ok};

@@ -331,6 +331,17 @@ private:
         ULONGLONG finished = 0;
         bool ok = false;
     } last_job_;
+    // The last finished VS job of each project (by root), for its preview. Not saved.
+    struct ProjectJob {
+        VsJob::Kind kind = VsJob::Kind::Build;
+        std::wstring label;  // preset
+        bool ok = false, cancelled = false;
+        int64_t finished = 0;  // Unix seconds
+        ULONGLONG ms = 0;      // how long it ran
+        int errors = 0, warnings = 0;
+        std::wstring first_error;  // "main.cpp:12  C2065 'x': undeclared identifier"
+    };
+    std::unordered_map<std::wstring, ProjectJob> project_jobs_;
     std::unordered_map<std::wstring, RepoState> repo_states_;
     Tools tools_;
     bool tools_ready_ = false;

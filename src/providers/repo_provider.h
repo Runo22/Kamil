@@ -7,7 +7,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unordered_set>
+#include <unordered_map>
 #include <vector>
 
 #include "core/git.h"
@@ -27,6 +27,8 @@ struct RepoState {
     std::wstring path;
     GitHead head;
     GitStatus status;  // valid only when git.exe ran successfully
+    std::vector<GitCommit> commits;  // last few, when asked for (the preview)
+    bool log_valid = false;
     uint64_t tick = 0; // GetTickCount64() when measured
 };
 
@@ -50,7 +52,8 @@ public:
     GitService& operator=(const GitService&) = delete;
 
     void configure(std::wstring git_exe, bool run_status);
-    void request(const std::wstring& repo_path);  // posts WM_KAMIL_GIT_STATUS with a RepoState*
+    // Posts WM_KAMIL_GIT_STATUS with a RepoState*. `log`: also the last commits (the preview).
+    void request(const std::wstring& repo_path, bool log = false);
 
 private:
     void run();
@@ -59,7 +62,7 @@ private:
     std::mutex mutex_;
     std::condition_variable cv_;
     std::deque<std::wstring> queue_;
-    std::unordered_set<std::wstring> queued_;
+    std::unordered_map<std::wstring, bool> queued_;  // path -> with the log
     std::wstring git_exe_;
     bool run_status_ = true;
     bool stop_ = false;

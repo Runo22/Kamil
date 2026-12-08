@@ -54,6 +54,16 @@ std::vector<std::string> remote_only_branches(const GitBranches& b);
 // Parses `git status --porcelain=v1 -b` output.
 GitStatus parse_porcelain_v1(std::string_view output);
 
+struct GitCommit {
+    std::string hash;     // abbreviated
+    int64_t time = 0;     // committer date, Unix seconds
+    std::string subject;  // UTF-8
+};
+// The format both sides agree on: hash, committer time and subject separated by tabs.
+inline constexpr const char* kGitLogFormat = "%h%x09%ct%x09%s";
+// Parses `git log --format=<kGitLogFormat>` output; malformed lines are skipped.
+std::vector<GitCommit> parse_git_log(std::string_view output);
+
 struct RepoScanOptions {
     size_t max_depth = 4;
     std::vector<std::wstring> exclude;  // folded glob patterns matched against directory names

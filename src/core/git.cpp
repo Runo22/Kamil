@@ -226,4 +226,30 @@ std::vector<fs::path> find_repos(const std::vector<fs::path>& roots, const RepoS
     return repos;
 }
 
+std::vector<GitCommit> parse_git_log(std::string_view output) {
+    std::vector<GitCommit> out;
+    while (!output.empty()) {
+        const size_t nl = output.find('\n');
+        std::string_view line = output.substr(0, nl);
+        output = nl == std::string_view::npos ? std::string_view() : output.substr(nl + 1);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        const size_t t1 = line.find('\t');
+        const size_t t2 = t1 == std::string_view::npos ? t1 : line.find('\t', t1 + 1);
+        if (t1 == 0 || t2 == std::string_view::npos) continue;
+        GitCommit c;
+        c.hash = std::string(line.substr(0, t1));
+        for (const char ch : line.substr(t1 + 1, t2 - t1 - 1)) {
+            if (ch < '0' || ch > '9') {
+                c.time = -1;
+                break;
+            }
+            c.time = c.time * 10 + (ch - '0');
+        }
+        if (c.time <= 0) continue;
+        c.subject = std::string(line.substr(t2 + 1));
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
 }  // namespace kamil
