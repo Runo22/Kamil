@@ -630,6 +630,13 @@ BuildSummary run_build(const Context& ctx, Disp& dte, VsJob::Kind kind, const st
     } catch (const ComError&) {
     }
     if (!pane.valid()) log_output_panes(dte);
+    // An up-to-date build is over between two polls and VS writes the same text as last time
+    // ("no work to do", "Build All succeeded"): the same length, the same beginning. Emptying the
+    // pane first makes any output, even that, a change. VS empties it at build start anyway.
+    try {
+        if (pane.valid()) pane.invoke(L"Clear", {}, DISPATCH_METHOD);
+    } catch (const ComError&) {
+    }
     // Output is streamed to the console from `streamed` (a 1-based pane offset) on. VS clears
     // the pane when the build starts: a changed beginning of the pane means "read from the top".
     long streamed = pane.valid() ? pane_length(pane) : 1;
@@ -661,7 +668,9 @@ BuildSummary run_build(const Context& ctx, Disp& dte, VsJob::Kind kind, const st
     }
     bool saw_progress = false, saw_output = false, end_line = false;
     std::wstring waited_for;  // build tool that kept the build going after VS looked done
-    long last_len = pane_length(pane);
+    // Measured before the command: a build with nothing to do writes all its lines while
+    // ExecuteCommand is still running, and must still count as output.
+    long last_len = pane.valid() ? streamed : -1;
     ULONGLONG last_change = GetTickCount64();
     for (;;) {
         if (ctx.cancelled()) {
@@ -718,6 +727,8 @@ BuildSummary run_build(const Context& ctx, Disp& dte, VsJob::Kind kind, const st
             waited_for = tool;
         }
         if (!saw_progress && !saw_output && now - start > 20000) {
+            log_line(L"[vs] #" + std::to_wstring(ctx.job_id) + L" no build seen: state " + std::to_wstring(state) + L", pane " +
+                     (pane.valid() ? L"length " + std::to_wstring(len) + L" \"" + pane_head(pane) + L"\"" : std::wstring(L"none")));
             if (pane.valid())
                 throw ComError{E_FAIL, fmt(loc(L"Visual Studio accepted {} but no build started (no build state change, no output in the Build pane).",
                                                L"Visual Studio {} komutunu kabul etti ama build başlamadı (build durumu değişmedi, Build bölmesinde çıktı yok)."),
