@@ -352,6 +352,27 @@ workspaces:
 - `Ctrl+K`: *Hepsini aç* ve girdiler tek tek, her deponun şu anki dalıyla (beklenenden farklıysa ⚠).
 - Bulunamayan yollar ve adlar atlanır, bildirimde listelenir. Ağ yollarının dalı okunmaz (pencere donmasın diye).
 
+## TeamViewer (`tw`)
+
+Sık bağlandığın bilgisayarları `settings.yaml`'a ad ve ID ile yaz:
+
+```yaml
+teamviewer:
+  - { name: Ofis, id: '123 456 789', keyword: of }
+  - { name: Test tezgahı, id: '987 654 321' }
+```
+
+- `tw` hepsini listeler (en çok kullanılan üstte), `tw ofis` süzer; cihaz adı normal aramada da bulunur.
+  `tw 123 456 789` kayıtlı olmayan bir ID'ye de bağlanır.
+- `Enter` bağlanır (`TeamViewer.exe -i <ID>`). `Ctrl+K`: *Dosya aktarımı*, *ID'yi kopyala*, *Şifreyi kaydet… /
+  değiştir…*, *Kayıtlı şifreyi sil*.
+- **Şifre** `settings.yaml`'a ya da başka bir dosyaya asla yazılmaz. *Şifreyi kaydet…* Windows'un kendi kimlik
+  penceresinde sorar ve şifreyi **Windows Kimlik Bilgisi Yöneticisi**'nde saklar (`Kamil:TeamViewer:<ID>`;
+  Denetim Masası → Kimlik Bilgisi Yöneticisi → Windows Kimlik Bilgileri'nde görünür). Bağlanırken TeamViewer'a
+  `--Password` ile verilir. Şifre kayıtlı değilse TeamViewer kendisi sorar.
+- TeamViewer hesabınızdaki **Kolay Erişim**'li cihazlar şifre istemez; onlar için yalnız ID yeter.
+- TeamViewer'ın yeri kayıt defterinden (`HKLM\SOFTWARE\TeamViewer`) bulunur.
+
 ## Conan paketleri
 
 Conan 1 önbelleğindeki her paket aramada bir sonuçtur (alt satırda sürümleri: *Conan   10.2.1@acme/stable ·

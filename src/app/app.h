@@ -12,6 +12,7 @@
 
 #include "app/paths.h"
 #include "core/bookmarks.h"
+#include "core/teamviewer.h"
 #include "core/conan.h"
 #include "core/workspaces.h"
 #include "core/cmake.h"
@@ -233,6 +234,18 @@ private:
     void open_workspace_entry(const WorkspaceEntry& e, std::vector<std::wstring>& missing);
     std::vector<Item> workspace_actions(const Item& item) const;
     bool run_workspace_action(const Item& item, const std::wstring& action);
+
+    // TeamViewer devices (teamviewer:), app_teamviewer.cpp
+    void load_teamviewer(const Settings& s, bool report);
+    Item make_teamviewer_item(const std::wstring& id, const std::wstring& name) const;
+    void add_teamviewer_items(std::vector<Item>& items) const;
+    std::wstring teamviewer_id_of(const Item& item) const;  // empty: not a TeamViewer result
+    const TeamViewerDevice* teamviewer_device(const std::wstring& id) const;
+    bool teamviewer_query(const std::wstring& query, std::vector<Hit>& hits);  // "tw", "tw office", "tw 123 456 789"
+    std::vector<Item> teamviewer_actions(const Item& item) const;
+    bool run_teamviewer_action(const Item& item, const std::wstring& action);
+    void connect_teamviewer(const std::wstring& id, TeamViewerMode mode);
+    void ask_teamviewer_password(const std::wstring& id, const std::wstring& name);
     void before_show();  // refreshes what may have changed while the window was closed
 
     // Spell check (app_spell.cpp)
@@ -399,6 +412,9 @@ private:
     ULONGLONG conan_scanned_at_ = 0;
     bool conan_scanning_ = false;
     std::vector<Workspace> workspaces_;
+    std::vector<TeamViewerDevice> teamviewer_;
+    std::wstring teamviewer_exe_;          // from the registry; may not exist
+    std::optional<Item> tw_adhoc_item_;    // "tw 123 456 789" when that ID is not saved
     std::unique_ptr<WindowsSpell> spell_;
     SpellSession spell_session_;
     SpellWindow spell_window_;

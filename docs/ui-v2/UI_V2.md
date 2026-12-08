@@ -172,11 +172,10 @@ Hepsi offline ve geliştirici odaklı:
 
 ### Sahibin istekleri (2026-12-08, sıradaki adım adayları)
 
-- **TeamViewer bağlantıları (`tw`)**: kayıtlı bilgisayarlara tek adımda bağlanmak. Örnek: `tw ofis` + `Enter`.
-  - Listeyi `settings.yaml` tutar: ad, TeamViewer ID.
-  - Bağlantı TeamViewer'ın kendi komut satırıyla açılır: `TeamViewer.exe -i <ID>`.
-  - Şifre düz metin olarak yaml'a yazılmamalı. Windows Kimlik Bilgisi Yöneticisi (DPAPI) ya da TeamViewer'ın kendi
-    kayıtlı bilgisayarlar / güvenilir cihaz özelliği kullanılmalı.
+- **TeamViewer bağlantıları (`tw`)**: yapıldı (2026-12-08). `teamviewer:` listesi, `tw` / `tw ofis` / `tw <ID>`,
+  `Enter` bağlanır, `Ctrl+K` dosya aktarımı, ID kopyala, şifre kaydet / sil. Şifre Windows Kimlik Bilgisi
+  Yöneticisi'nde (`Kamil:TeamViewer:<ID>`), Windows'un kendi penceresiyle sorulur. Ayrıntı: README "TeamViewer".
+  - Denenmedi: gerçek bir cihaza bağlanma ve şifre kaydetme (sahibi deneyecek).
 - **Önizlemeyi (Ctrl+I) daha çok kullanılır yapmak**: sahip önizlemeyi kullanışlı buldu.
   - Bugün: `appearance.preview: true` ile her açılışta açık gelir. `Ctrl+I` yalnız Kamil kapanana kadar açıp kapatır,
     seçim kaydedilmez.

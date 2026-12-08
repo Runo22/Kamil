@@ -426,6 +426,9 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
     load_workspaces(s, !initial && touched(keys::kWorkspaces));
     for (const auto& w : workspaces_)  // and a workspace's
         if (!w.keyword_folded.empty()) search_options_.aliases.push_back({w.keyword_folded, fold(w.name)});
+    load_teamviewer(s, !initial && touched(keys::kTeamViewer));
+    for (const auto& d : teamviewer_)  // and a TeamViewer device's
+        if (!d.keyword_folded.empty()) search_options_.aliases.push_back({d.keyword_folded, fold(d.name)});
     for (const auto& k : s.get_list(keys::kSpellKeywords)) {  // and Spell check's
         const std::wstring keyword = fold(trim(std::wstring_view(widen(k))));
         if (!keyword.empty()) search_options_.aliases.push_back({keyword, fold(std::wstring_view(loc(L"Spell check", L"Yazım denetimi")))});
@@ -558,6 +561,7 @@ void App::rebuild_items() {
     add_bookmark_items(items);
     add_conan_items(items);
     add_workspace_items(items);
+    add_teamviewer_items(items);
     for (const auto& repo : repos_) {
         Item it;
         it.kind = ItemKind::Repo;
@@ -611,7 +615,7 @@ void App::run_query(const std::wstring& query) {
     bool plain_search = false;
     // "main.cpp:120" opens a file at a line; "C:\x\" lists a folder; otherwise the normal search.
     if (!spell_query(query, hits) && !location_query(query, hits) && !browse_query(query, hits)) {
-        if (!conan_query(query, hits)) {
+        if (!teamviewer_query(query, hits) && !conan_query(query, hits)) {
             hits = search(items_, query, usage_, search_options_);
             add_file_hits(query, hits);
             plain_search = true;
@@ -698,6 +702,11 @@ void App::on_activate(const Item& item, LaunchMode mode) {
     }
     if (workspace_of(item)) {
         open_workspace(item, true);
+        return;
+    }
+    if (const std::wstring tw = teamviewer_id_of(item); !tw.empty()) {
+        launcher_.hide();
+        connect_teamviewer(tw, TeamViewerMode::Control);
         return;
     }
     if (item.kind == ItemKind::Command) {
@@ -1002,6 +1011,10 @@ std::vector<Item> App::actions_for(const Item& item) const {
                 actions = workspace_actions(item);
                 break;
             }
+            if (!teamviewer_id_of(item).empty()) {
+                actions = teamviewer_actions(item);
+                break;
+            }
             actions.push_back(make_action(L"run", loc(L"Run", L"Çalıştır"), {}, kGlyphPlay, item.subtitle));
             break;
         case ItemKind::File:
@@ -1049,6 +1062,7 @@ void App::run_action(const Item& parent, const std::wstring& action) {
         return;
     }
     if (run_workspace_action(parent, action)) return;
+    if (run_teamviewer_action(parent, action)) return;
     if (parent.kind == ItemKind::Command) {
         launcher_.hide();
         run_command(parent.target);
@@ -1254,6 +1268,7 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         case ItemKind::Command:
             f.left = with_job(selected->subtitle);
             if (workspace_of(*selected)) f.hints = {{L"Enter", loc(L"Open all", L"Hepsini aç"), Do::Activate}, more};
+            else if (!teamviewer_id_of(*selected).empty()) f.hints = {{L"Enter", loc(L"Connect", L"Bağlan"), Do::Activate}, more};
             else f.hints = {{L"Enter", loc(L"Run", L"Çalıştır"), Do::Activate}, more};
             break;
         case ItemKind::File: {

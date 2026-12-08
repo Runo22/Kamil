@@ -118,6 +118,17 @@ appearance:
   conan: true
   conan_home: ''             # empty: %CONAN_USER_HOME%\.conan, else %USERPROFILE%\.conan
 )"},
+    {"teamviewer", "TeamViewer", "TeamViewer",
+     R"(Saved TeamViewer devices: `tw` lists them, `tw office` filters, the name alone finds them too. `tw 123 456 789` connects to any ID.
+- `Enter` connects; `Ctrl+K`: file transfer, copy ID, save / change / delete the password.
+- Passwords are never in `settings.yaml`: **Save password…** asks in a Windows dialog and keeps it in the Windows Credential Manager. Devices of your TeamViewer account with Easy Access need none.)",
+     R"(Kayıtlı TeamViewer cihazları: `tw` listeler, `tw ofis` süzer, yalnız adı da bulur. `tw 123 456 789` herhangi bir ID'ye bağlanır.
+- `Enter` bağlanır; `Ctrl+K`: dosya aktarımı, ID'yi kopyala, şifreyi kaydet / değiştir / sil.
+- Şifre `settings.yaml`'a asla yazılmaz: **Şifreyi kaydet…** bir Windows penceresinde sorar ve Windows Kimlik Bilgisi Yöneticisi'nde saklar. TeamViewer hesabınızdaki Kolay Erişim'li cihazlar şifre istemez.)",
+     R"(teamviewer:
+  - { name: Office, id: '123 456 789', keyword: of }
+  - { name: Test bench, id: '987 654 321' }
+)"},
     {"commands", "Your own commands", "Kendi komutların",
      R"(Commands you define are results like any other; `keyword` puts one first, `hotkey` runs it while Kamil is open.
 - Placeholders: `{input}` (asked), `{clip}`, `{project}`, `{preset}`, `{exe}`, `{com}` …; `console: hidden` shows the result as a notification.)",

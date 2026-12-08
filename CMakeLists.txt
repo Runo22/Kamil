@@ -65,6 +65,7 @@ add_library(kamil_core STATIC
     src/core/usage.cpp
     src/core/version.cpp
     src/core/workspaces.cpp
+    src/core/teamviewer.cpp
 )
 target_include_directories(kamil_core PUBLIC src)
 find_package(Threads REQUIRED)
@@ -89,6 +90,7 @@ if(WIN32)
         src/app/app_commands.cpp
         src/app/app_console.cpp
         src/app/app_workspaces.cpp
+        src/app/app_teamviewer.cpp
         src/app/paths.cpp
         src/platform/child_process.cpp
         src/platform/com_ports.cpp
@@ -117,7 +119,7 @@ if(WIN32)
     )
     target_link_libraries(Kamil PRIVATE kamil_core
         d2d1 dwrite d3d11 dxgi dcomp dwmapi windowscodecs
-        setupapi shell32 shcore shlwapi ole32 oleaut32 uuid propsys comctl32 user32 gdi32 advapi32 version)
+        setupapi shell32 shcore shlwapi ole32 oleaut32 uuid propsys comctl32 user32 gdi32 advapi32 credui version)
     target_include_directories(Kamil PRIVATE ${CMAKE_BINARY_DIR}/generated)  # kamil_version.h, also for kamil.rc
     target_compile_definitions(Kamil PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
         _WIN32_WINNT=0x0A00 WINVER=0x0A00)
@@ -135,7 +137,7 @@ endif()
 
 if(KAMIL_BUILD_TESTS)
     enable_testing()
-    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_core.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_path_input.cpp tests/test_settings.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_workspaces.cpp)
+    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_core.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_path_input.cpp tests/test_settings.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_workspaces.cpp tests/test_teamviewer.cpp)
     target_link_libraries(kamil_tests PRIVATE kamil_core)
     target_compile_options(kamil_tests PRIVATE ${KAMIL_WARNINGS})
     if(MINGW)

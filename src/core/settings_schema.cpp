@@ -387,6 +387,24 @@ Schema build() {
         d.fields.push_back(std::move(open));
         s.add(std::move(d));
     }
+    {
+        auto d = def(keys::kTeamViewer, Kind::ObjectList, Value::Objects{}, {"TeamViewer devices", "TeamViewer cihazları"},
+                     {"Computers you connect to with TeamViewer: 'tw' lists them, 'tw office' filters, and the name finds them in the "
+                      "normal search too. Enter connects; Ctrl+K: file transfer, copy the ID, save or delete the password. Passwords "
+                      "are never written here: 'Save password' asks in a Windows dialog and keeps it in the Windows Credential Manager. "
+                      "Devices of your TeamViewer account with Easy Access need no password",
+                      "TeamViewer ile bağlandığınız bilgisayarlar: 'tw' hepsini listeler, 'tw ofis' süzer, adı normal aramada da bulur. "
+                      "Enter bağlanır; Ctrl+K: dosya aktarımı, ID'yi kopyala, şifreyi kaydet ya da sil. Şifre buraya asla yazılmaz: "
+                      "'Şifreyi kaydet' bir Windows penceresinde sorar ve Windows Kimlik Bilgisi Yöneticisi'nde saklar. TeamViewer "
+                      "hesabınızdaki Kolay Erişim'li cihazlar şifre istemez"});
+        d.fields.push_back(field("name", Kind::String, "", {"Shown in the search, e.g. 'Office'; empty: the ID", "Aramada görünen ad, ör. 'Ofis'; boş: ID"}));
+        d.fields.push_back(field("id", Kind::String, "", {"TeamViewer ID, e.g. '123 456 789' (spaces allowed)",
+                                                       "TeamViewer ID'si, ör. '123 456 789' (boşluk olabilir)"},
+                                 true));
+        d.fields.push_back(field("keyword", Kind::String, "", {"Typed exactly, it puts the device first, e.g. 'of'",
+                                                             "Tam olarak yazılınca cihazı en üste getirir, ör. 'of'"}));
+        s.add(std::move(d));
+    }
     return s;
 }
 
