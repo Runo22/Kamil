@@ -321,17 +321,19 @@ Schema build() {
                "önek için bir sonuç), 'tw 2.50' 192.168.2.50; bir cihazın host'u yalnızca '50' olabilir"}));
     {
         auto d = def(keys::kRemoteDevices, Kind::ObjectList, Value::Objects{}, {"Remote devices", "Uzak cihazlar"},
-                     {"Computers you connect to with TeamViewer or Windows Remote Desktop, offline in the LAN by IP address or "
-                      "computer name (no TeamViewer IDs). 'tw' lists them for TeamViewer, 'rdp' for Remote "
-                      "Desktop, 'tw office' filters, the name finds them in the normal search too; 'tw 50' connects to any address. "
-                      "Enter connects with 'with'; Ctrl+K: the other way, file transfer, full screen, copy the address, the "
+                     {"Computers you open with TeamViewer, Windows Remote Desktop or as shared folders, offline in the LAN by IP "
+                      "address or computer name (no TeamViewer IDs). 'ip' lists them, 'ip office' filters, 'ip 50' opens any "
+                      "address, and a whole IP address or the name finds them in the normal search too; 'tw' and 'rdp' force "
+                      "TeamViewer or Remote Desktop. Enter uses the way used last for that host; Ctrl+K: all three ways, file "
+                      "transfer, full screen, copy the address, the "
                       "TeamViewer password. Passwords are never written here: TeamViewer's are kept in the Windows Credential "
                       "Manager ('Save password' asks in a Windows dialog), Remote Desktop remembers its own ('Remember me'). "
                       "TeamViewer by IP needs 'Incoming LAN connections: accept' on the other computer",
-                      "TeamViewer ya da Windows Uzak Masaüstü ile bağlandığınız bilgisayarlar; yerel ağda internetsiz, IP adresi "
-                      "ya da bilgisayar adıyla (TeamViewer ID'si yok). 'tw' TeamViewer için, 'rdp' Uzak "
-                      "Masaüstü için listeler, 'tw ofis' süzer, adı normal aramada da bulur; 'tw 50' herhangi bir adrese bağlanır. "
-                      "Enter 'with' ile bağlanır; Ctrl+K: öbür yol, dosya aktarımı, tam ekran, adresi kopyala, TeamViewer şifresi. "
+                      "TeamViewer, Windows Uzak Masaüstü ya da paylaşılan klasör olarak açtığınız bilgisayarlar; yerel ağda internetsiz, "
+                      "IP adresi ya da bilgisayar adıyla (TeamViewer ID'si yok). 'ip' listeler, 'ip ofis' süzer, 'ip 50' herhangi bir "
+                      "adresi açar; tam bir IP adresi ya da ad normal aramada da bulur; 'tw' ve 'rdp' TeamViewer'ı ya da Uzak "
+                      "Masaüstü'nü zorlar. Enter o host için en son kullanılan yolu kullanır; Ctrl+K: üç yol, dosya aktarımı, tam "
+                      "ekran, adresi kopyala, TeamViewer şifresi. "
                       "Şifre buraya asla yazılmaz: TeamViewer'ınki Windows Kimlik Bilgisi Yöneticisi'nde saklanır ('Şifreyi kaydet' "
                       "bir Windows penceresinde sorar), Uzak Masaüstü kendininkini hatırlar ('Beni hatırla'). IP ile TeamViewer "
                       "için karşı bilgisayarda 'Gelen LAN bağlantıları: kabul et' açık olmalı"});
@@ -343,9 +345,11 @@ Schema build() {
                                  true));
         {
             SettingDef with = field("with", Kind::Enum, "teamviewer",
-                                    {"What Enter uses: teamviewer | rdp (Windows Remote Desktop); Ctrl+K offers the other",
-                                     "Enter neyle bağlanır: teamviewer | rdp (Windows Uzak Masaüstü); Ctrl+K öbürünü de sunar"});
-            with.choices = {"teamviewer", "rdp"};
+                                    {"What Enter uses first: teamviewer | rdp (Windows Remote Desktop) | folder (the shared folders, "
+                                     "\\\\host in Explorer). After that Enter uses the way you used last for this host; Ctrl+K lists all three",
+                                     "Enter ilk seferde neyle açar: teamviewer | rdp (Windows Uzak Masaüstü) | folder (paylaşılan klasörler, "
+                                     "Gezgin'de \\\\host). Sonra Enter bu host için en son kullandığınız yolu kullanır; Ctrl+K üçünü de listeler"});
+            with.choices = {"teamviewer", "rdp", "folder"};
             d.fields.push_back(std::move(with));
         }
         d.fields.push_back(field("keyword", Kind::String, "", {"Typed exactly, it puts the device first, e.g. 'of'",

@@ -323,15 +323,31 @@ void App::load_ui_state() {
         if (line.size() == 11 && line.compare(0, 8, "preview\t") == 0 && line[9] == '\t') {
             saved_preview_on_ = line[8] == '1';
             saved_preview_setting_ = line[10] == '1';
+        } else if (line.compare(0, 7, "remote\t") == 0) {  // "remote<TAB>host<TAB>tv|rdp|folder": the way used last
+            const size_t tab = line.find('\t', 7);
+            if (tab == std::string::npos) continue;
+            const std::string way = line.substr(tab + 1);
+            const std::wstring host = widen(line.substr(7, tab - 7));
+            if (host.empty()) continue;
+            if (way == "tv") remote_last_[host] = RemoteVia::TeamViewer;
+            else if (way == "rdp") remote_last_[host] = RemoteVia::Rdp;
+            else if (way == "folder") remote_last_[host] = RemoteVia::Folder;
         }
     }
 }
 
 void App::save_ui_state(bool preview_on) {
-    const bool setting = store_.current()->get_bool(keys::kPreview);
     saved_preview_on_ = preview_on;
-    saved_preview_setting_ = setting;
-    std::string text = std::string("preview\t") + (preview_on ? '1' : '0') + '\t' + (setting ? '1' : '0') + '\n';
+    saved_preview_setting_ = store_.current()->get_bool(keys::kPreview);
+    write_ui_state();
+}
+
+void App::write_ui_state() {
+    std::string text;
+    if (saved_preview_on_ >= 0)
+        text += std::string("preview\t") + (saved_preview_on_ == 1 ? '1' : '0') + '\t' + (saved_preview_setting_ == 1 ? '1' : '0') + '\n';
+    for (const auto& [host, via] : remote_last_)
+        text += "remote\t" + narrow(host) + '\t' + (via == RemoteVia::Rdp ? "rdp" : via == RemoteVia::Folder ? "folder" : "tv") + '\n';
     executor_->post([text = std::move(text), file = paths_.ui_state_file()] {
         std::error_code ec;
         std::filesystem::create_directories(file.parent_path(), ec);
@@ -1267,7 +1283,9 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         case ItemKind::Command:
             f.left = with_job(selected->subtitle);
             if (workspace_of(*selected)) f.hints = {{L"Enter", loc(L"Open all", L"Hepsini aç"), Do::Activate}, more};
-            else if (remote_of(*selected, nullptr, nullptr)) f.hints = {{L"Enter", loc(L"Connect", L"Bağlan"), Do::Activate}, more};
+            else if (RemoteVia via; remote_of(*selected, &via, nullptr))
+                f.hints = {{L"Enter", via == RemoteVia::Folder ? loc(L"Open", L"Aç") : loc(L"Connect", L"Bağlan"), Do::Activate},
+                           {L"Ctrl+K", loc(L"Other ways", L"Diğer yollar"), Do::Actions}};
             else f.hints = {{L"Enter", loc(L"Run", L"Çalıştır"), Do::Activate}, more};
             break;
         case ItemKind::File: {

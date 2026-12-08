@@ -8,6 +8,7 @@
 //     devices:
 //       - { name: Office, host: 50, keyword: of }          # 192.168.1.50, TeamViewer
 //       - { name: Build server, host: buildpc, with: rdp }  # computer name, Remote Desktop
+//       - { name: NAS, host: 20, with: folder }            # \\192.168.1.20 in Explorer
 //
 // Passwords are never in settings.yaml: TeamViewer ones are kept in the Windows Credential Manager
 // (generic credential "Kamil:TeamViewer:<host>"); Remote Desktop remembers its own.
@@ -20,12 +21,12 @@
 
 namespace kamil {
 
-enum class RemoteVia { TeamViewer, Rdp };
+enum class RemoteVia { TeamViewer, Rdp, Folder };  // Folder: the shared folders, \\host in Explorer
 
 struct RemoteDevice {
     std::wstring name;
     std::wstring host;            // IPv4 address or computer name
-    RemoteVia via = RemoteVia::TeamViewer;
+    RemoteVia via = RemoteVia::TeamViewer;  // what Enter uses until another way was used for this host
     std::wstring keyword_folded;  // typed exactly, puts the device first; empty: none
 };
 
@@ -54,6 +55,9 @@ std::wstring teamviewer_args(const std::wstring& host, TeamViewerMode mode, cons
 
 // Arguments for mstsc.exe: "/v:<host>" [/f].
 std::wstring rdp_args(const std::wstring& host, bool full_screen);
+
+// "\\192.168.1.50": the host's shared folders, opened in Explorer.
+std::wstring remote_share_path(const std::wstring& host);
 
 // Name of the Windows credential that holds a device's TeamViewer password.
 std::wstring teamviewer_credential_name(const std::wstring& host);

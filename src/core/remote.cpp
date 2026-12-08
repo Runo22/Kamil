@@ -139,7 +139,8 @@ std::vector<RemoteDevice> parse_remote_devices(const Value::Objects& objects, co
         }
         if (!seen.insert(fold(d.host)).second) continue;
         if (d.name.empty()) d.name = d.host;
-        d.via = text(obj, "with") == L"rdp" ? RemoteVia::Rdp : RemoteVia::TeamViewer;
+        const std::wstring with = text(obj, "with");
+        d.via = with == L"rdp" ? RemoteVia::Rdp : with == L"folder" ? RemoteVia::Folder : RemoteVia::TeamViewer;
         d.keyword_folded = fold(text(obj, "keyword"));
         out.push_back(std::move(d));
     }
@@ -158,6 +159,8 @@ std::wstring rdp_args(const std::wstring& host, bool full_screen) {
     if (full_screen) args += L" /f";
     return args;
 }
+
+std::wstring remote_share_path(const std::wstring& host) { return L"\\\\" + host; }
 
 std::wstring teamviewer_credential_name(const std::wstring& host) { return L"Kamil:TeamViewer:" + host; }
 

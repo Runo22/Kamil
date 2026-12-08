@@ -158,9 +158,12 @@ private:
     void load_last_project();
     // Ctrl+I is remembered across runs in ui-state.tsv: "preview<TAB>on<TAB>setting". The saved
     // state is used only while appearance.preview still has the value it had then.
+    // ui-state.tsv also keeps the way each remote host was opened last: "remote<TAB>host<TAB>rdp".
     void load_ui_state();
     void save_ui_state(bool preview_on);
+    void write_ui_state();  // on the executor
     int saved_preview_on_ = -1, saved_preview_setting_ = -1;
+    std::map<std::wstring, RemoteVia> remote_last_;  // host -> the way Enter uses
 
     // Console (app_console.cpp)
     void create_console();
@@ -235,16 +238,21 @@ private:
     std::vector<Item> workspace_actions(const Item& item) const;
     bool run_workspace_action(const Item& item, const std::wstring& action);
 
-    // Remote connections (remote:), app_remote.cpp: TeamViewer and Remote Desktop
+    // Remote connections (remote:), app_remote.cpp: TeamViewer, Remote Desktop, shared folders
     void load_remote(const Settings& s, bool report);
-    Item make_remote_item(const std::wstring& host, const std::wstring& name, RemoteVia via, bool saved) const;
+    RemoteVia remote_way(const std::wstring& host) const;  // what Enter uses: the way used last, else `with`
+    // `forced`: "tw" / "rdp" rows; none: the way used last.
+    Item make_remote_item(const std::wstring& host, const std::wstring& name, std::optional<RemoteVia> forced, bool saved) const;
     void add_remote_items(std::vector<Item>& items) const;
     bool remote_of(const Item& item, RemoteVia* via, std::wstring* host) const;  // false: not a remote result
     const RemoteDevice* remote_device(const std::wstring& host) const;
-    bool remote_query(const std::wstring& query, std::vector<Hit>& hits);  // "tw", "rdp ofis", "tw 50"
+    bool remote_query(const std::wstring& query, std::vector<Hit>& hits);  // "ip 50", "tw", "rdp ofis", "192.168.1.50"
     std::vector<Item> remote_actions(const Item& item) const;
     bool run_remote_action(const Item& item, const std::wstring& action);
     void connect_remote(const Item& item);
+    void open_remote(const std::wstring& host, RemoteVia via);  // and remembers the way
+    void remember_remote_way(const std::wstring& host, RemoteVia via);
+    void open_remote_folder(const std::wstring& host);
     void connect_teamviewer(const std::wstring& host, TeamViewerMode mode);
     void connect_rdp(const std::wstring& host, bool full_screen);
     void ask_teamviewer_password(const std::wstring& host, const std::wstring& name);
@@ -417,7 +425,7 @@ private:
     std::vector<std::wstring> remote_lan_;  // remote.lan, normalized: "192.168.1."
     std::vector<RemoteDevice> remote_;      // remote.devices
     std::wstring teamviewer_exe_;           // from the registry; may not exist
-    std::vector<Item> remote_scoped_;       // "tw ..." / "rdp ..." results (hits point here)
+    std::vector<Item> remote_scoped_;       // "ip ..." / "tw ..." / "rdp ..." results (hits point here)
     std::unique_ptr<WindowsSpell> spell_;
     SpellSession spell_session_;
     SpellWindow spell_window_;

@@ -40,6 +40,7 @@ TEST(remote_command_line) {
     CHECK_EQ(teamviewer_args(L"1", TeamViewerMode::Control, L"a b\"c"), std::wstring(L"-i 1 --Password \"a b\\\"c\""));
     CHECK_EQ(rdp_args(L"buildpc", false), std::wstring(L"/v:buildpc"));
     CHECK_EQ(rdp_args(L"192.168.1.5", true), std::wstring(L"/v:192.168.1.5 /f"));
+    CHECK_EQ(remote_share_path(L"192.168.1.20"), std::wstring(L"\\\\192.168.1.20"));
     CHECK_EQ(teamviewer_credential_name(L"192.168.1.50"), std::wstring(L"Kamil:TeamViewer:192.168.1.50"));
 }
 
@@ -51,7 +52,7 @@ TEST(remote_settings) {
         "    - { name: Ofis, host: 50, keyword: OF }\n"                 // last octet
         "    - { name: Build, host: buildpc, with: rdp }\n"             // computer name
         "    - { name: Müşteri, host: '123 456 789' }\n"               // a TeamViewer ID: not used, reported
-        "    - { host: '10.0.0.7' }\n"                                  // no name: the host
+        "    - { host: '10.0.0.7', with: folder }\n"                    // no name: the host
         "    - { name: Bad, host: 'a b' }\n"                            // dropped, reported
         "    - { name: Again, host: '192.168.1.50' }\n";                // same host: dropped
     auto r = load_settings_text(builtin_schema(), yaml, "settings.yaml");
@@ -71,4 +72,5 @@ TEST(remote_settings) {
     CHECK_EQ(list[1].host, std::wstring(L"buildpc"));
     CHECK(list[1].via == RemoteVia::Rdp);
     CHECK_EQ(list[2].name, std::wstring(L"10.0.0.7"));
+    CHECK(list[2].via == RemoteVia::Folder);
 }

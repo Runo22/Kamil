@@ -1,6 +1,7 @@
-// Remote connections (settings: remote): TeamViewer and Windows Remote Desktop by IP address,
-// computer name, offline in the LAN. "tw" / "rdp" list the devices, "tw 50" completes the address from
-// remote.lan. TeamViewer passwords live in the Windows Credential Manager only.
+// Remote connections (settings: remote): TeamViewer, Windows Remote Desktop and the shared folders
+// (\\host in Explorer) by IP address or computer name, offline in the LAN. "ip" / "tw" / "rdp" list the
+// devices, "ip 50" completes the address from remote.lan. Enter uses the way used last for that host.
+// TeamViewer passwords live in the Windows Credential Manager only.
 
 #include <windows.h>
 #include <wincred.h>
@@ -25,8 +26,7 @@ namespace kamil {
 
 namespace {
 
-constexpr wchar_t kRemotePrefix[] = L"remote:";  // target: "remote:tv:<host>" / "remote:rdp:<host>"; key: "remote:<host>"
-constexpr wchar_t kGlyphConnect = 0xE703;        // MDL2 Connect
+constexpr wchar_t kRemotePrefix[] = L"remote:";  // target: "remote:<tv|rdp|folder|auto>:<host>"; key: "remote:<host>"
 constexpr wchar_t kGlyphLock = 0xE72E;           // MDL2 Lock
 constexpr wchar_t kGlyphDelete = 0xE74D;         // MDL2 Delete
 constexpr wchar_t kGlyphFiles = 0xE8B7;          // MDL2 Folder
@@ -52,7 +52,33 @@ std::wstring mstsc_exe() {
     return n && n < MAX_PATH ? (std::filesystem::path(dir) / L"mstsc.exe").wstring() : L"mstsc.exe";
 }
 
-const wchar_t* via_name(RemoteVia via) { return via == RemoteVia::Rdp ? loc(L"Remote Desktop", L"Uzak Masaüstü") : L"TeamViewer"; }
+std::wstring windows_file(const wchar_t* name) {
+    wchar_t dir[MAX_PATH];
+    const UINT n = GetWindowsDirectoryW(dir, MAX_PATH);
+    return n && n < MAX_PATH ? (std::filesystem::path(dir) / name).wstring() : std::wstring(name);
+}
+
+const wchar_t* way_name(RemoteVia via) {
+    return via == RemoteVia::Rdp      ? loc(L"Remote Desktop", L"Uzak Masaüstü")
+           : via == RemoteVia::Folder ? loc(L"Shared folders", L"Paylaşılan klasörler")
+                                      : L"TeamViewer";
+}
+
+const wchar_t* way_code(RemoteVia via) { return via == RemoteVia::Rdp ? L"rdp" : via == RemoteVia::Folder ? L"folder" : L"tv"; }
+
+// The program's own icon: TeamViewer, Remote Desktop, or a folder.
+void set_way_icon(Item& it, RemoteVia via, const std::wstring& teamviewer_exe) {
+    if (via == RemoteVia::Rdp) {
+        it.icon_source = mstsc_exe();
+        it.icon_key = L"icon:mstsc";
+    } else if (via == RemoteVia::Folder) {
+        it.icon_source = windows_file(L"");  // any local folder: the generic folder icon
+        it.icon_key = L"icon:folder";
+    } else {
+        it.icon_source = teamviewer_exe;
+        it.icon_key = L"icon:teamviewer";
+    }
+}
 
 // The saved TeamViewer password of a host; empty when there is none.
 std::wstring read_password(const std::wstring& host) {
@@ -93,24 +119,29 @@ void App::load_remote(const Settings& s, bool report) {
     if (teamviewer_exe_.empty()) teamviewer_exe_ = find_teamviewer_exe();  // a registry read, no disk
 }
 
-Item App::make_remote_item(const std::wstring& host, const std::wstring& name, RemoteVia via, bool saved) const {
+RemoteVia App::remote_way(const std::wstring& host) const {
+    if (auto it = remote_last_.find(host); it != remote_last_.end()) return it->second;
+    if (const RemoteDevice* d = remote_device(host)) return d->via;
+    return RemoteVia::TeamViewer;
+}
+
+Item App::make_remote_item(const std::wstring& host, const std::wstring& name, std::optional<RemoteVia> forced, bool saved) const {
+    const RemoteVia via = forced ? *forced : remote_way(host);
     Item it;
     it.kind = ItemKind::Command;
     it.key = kRemotePrefix + host;
-    it.target = std::wstring(kRemotePrefix) + (via == RemoteVia::Rdp ? L"rdp:" : L"tv:") + host;
+    it.target = std::wstring(kRemotePrefix) + (forced ? way_code(*forced) : L"auto") + L":" + host;
     it.title = name;
-    it.subtitle = std::wstring(via_name(via)) + L"   " + host +
+    it.subtitle = std::wstring(way_name(via)) + L"   " + (via == RemoteVia::Folder ? remote_share_path(host) : host) +
                   (saved ? L"" : std::wstring(L"   ·  ") + loc(L"not in remote.devices", L"remote.devices'ta yok"));
-    it.keywords = std::wstring(L"remote uzak ") + (via == RemoteVia::Rdp ? L"rdp mstsc " : L"teamviewer tw ") + host;
-    it.icon_source = via == RemoteVia::Rdp ? mstsc_exe() : teamviewer_exe_;
-    it.icon_key = via == RemoteVia::Rdp ? L"icon:mstsc" : L"icon:teamviewer";
-    it.glyph = kGlyphConnect;
+    it.keywords = L"remote uzak ip teamviewer tw rdp mstsc " + host;
+    set_way_icon(it, via, teamviewer_exe_);
     it.prepare();
     return it;
 }
 
 void App::add_remote_items(std::vector<Item>& items) const {
-    for (const auto& d : remote_) items.push_back(make_remote_item(d.host, d.name, d.via, true));
+    for (const auto& d : remote_) items.push_back(make_remote_item(d.host, d.name, std::nullopt, true));
 }
 
 bool App::remote_of(const Item& item, RemoteVia* via, std::wstring* host) const {
@@ -118,8 +149,12 @@ bool App::remote_of(const Item& item, RemoteVia* via, std::wstring* host) const 
     const std::wstring_view rest = std::wstring_view(item.target).substr(std::size(kRemotePrefix) - 1);
     const size_t colon = rest.find(L':');
     if (colon == std::wstring_view::npos) return false;
-    if (via) *via = rest.substr(0, colon) == L"rdp" ? RemoteVia::Rdp : RemoteVia::TeamViewer;
-    if (host) *host = std::wstring(rest.substr(colon + 1));
+    const std::wstring h(rest.substr(colon + 1));
+    if (via) {
+        const std::wstring_view code = rest.substr(0, colon);
+        *via = code == L"tv" ? RemoteVia::TeamViewer : code == L"rdp" ? RemoteVia::Rdp : code == L"folder" ? RemoteVia::Folder : remote_way(h);
+    }
+    if (host) *host = h;
     return true;
 }
 
@@ -130,38 +165,42 @@ const RemoteDevice* App::remote_device(const std::wstring& host) const {
 }
 
 bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
-    RemoteVia via = RemoteVia::TeamViewer;
-    auto rest = scoped_query(query, L"tw");
+    // "ip 50": the way used last; "tw 50" / "rdp 50": that way; a whole IP address alone: like "ip".
+    std::optional<RemoteVia> forced;
+    std::optional<std::wstring> rest = scoped_query(query, L"ip");
     if (!rest) {
-        rest = scoped_query(query, L"rdp");
-        via = RemoteVia::Rdp;
+        if ((rest = scoped_query(query, L"tw"))) forced = RemoteVia::TeamViewer;
+        else if ((rest = scoped_query(query, L"rdp"))) forced = RemoteVia::Rdp;
     }
-    if (!rest) return false;
-    std::vector<std::wstring> addresses = expand_remote_address(*rest, remote_lan_);
-    if (remote_.empty() && addresses.empty()) return false;  // "tw" means nothing else here
+    if (!rest) {
+        const auto whole = expand_remote_address(query, {});
+        if (whole.empty()) return false;
+        rest = std::wstring(trim(std::wstring_view(query)));
+    }
+    const std::vector<std::wstring> addresses = expand_remote_address(*rest, remote_lan_);
+    if (remote_.empty() && addresses.empty()) return false;  // the prefix means nothing else here
 
-    // The scope decides the way: "tw" lists every device for TeamViewer, "rdp" for Remote Desktop.
     remote_scoped_.clear();
     remote_scoped_.reserve(remote_.size() + addresses.size());  // hits point into it
     const FuzzyMatcher matcher(*rest);
     std::vector<Hit> found;
     for (const auto& d : remote_) {
-        remote_scoped_.push_back(make_remote_item(d.host, d.name, via, true));
+        remote_scoped_.push_back(make_remote_item(d.host, d.name, forced, true));
         const Item& it = remote_scoped_.back();
         Hit h{&it, 0, {}};
         if (!matcher.empty()) {
-            if (std::find(addresses.begin(), addresses.end(), d.host) != addresses.end()) h.score = 1'000'000;  // "tw 50": that device
+            if (std::find(addresses.begin(), addresses.end(), d.host) != addresses.end()) h.score = 1'000'000;  // "ip 50": that device
             else if (auto score = matcher.match(it.title, it.title_folded, &h.positions)) h.score = *score;
-            else if (auto by_host = matcher.match(d.host, fold(d.host))) h.score = *by_host;  // "tw 192.168"
+            else if (auto by_host = matcher.match(d.host, fold(d.host))) h.score = *by_host;  // "ip 192.168"
             else continue;
         }
         found.push_back(std::move(h));
     }
-    // Addresses that are not saved devices: connect to them directly.
+    // Addresses that are not saved devices can be opened as well.
     int order = 0;  // in remote.lan order
     for (const auto& a : addresses) {
         if (remote_device(a)) continue;
-        remote_scoped_.push_back(make_remote_item(a, a, via, false));
+        remote_scoped_.push_back(make_remote_item(a, a, forced, false));
         found.push_back(Hit{&remote_scoped_.back(), 500'000 - order++, {}});
     }
     const int64_t now = search_options_.now_unix;
@@ -182,30 +221,29 @@ std::vector<Item> App::remote_actions(const Item& item) const {
     if (!remote_of(item, &via, &host)) return list;
     const bool saved = remote_device(host) != nullptr;
     const bool pw = saved && has_password(host);
-    const std::wstring& shown = host;
-    auto connect_tv = [&] {
-        Item a = make_action(L"remote-tv", loc(L"Connect with TeamViewer", L"TeamViewer ile bağlan"), teamviewer_exe_, 0,
-                             pw ? fmt(loc(L"{}  ·  password saved", L"{}  ·  şifre kayıtlı"), shown)
-                                : fmt(loc(L"{}  ·  TeamViewer asks for the password", L"{}  ·  şifreyi TeamViewer sorar"), shown));
-        a.icon_key = L"icon:teamviewer";
+    // The three ways, the one Enter uses first.
+    auto way_action = [&](RemoteVia w) {
+        Item a;
+        if (w == RemoteVia::TeamViewer)
+            a = make_action(L"remote-tv", loc(L"TeamViewer", L"TeamViewer"), {}, 0,
+                            pw ? fmt(loc(L"{}  ·  password saved", L"{}  ·  şifre kayıtlı"), host)
+                               : fmt(loc(L"{}  ·  TeamViewer asks for the password", L"{}  ·  şifreyi TeamViewer sorar"), host));
+        else if (w == RemoteVia::Rdp)
+            a = make_action(L"remote-rdp", loc(L"Remote Desktop", L"Uzak Masaüstü"), {}, 0,
+                            fmt(loc(L"{}  ·  'Remember me' keeps the password", L"{}  ·  şifreyi 'Beni hatırla' saklar"), host));
+        else
+            a = make_action(L"remote-folder", loc(L"Shared folders", L"Paylaşılan klasörler"), {}, 0,
+                            fmt(loc(L"{}  ·  in Explorer", L"{}  ·  Gezgin'de"), remote_share_path(host)));
+        set_way_icon(a, w, teamviewer_exe_);
+        if (w == via) a.subtitle += loc(L"  ·  Enter", L"  ·  Enter");
         return a;
     };
-    auto connect_rdp = [&] {
-        Item a = make_action(L"remote-rdp", loc(L"Connect with Remote Desktop", L"Uzak Masaüstü ile bağlan"), mstsc_exe(), 0,
-                             fmt(loc(L"{}  ·  'Remember me' keeps the password", L"{}  ·  şifreyi 'Beni hatırla' saklar"), shown));
-        a.icon_key = L"icon:mstsc";
-        return a;
-    };
-    if (via == RemoteVia::Rdp) {
-        list.push_back(connect_rdp());
-        list.push_back(make_action(L"remote-rdp-full", loc(L"Remote Desktop, full screen", L"Uzak Masaüstü, tam ekran"), {}, kGlyphFullScreen, shown));
-        list.push_back(connect_tv());
-    } else {
-        list.push_back(connect_tv());
-        list.push_back(connect_rdp());
-    }
-    list.push_back(make_action(L"remote-files", loc(L"TeamViewer file transfer", L"TeamViewer dosya aktarımı"), {}, kGlyphFiles, shown));
-    list.push_back(make_action(L"remote-copy", loc(L"Copy address", L"Adresi kopyala"), {}, kGlyphCopy, shown));
+    list.push_back(way_action(via));
+    for (const RemoteVia w : {RemoteVia::TeamViewer, RemoteVia::Rdp, RemoteVia::Folder})
+        if (w != via) list.push_back(way_action(w));
+    list.push_back(make_action(L"remote-rdp-full", loc(L"Remote Desktop, full screen", L"Uzak Masaüstü, tam ekran"), {}, kGlyphFullScreen, host));
+    list.push_back(make_action(L"remote-files", loc(L"TeamViewer file transfer", L"TeamViewer dosya aktarımı"), {}, kGlyphFiles, host));
+    list.push_back(make_action(L"remote-copy", loc(L"Copy address", L"Adresi kopyala"), {}, kGlyphCopy, host));
     if (saved) {
         list.push_back(make_action(L"remote-save-pw", pw ? loc(L"Change TeamViewer password…", L"TeamViewer şifresini değiştir…")
                                                          : loc(L"Save TeamViewer password…", L"TeamViewer şifresini kaydet…"),
@@ -221,12 +259,19 @@ bool App::run_remote_action(const Item& item, const std::wstring& action) {
     if (!remote_of(item, nullptr, &host)) return true;
     const RemoteDevice* d = remote_device(host);
     const std::wstring name = d ? d->name : host;
-    if (action == L"remote-tv" || action == L"remote-files") {
+    if (action == L"remote-tv") {
+        open_remote(host, RemoteVia::TeamViewer);
+    } else if (action == L"remote-rdp") {
+        open_remote(host, RemoteVia::Rdp);
+    } else if (action == L"remote-folder") {
+        open_remote(host, RemoteVia::Folder);
+    } else if (action == L"remote-rdp-full") {
         launcher_.hide();
-        connect_teamviewer(host, action == L"remote-files" ? TeamViewerMode::FileTransfer : TeamViewerMode::Control);
-    } else if (action == L"remote-rdp" || action == L"remote-rdp-full") {
+        remember_remote_way(host, RemoteVia::Rdp);
+        connect_rdp(host, true);
+    } else if (action == L"remote-files") {
         launcher_.hide();
-        connect_rdp(host, action == L"remote-rdp-full");
+        connect_teamviewer(host, TeamViewerMode::FileTransfer);
     } else if (action == L"remote-copy") {
         copy_to_clipboard(hwnd_, host);
         launcher_.hide();
@@ -246,10 +291,43 @@ bool App::run_remote_action(const Item& item, const std::wstring& action) {
 void App::connect_remote(const Item& item) {
     RemoteVia via;
     std::wstring host;
-    if (!remote_of(item, &via, &host)) return;
+    if (remote_of(item, &via, &host)) open_remote(host, via);
+}
+
+void App::open_remote(const std::wstring& host, RemoteVia via) {
     launcher_.hide();
+    remember_remote_way(host, via);
     if (via == RemoteVia::Rdp) connect_rdp(host, false);
+    else if (via == RemoteVia::Folder) open_remote_folder(host);
     else connect_teamviewer(host, TeamViewerMode::Control);
+}
+
+void App::remember_remote_way(const std::wstring& host, RemoteVia via) {
+    if (auto it = remote_last_.find(host); it != remote_last_.end() && it->second == via) return;
+    remote_last_[host] = via;
+    write_ui_state();
+    // The search rows say what Enter does: refresh this host's row in place (hits keep their pointers).
+    for (auto& it : items_)
+        if (it.key == kRemotePrefix + host)
+            if (const RemoteDevice* d = remote_device(host)) it = make_remote_item(host, d->name, std::nullopt, true);
+}
+
+void App::open_remote_folder(const std::wstring& host) {
+    const std::wstring exe = windows_file(L"explorer.exe");
+    const std::wstring share = remote_share_path(host);
+    HWND hwnd = hwnd_;
+    log_line(L"[remote] shared folders " + share);
+    // Explorer itself waits for the network and asks for a password when the share needs one.
+    executor_->post([exe, share, hwnd] {
+        std::wstring error;
+        auto p = launch_process(exe, quote_arg(share), {}, {}, false, &error);
+        if (!p) {
+            post_note(hwnd, Notification::Level::Warning, share, error);
+            return;
+        }
+        CloseHandle(p->thread);
+        CloseHandle(p->process);
+    });
 }
 
 void App::connect_teamviewer(const std::wstring& host, TeamViewerMode mode) {

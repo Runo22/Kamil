@@ -172,12 +172,13 @@ Hepsi offline ve geliştirici odaklı:
 
 ### Sahibin istekleri (2026-12-08, sıradaki adım adayları)
 
-- **Uzak bağlantılar (`tw`, `rdp`)**: yapıldı (2026-12-08). `remote.lan` + `remote.devices`; yerel ağda internetsiz,
-  yalnız IP / bilgisayar adı (sahibin isteğiyle TeamViewer ID'si yok). `tw` TeamViewer, `rdp` Windows Uzak Masaüstü (`mstsc /v:`); son oktet kısaltması
-  (`tw 50` → 192.168.1.50, her önek bir satır). `Ctrl+K`: öbür yol, tam ekran, dosya aktarımı, adresi kopyala, TeamViewer
-  şifresi (Windows Kimlik Bilgisi Yöneticisi). Ayrıntı: README "Uzak bağlantılar".
-  - Denendi: `mstsc /v:127.0.0.2` açıldı. Denenmedi: TeamViewer'ın IP ile (`-i 192.168.x.x`) bağlanması ve şifre
-    kaydetme (sahibi deneyecek).
+- **Uzak bağlantılar (`ip`, `tw`, `rdp`)**: yapıldı (2026-12-08). `remote.lan` + `remote.devices`; yerel ağda
+  internetsiz, yalnız IP / bilgisayar adı (sahibin isteğiyle TeamViewer ID'si yok). Her IP tek satır; üç yol:
+  TeamViewer, Uzak Masaüstü (`mstsc /v:`), paylaşılan klasörler (Gezgin'de UNC yolu). Enter o IP için en son
+  kullanılan yolu açar (`ui-state.tsv`, IP başına bir satır; ilk seferde `with`); `Ctrl+K` üç yolu ve ekleri
+  listeler. `tw` / `rdp` yolu zorlar; son oktet kısaltması (`ip 50`). Ayrıntı: README "Uzak bağlantılar".
+  - Denendi (127.0.0.x ile): Uzak Masaüstü açıldı, paylaşılan klasör açıldı, Enter son yolu hatırladı.
+    Denenmedi: TeamViewer'ın IP ile bağlanması ve şifre kaydetme (sahibi deneyecek).
 - **Önizlemeyi (Ctrl+I) daha çok kullanılır yapmak**: sahip önizlemeyi kullanışlı buldu.
   - Bugün: `appearance.preview: true` ile her açılışta açık gelir. `Ctrl+I` yalnız Kamil kapanana kadar açıp kapatır,
     seçim kaydedilmez.

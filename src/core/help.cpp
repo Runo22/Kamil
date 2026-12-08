@@ -118,22 +118,25 @@ appearance:
   conan: true
   conan_home: ''             # empty: %CONAN_USER_HOME%\.conan, else %USERPROFILE%\.conan
 )"},
-    {"remote", "Remote connections: TeamViewer and Remote Desktop", "Uzak bağlantılar: TeamViewer ve Uzak Masaüstü",
-     R"(Computers in your LAN by IP address or name, offline: `tw` lists them for TeamViewer, `rdp` for Windows Remote Desktop, `tw office` filters, the name alone finds them too.
-- With `remote.lan`, the last octet is enough: `tw 50` is 192.168.1.50, `rdp 2.50` is 192.168.2.50 (one result per prefix), also for addresses that are not saved.
-- `Enter` connects; `Ctrl+K`: the other way, TeamViewer file transfer, full screen, copy the address, the TeamViewer password.
-- Passwords are never in `settings.yaml`: **Save TeamViewer password…** asks in a Windows dialog and keeps it in the Windows Credential Manager; Remote Desktop keeps its own with **Remember me**.
+    {"remote", "Remote connections: TeamViewer, Remote Desktop, shared folders", "Uzak bağlantılar: TeamViewer, Uzak Masaüstü, paylaşılan klasörler",
+     R"(Computers in your LAN by IP address or name, offline. `ip` lists them, `ip office` filters, a whole IP address or the name alone finds them too.
+- `Enter` opens the way you used last for that address: TeamViewer, Remote Desktop or the shared folders (`\\192.168.1.50` in Explorer). `Ctrl+K` lists all three, plus full screen, file transfer, copy the address and the TeamViewer password.
+- With `remote.lan`, the last octet is enough: `ip 50` is 192.168.1.50, `ip 2.50` is 192.168.2.50 (one result per prefix), also for addresses that are not saved.
+- `tw 50` always uses TeamViewer, `rdp 50` Remote Desktop.
+- Passwords are never in `settings.yaml`: **Save TeamViewer password…** asks in a Windows dialog and keeps it in the Windows Credential Manager; Remote Desktop and Explorer keep their own.
 - TeamViewer by IP needs *Incoming LAN connections: accept* on the other computer.)",
-     R"(Yerel ağdaki bilgisayarlara IP adresi ya da adla, internetsiz: `tw` TeamViewer için, `rdp` Windows Uzak Masaüstü için listeler, `tw ofis` süzer, yalnız adı da bulur.
-- `remote.lan` varsa son oktet yeter: `tw 50` 192.168.1.50, `rdp 2.50` 192.168.2.50 olur (her önek için bir sonuç); kayıtlı olmayan adresler için de.
-- `Enter` bağlanır; `Ctrl+K`: öbür yol, TeamViewer dosya aktarımı, tam ekran, adresi kopyala, TeamViewer şifresi.
-- Şifre `settings.yaml`'a asla yazılmaz: **TeamViewer şifresini kaydet…** bir Windows penceresinde sorar ve Windows Kimlik Bilgisi Yöneticisi'nde saklar; Uzak Masaüstü kendininkini **Beni hatırla** ile saklar.
+     R"(Yerel ağdaki bilgisayarlara IP adresi ya da adla, internetsiz. `ip` listeler, `ip ofis` süzer; tam bir IP adresi ya da yalnız adı da bulur.
+- `Enter` o adres için en son kullandığınız yolu açar: TeamViewer, Uzak Masaüstü ya da paylaşılan klasörler (Gezgin'de `\\192.168.1.50`). `Ctrl+K` üçünü de listeler; ayrıca tam ekran, dosya aktarımı, adresi kopyala ve TeamViewer şifresi.
+- `remote.lan` varsa son oktet yeter: `ip 50` 192.168.1.50, `ip 2.50` 192.168.2.50 olur (her önek için bir sonuç); kayıtlı olmayan adresler için de.
+- `tw 50` her zaman TeamViewer, `rdp 50` Uzak Masaüstü kullanır.
+- Şifre `settings.yaml`'a asla yazılmaz: **TeamViewer şifresini kaydet…** bir Windows penceresinde sorar ve Windows Kimlik Bilgisi Yöneticisi'nde saklar; Uzak Masaüstü ve Gezgin kendininkini saklar.
 - IP ile TeamViewer için karşı bilgisayarda *Gelen LAN bağlantıları: kabul et* açık olmalı.)",
      R"(remote:
   lan: ['192.168.1.', '10.0.5.']
   devices:
-    - { name: Office, host: 50, keyword: of }          # 192.168.1.50, TeamViewer
-    - { name: Build server, host: buildpc, with: rdp }  # computer name, Remote Desktop
+    - { name: Office, host: 50, keyword: of }          # 192.168.1.50, TeamViewer first
+    - { name: Build server, host: buildpc, with: rdp }  # computer name, Remote Desktop first
+    - { name: NAS, host: 20, with: folder }             # \\192.168.1.20 in Explorer first
 )"},
     {"commands", "Your own commands", "Kendi komutların",
      R"(Commands you define are results like any other; `keyword` puts one first, `hotkey` runs it while Kamil is open.
