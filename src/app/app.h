@@ -21,6 +21,7 @@
 #include "core/project_state.h"
 #include "core/search.h"
 #include "core/settings.h"
+#include "core/version.h"
 #include "core/usage.h"
 #include "platform/child_process.h"
 #include "platform/com_ports.h"
@@ -103,7 +104,8 @@ public:
     App();
     ~App();
 
-    int run(HINSTANCE instance, bool autostart);
+    // after_install: started by "Kamil: Install / Upgrade" (--after-install), says so instead of "running".
+    int run(HINSTANCE instance, bool autostart, bool after_install = false);
 
 private:
     struct Job;
@@ -192,6 +194,14 @@ private:
     bool browse_query(const std::wstring& query, std::vector<Hit>& hits);
     bool location_query(const std::wstring& query, std::vector<Hit>& hits);
     void add_clipboard_hit(std::vector<Hit>& hits);
+
+    // "Kamil: Install / Upgrade" (app_install.cpp): a Release build that is not the installed copy
+    // and is newer than it (or nothing is installed) offers to copy itself to %LOCALAPPDATA%\Programs\Kamil.
+    void refresh_install_offer();  // reads the installed exe's version: at startup and after installing
+    void make_install_item();      // install_item_ from install_offer_, in the UI language (rebuild_items)
+    void add_install_hit(std::vector<Hit>& hits);
+    void run_install();
+    std::filesystem::path autostart_exe() const;  // the installed copy when there is one
     std::optional<std::wstring> step_into(const Item& item, const std::wstring& query) const;
     void start_listing(const std::wstring& dir);
     void on_dir_listed(std::unique_ptr<DirListing> listing);
@@ -360,6 +370,12 @@ private:
     ULONGLONG clip_changed_at_ = 0;             // last WM_CLIPBOARDUPDATE
     bool clip_dirty_ = false, clip_used_ = false;
     std::optional<Item> clip_item_;             // the copied path as a result
+    struct InstallOffer {
+        bool upgrade = false;  // a Kamil is installed (older than this build)
+        Version installed;
+    };
+    std::optional<InstallOffer> install_offer_;
+    std::optional<Item> install_item_;          // "Kamil: Install / Upgrade", first in the list when offered
     std::optional<Item> conv_item_;             // "120 kt": the conversion card's item (ItemKind::Conversion)
     std::optional<Conversion> conv_;            // ... and what it shows (preview, Ctrl+K copies)
     std::vector<ConanPackage> conan_;           // dev.conan: packages of the Conan cache

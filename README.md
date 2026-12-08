@@ -30,8 +30,10 @@ Tasarım ve yol haritası: [`docs/TASARIM.md`](docs/TASARIM.md)
 
 ## Başlarken
 
-1. `Kamil.exe`'yi istediğin bir klasöre koy ve çalıştır (kurulum yok, ek DLL gerekmez). Derlenmiş son sürüm GitHub
-   Actions'taki her başarılı çalıştırmada *Kamil-x64-release* olarak indirilebilir.
+1. `Kamil.exe`'yi çalıştır (ek DLL gerekmez). Derlenmiş son sürüm GitHub Actions'taki her başarılı çalıştırmada
+   *Kamil-x64-release* olarak indirilebilir. Listenin en üstündeki **Kamil: Kur** onu
+   `%LOCALAPPDATA%\Programs\Kamil` klasörüne kopyalar ve oradan başlatır (bkz.
+   [Sürümler ve kurulum](#sürümler-ve-kurulum)).
 2. Saatin yanında Kamil simgesi belirir ve bir balon açma kısayolunu söyler (varsayılan **`Alt+Space`**).
 3. İlk çalıştırmada açıklamalı bir `settings.yaml` oluşturulur: tray menüsü → **Edit settings**. Dosya kaydedildiği
    anda uygulanır.
@@ -503,7 +505,8 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Kamil: Console / *Konsol* | Kamil Console'u açar |
 | Kamil: Forget what was learned / *Öğrenilenleri sıfırla* | Sık kullanılanları ve arama tercihlerini siler |
 | Kamil: Test VS connection / *VS bağlantısını test et* | VS kurulumları, açık örnekler, yönetici durumu, CMake komut adları raporu |
-| Kamil: Diagnostics / *Tanılama* | Sürüm, klasörler, indeks, arama hızı, VS, çökme dökümleri raporu |
+| Kamil: Install / Upgrade / *Kur / Güncelle* | Sadece Release build'de ve kurulu kopyadan yeniyse görünür, listenin en başında: bu build'i `%LOCALAPPDATA%\Programs\Kamil` klasörüne kopyalar ve oradan yeniden başlatır |
+| Kamil: Diagnostics / *Tanılama* | Sürüm, kurulu kopya, klasörler, indeks, arama hızı, VS, çökme dökümleri raporu |
 | Kamil: Help / *Yardım* | Her özellik için kısa sayfa ve kopyalanacak `settings.yaml` örnekleri (tarayıcıda, internetsiz) |
 | Kamil: Settings examples / *Ayar örnekleri* | `settings.example.yaml`: her ayar açıklamasıyla, her sürümde güncel |
 | Kamil: Open log / *Günlüğü aç* | `kamil.log` |
@@ -616,6 +619,42 @@ cmake --preset linux-tests && cmake --build --preset linux-tests && ctest --pres
 out/build/linux-tests/kamil_bench          # tuş başı arama süresi (Release derlemesiyle anlamlı)
 cmake --preset mingw-check && cmake --build --preset mingw-check
 ```
+
+### Sürümler ve kurulum
+
+Sürüm, en yakın `vX.Y.Z` git tag'inden gelir; dördüncü sayı o tag'den sonraki commit sayısıdır
+(`cmake/version.cmake`). `v2.0.0`'dan 3 commit sonra derlenen exe **2.0.0.3** olur. Sürüm exe'nin özelliklerinde
+(Explorer → Özellikler → Ayrıntılar), **Kamil: Tanılama** raporunda ve Yardım sayfasında görünür.
+
+| Tag | İçerik |
+|---|---|
+| `v1.0.0` | İlk günlük kullanım sürümü: Win+Space, kullanım kılavuzu |
+| `v1.1.0` | Visual Studio entegrasyonu: preset seçimi, build, `.sln` açma |
+| `v1.2.0` | Yer imleri, klasörde gezinme, Conan, git eylemleri, ikonlar |
+| `v1.3.0` | Yazım denetimi, Kamil: Yardım |
+| `v2.0.0` | UI v2 |
+
+Yeni sürüm: `git tag -a v2.1.0 -m "..."` ve `git push origin v2.1.0`. Ara commit'ler için tag gerekmez.
+
+**Başka bir bilgisayarda (internetsiz) derlerken** tag'leri de getir: `git pull --tags` ya da `git fetch --tags`.
+Sadece yerel git okunur, ağ gerekmez. Tag bulunamazsa (tag'siz ya da sığ klon, `.git` yok) CMake uyarı verir
+ve sürüm `cmake/version.cmake` içindeki `KAMIL_FALLBACK_VERSION` olur. Commit, pull ya da yeni tag'den sonra
+CMake kendiliğinden yeniden yapılandırılır, sürüm geride kalmaz.
+
+**Kurulum:** Kamil'in kurulu kopyası `%LOCALAPPDATA%\Programs\Kamil\Kamil.exe` konumundadır. Bu, Windows'un
+kullanıcı başına kurulan programlar için ayırdığı klasördür (yönetici izni gerekmez); ayarlar yine
+`%APPDATA%\Kamil` altında kalır. `out\build\x64-release\Kamil.exe` ya da başka bir yerdeki bir **Release**
+build çalıştırıldığında, kurulu kopya yoksa ya da daha eskiyse listenin en başında **Kamil: Kur** / **Kamil:
+Güncelle (2.0.0.1 → 2.0.0.3)** görünür. Enter:
+
+1. exe'yi kurulum klasörüne kopyalar (önce `Kamil.exe.new`, sonra yerine taşır; yarım kopya kalmaz),
+2. Başlat menüsüne *Kamil* kısayolu ekler,
+3. `general.start_with_windows` açıksa Windows açılışını kurulu kopyaya yönlendirir,
+4. bu build'i kapatıp kurulu kopyayı başlatır ("Kamil 2.0.0.3 kuruldu" balonu).
+
+Debug build'ler ve portable mod (exe'nin yanında `data` klasörü) kurulum önermez. Kurulu bir kopya varken
+**Windows ile başlat** her zaman ona işaret eder; build klasöründen çalıştırılan bir Kamil bu kaydı kendine
+çevirmez.
 
 ### Proje yapısı
 

@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Kamil VERSION 0.1.0 DESCRIPTION "Offline developer launcher for Windows" LANGUAGES CXX)
+include(cmake/version.cmake)  # KAMIL_VERSION_* from the nearest "vX.Y.Z" git tag
+
+project(Kamil VERSION ${KAMIL_VERSION_MAJOR}.${KAMIL_VERSION_MINOR}.${KAMIL_VERSION_PATCH}.${KAMIL_VERSION_BUILD} DESCRIPTION "Offline developer launcher for Windows" LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,9 +12,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Static CRT: Kamil.exe runs on machines without the VC++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# Commit id shown in "Kamil: Diagnostics" (empty outside a git checkout).
-execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-                OUTPUT_VARIABLE KAMIL_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+# Version and commit for the exe (kamil_version.h): rewritten only when they change.
+configure_file(cmake/kamil_version.h.in ${CMAKE_BINARY_DIR}/generated/kamil_version.h @ONLY)
+message(STATUS "Kamil version: ${KAMIL_VERSION_STRING} (${KAMIL_COMMIT})")
 
 option(KAMIL_BUILD_TESTS "Build the platform independent unit tests" ON)
 
@@ -61,6 +63,7 @@ add_library(kamil_core STATIC
     src/core/text.cpp
     src/core/units.cpp
     src/core/usage.cpp
+    src/core/version.cpp
     src/core/workspaces.cpp
 )
 target_include_directories(kamil_core PUBLIC src)
@@ -82,6 +85,7 @@ if(WIN32)
         src/app/app_projects.cpp
         src/app/app_spell.cpp
         src/app/app_diagnostics.cpp
+        src/app/app_install.cpp
         src/app/app_commands.cpp
         src/app/app_console.cpp
         src/app/app_workspaces.cpp
@@ -91,6 +95,7 @@ if(WIN32)
         src/platform/crash.cpp
         src/platform/file_watcher.cpp
         src/platform/icon_loader.cpp
+        src/platform/install.cpp
         src/platform/key_hook.cpp
         src/platform/process.cpp
         src/platform/shell.cpp
@@ -112,9 +117,10 @@ if(WIN32)
     )
     target_link_libraries(Kamil PRIVATE kamil_core
         d2d1 dwrite d3d11 dxgi dcomp dwmapi windowscodecs
-        setupapi shell32 shcore shlwapi ole32 oleaut32 uuid propsys comctl32 user32 gdi32 advapi32)
+        setupapi shell32 shcore shlwapi ole32 oleaut32 uuid propsys comctl32 user32 gdi32 advapi32 version)
+    target_include_directories(Kamil PRIVATE ${CMAKE_BINARY_DIR}/generated)  # kamil_version.h, also for kamil.rc
     target_compile_definitions(Kamil PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
-        _WIN32_WINNT=0x0A00 WINVER=0x0A00 KAMIL_VERSION="${PROJECT_VERSION}" KAMIL_COMMIT="${KAMIL_COMMIT}")
+        _WIN32_WINNT=0x0A00 WINVER=0x0A00)
     target_compile_options(Kamil PRIVATE ${KAMIL_WARNINGS})
     set_target_properties(Kamil PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
     if(MSVC)
@@ -129,7 +135,7 @@ endif()
 
 if(KAMIL_BUILD_TESTS)
     enable_testing()
-    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_core.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_path_input.cpp tests/test_settings.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_workspaces.cpp)
+    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_core.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_path_input.cpp tests/test_settings.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_workspaces.cpp)
     target_link_libraries(kamil_tests PRIVATE kamil_core)
     target_compile_options(kamil_tests PRIVATE ${KAMIL_WARNINGS})
     if(MINGW)

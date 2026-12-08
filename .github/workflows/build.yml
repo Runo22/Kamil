@@ -9,6 +9,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # all tags: the version comes from the nearest vX.Y.Z tag (cmake/version.cmake)
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
@@ -27,6 +29,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # all tags: the version comes from the nearest vX.Y.Z tag (cmake/version.cmake)
       - name: Install MinGW
         run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
       - name: Core unit tests
