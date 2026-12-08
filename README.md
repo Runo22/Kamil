@@ -372,7 +372,7 @@ remote:
 - `Enter` bağlanır: TeamViewer `TeamViewer.exe -i <adres>`, Uzak Masaüstü `mstsc /v:<adres>`. `Ctrl+K`: öbür yol,
   *Uzak Masaüstü, tam ekran*, *TeamViewer dosya aktarımı*, *Adresi kopyala*, *TeamViewer şifresini kaydet… / sil*.
 - **IP ile TeamViewer (internetsiz):** karşı bilgisayarda TeamViewer → Seçenekler → Genel → *Gelen LAN bağlantıları:
-  kabul et* açık olmalı. TeamViewer ID'si de yazılabilir (`host: '123 456 789'`), o zaman internet gerekir.
+  kabul et* açık olmalı. TeamViewer ID'leri kullanılmaz; her şey IP adresi (ya da bilgisayar adı) ile, internetsiz.
 - **Uzak Masaüstü:** karşı bilgisayarda *Uzak Masaüstü* açık olmalı (Windows Pro). Şifreyi Uzak Masaüstü penceresindeki
   *Beni hatırla* kendisi saklar.
 - **TeamViewer şifresi** `settings.yaml`'a ya da başka bir dosyaya asla yazılmaz. *TeamViewer şifresini kaydet…*

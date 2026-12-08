@@ -1,5 +1,5 @@
 // Remote connections (settings: remote): TeamViewer and Windows Remote Desktop by IP address,
-// computer name or TeamViewer ID. "tw" / "rdp" list the devices, "tw 50" completes the address from
+// computer name, offline in the LAN. "tw" / "rdp" list the devices, "tw 50" completes the address from
 // remote.lan. TeamViewer passwords live in the Windows Credential Manager only.
 
 #include <windows.h>
@@ -99,7 +99,7 @@ Item App::make_remote_item(const std::wstring& host, const std::wstring& name, R
     it.key = kRemotePrefix + host;
     it.target = std::wstring(kRemotePrefix) + (via == RemoteVia::Rdp ? L"rdp:" : L"tv:") + host;
     it.title = name;
-    it.subtitle = std::wstring(via_name(via)) + L"   " + format_remote_host(host) +
+    it.subtitle = std::wstring(via_name(via)) + L"   " + host +
                   (saved ? L"" : std::wstring(L"   ·  ") + loc(L"not in remote.devices", L"remote.devices'ta yok"));
     it.keywords = std::wstring(L"remote uzak ") + (via == RemoteVia::Rdp ? L"rdp mstsc " : L"teamviewer tw ") + host;
     it.icon_source = via == RemoteVia::Rdp ? mstsc_exe() : teamviewer_exe_;
@@ -138,8 +138,6 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
     }
     if (!rest) return false;
     std::vector<std::wstring> addresses = expand_remote_address(*rest, remote_lan_);
-    if (via == RemoteVia::Rdp)  // Remote Desktop cannot use a TeamViewer ID
-        addresses.erase(std::remove_if(addresses.begin(), addresses.end(), [](const std::wstring& a) { return is_teamviewer_id(a); }), addresses.end());
     if (remote_.empty() && addresses.empty()) return false;  // "tw" means nothing else here
 
     // The scope decides the way: "tw" lists every device for TeamViewer, "rdp" for Remote Desktop.
@@ -148,7 +146,6 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
     const FuzzyMatcher matcher(*rest);
     std::vector<Hit> found;
     for (const auto& d : remote_) {
-        if (via == RemoteVia::Rdp && is_teamviewer_id(d.host)) continue;
         remote_scoped_.push_back(make_remote_item(d.host, d.name, via, true));
         const Item& it = remote_scoped_.back();
         Hit h{&it, 0, {}};
@@ -164,7 +161,7 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
     int order = 0;  // in remote.lan order
     for (const auto& a : addresses) {
         if (remote_device(a)) continue;
-        remote_scoped_.push_back(make_remote_item(a, format_remote_host(a), via, false));
+        remote_scoped_.push_back(make_remote_item(a, a, via, false));
         found.push_back(Hit{&remote_scoped_.back(), 500'000 - order++, {}});
     }
     const int64_t now = search_options_.now_unix;
@@ -184,9 +181,8 @@ std::vector<Item> App::remote_actions(const Item& item) const {
     std::wstring host;
     if (!remote_of(item, &via, &host)) return list;
     const bool saved = remote_device(host) != nullptr;
-    const bool tv_id = is_teamviewer_id(host);
     const bool pw = saved && has_password(host);
-    const std::wstring shown = format_remote_host(host);
+    const std::wstring& shown = host;
     auto connect_tv = [&] {
         Item a = make_action(L"remote-tv", loc(L"Connect with TeamViewer", L"TeamViewer ile bağlan"), teamviewer_exe_, 0,
                              pw ? fmt(loc(L"{}  ·  password saved", L"{}  ·  şifre kayıtlı"), shown)
@@ -206,7 +202,7 @@ std::vector<Item> App::remote_actions(const Item& item) const {
         list.push_back(connect_tv());
     } else {
         list.push_back(connect_tv());
-        if (!tv_id) list.push_back(connect_rdp());
+        list.push_back(connect_rdp());
     }
     list.push_back(make_action(L"remote-files", loc(L"TeamViewer file transfer", L"TeamViewer dosya aktarımı"), {}, kGlyphFiles, shown));
     list.push_back(make_action(L"remote-copy", loc(L"Copy address", L"Adresi kopyala"), {}, kGlyphCopy, shown));
@@ -224,7 +220,7 @@ bool App::run_remote_action(const Item& item, const std::wstring& action) {
     std::wstring host;
     if (!remote_of(item, nullptr, &host)) return true;
     const RemoteDevice* d = remote_device(host);
-    const std::wstring name = d ? d->name : format_remote_host(host);
+    const std::wstring name = d ? d->name : host;
     if (action == L"remote-tv" || action == L"remote-files") {
         launcher_.hide();
         connect_teamviewer(host, action == L"remote-files" ? TeamViewerMode::FileTransfer : TeamViewerMode::Control);
@@ -305,13 +301,13 @@ void App::ask_teamviewer_password(const std::wstring& host, const std::wstring& 
     std::thread([host, name, hwnd] {
         const std::wstring message = fmt(loc(L"TeamViewer password for {} ({}). Kamil keeps it in the Windows Credential Manager.",
                                              L"{} ({}) için TeamViewer şifresi. Kamil bunu Windows Kimlik Bilgisi Yöneticisi'nde saklar."),
-                                         name, format_remote_host(host));
+                                         name, host);
         CREDUI_INFOW ui{};
         ui.cbSize = sizeof(ui);
         ui.pszCaptionText = L"Kamil · TeamViewer";
         ui.pszMessageText = message.c_str();
         // The user name field shows the host; only the password matters.
-        std::wstring user = format_remote_host(host);
+        std::wstring user = host;
         DWORD in_size = 0;
         CredPackAuthenticationBufferW(0, user.data(), const_cast<wchar_t*>(L""), nullptr, &in_size);
         std::vector<BYTE> in(in_size);

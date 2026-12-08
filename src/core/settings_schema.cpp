@@ -322,14 +322,14 @@ Schema build() {
     {
         auto d = def(keys::kRemoteDevices, Kind::ObjectList, Value::Objects{}, {"Remote devices", "Uzak cihazlar"},
                      {"Computers you connect to with TeamViewer or Windows Remote Desktop, offline in the LAN by IP address or "
-                      "computer name (or by TeamViewer ID over the internet). 'tw' lists them for TeamViewer, 'rdp' for Remote "
+                      "computer name (no TeamViewer IDs). 'tw' lists them for TeamViewer, 'rdp' for Remote "
                       "Desktop, 'tw office' filters, the name finds them in the normal search too; 'tw 50' connects to any address. "
                       "Enter connects with 'with'; Ctrl+K: the other way, file transfer, full screen, copy the address, the "
                       "TeamViewer password. Passwords are never written here: TeamViewer's are kept in the Windows Credential "
                       "Manager ('Save password' asks in a Windows dialog), Remote Desktop remembers its own ('Remember me'). "
                       "TeamViewer by IP needs 'Incoming LAN connections: accept' on the other computer",
                       "TeamViewer ya da Windows Uzak Masaüstü ile bağlandığınız bilgisayarlar; yerel ağda internetsiz, IP adresi "
-                      "ya da bilgisayar adıyla (ya da internet üzerinden TeamViewer ID'siyle). 'tw' TeamViewer için, 'rdp' Uzak "
+                      "ya da bilgisayar adıyla (TeamViewer ID'si yok). 'tw' TeamViewer için, 'rdp' Uzak "
                       "Masaüstü için listeler, 'tw ofis' süzer, adı normal aramada da bulur; 'tw 50' herhangi bir adrese bağlanır. "
                       "Enter 'with' ile bağlanır; Ctrl+K: öbür yol, dosya aktarımı, tam ekran, adresi kopyala, TeamViewer şifresi. "
                       "Şifre buraya asla yazılmaz: TeamViewer'ınki Windows Kimlik Bilgisi Yöneticisi'nde saklanır ('Şifreyi kaydet' "
@@ -338,10 +338,8 @@ Schema build() {
         d.fields.push_back(field("name", Kind::String, "", {"Shown in the search, e.g. 'Office'; empty: the host",
                                                           "Aramada görünen ad, ör. 'Ofis'; boş: host"}));
         d.fields.push_back(field("host", Kind::String, "",
-                                 {"IP address ('192.168.1.50', or '50' with remote.lan), computer name ('buildpc') or TeamViewer ID "
-                                  "('123 456 789')",
-                                  "IP adresi ('192.168.1.50', ya da remote.lan ile '50'), bilgisayar adı ('buildpc') ya da TeamViewer ID'si "
-                                  "('123 456 789')"},
+                                 {"IP address ('192.168.1.50', or '50' with remote.lan) or computer name ('buildpc')",
+                                  "IP adresi ('192.168.1.50', ya da remote.lan ile '50') ya da bilgisayar adı ('buildpc')"},
                                  true));
         {
             SettingDef with = field("with", Kind::Enum, "teamviewer",

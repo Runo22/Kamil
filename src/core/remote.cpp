@@ -73,35 +73,6 @@ bool is_computer_name(std::wstring_view s) {
 
 }  // namespace
 
-std::wstring normalize_teamviewer_id(std::wstring_view text) {
-    const std::wstring_view t = trim(text);
-    if (t.find(L'.') != std::wstring_view::npos && !octets(t).empty()) return {};  // "1.650.942.520" is not an address, but "10.0.0.5" is
-    std::wstring digits;
-    for (const wchar_t c : t) {
-        if (c >= L'0' && c <= L'9') digits += c;
-        else if (c != L' ' && c != L'-' && c != L'.' && c != 0x00A0) return {};
-    }
-    return digits.size() >= 8 && digits.size() <= 12 ? digits : std::wstring();
-}
-
-std::wstring format_teamviewer_id(std::wstring_view id) {
-    std::wstring out;
-    for (size_t i = 0; i < id.size(); ++i) {
-        if (i > 0 && (id.size() - i) % 3 == 0) out += L' ';
-        out += id[i];
-    }
-    return out;
-}
-
-bool is_teamviewer_id(const std::wstring& host) {
-    if (host.size() < 8 || host.size() > 12) return false;
-    for (const wchar_t c : host)
-        if (c < L'0' || c > L'9') return false;
-    return true;
-}
-
-std::wstring format_remote_host(const std::wstring& host) { return is_teamviewer_id(host) ? format_teamviewer_id(host) : host; }
-
 std::wstring normalize_lan_prefix(std::wstring_view text) {
     std::wstring_view t = trim(text);
     if (const auto slash = t.find(L'/'); slash != std::wstring_view::npos) t = t.substr(0, slash);  // "/24"
@@ -119,7 +90,6 @@ std::wstring normalize_lan_prefix(std::wstring_view text) {
 
 std::vector<std::wstring> expand_remote_address(std::wstring_view typed, const std::vector<std::wstring>& lan) {
     const std::wstring_view t = trim(typed);
-    if (const std::wstring id = normalize_teamviewer_id(t); !id.empty()) return {id};
     const auto parts = octets(t);
     if (parts.empty()) return {};
     if (parts.size() == 4) return {join(parts, 4)};
@@ -162,14 +132,14 @@ std::vector<RemoteDevice> parse_remote_devices(const Value::Objects& objects, co
         if (d.host.empty()) {
             if (problems) {
                 const std::wstring who = d.name.empty() ? std::to_wstring(index) + L"." : d.name;
-                problems->push_back(who + L": '" + raw + L"' is not an IP address, computer name or TeamViewer ID" +
+                problems->push_back(who + L": '" + raw + L"' is not an IP address or computer name" +
                                     (lan.empty() && !octets(raw).empty() ? L" (set remote.lan to use the last octet)" : L""));
             }
             continue;
         }
         if (!seen.insert(fold(d.host)).second) continue;
-        if (d.name.empty()) d.name = format_remote_host(d.host);
-        d.via = text(obj, "with") == L"rdp" && !is_teamviewer_id(d.host) ? RemoteVia::Rdp : RemoteVia::TeamViewer;
+        if (d.name.empty()) d.name = d.host;
+        d.via = text(obj, "with") == L"rdp" ? RemoteVia::Rdp : RemoteVia::TeamViewer;
         d.keyword_folded = fold(text(obj, "keyword"));
         out.push_back(std::move(d));
     }
