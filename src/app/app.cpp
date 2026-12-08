@@ -587,6 +587,9 @@ void App::run_query(const std::wstring& query) {
         it.target = card->copy;
         it.completion = card->result;
         it.glyph = 0xE8AB;  // MDL2 Switch
+        // What the user picked before for this text stays first: the card does not take the selection.
+        if (card->strong && !hits.empty() && usage_.affinity(fold(trim(std::wstring_view(query))), hits.front().item->key, now_unix()) > 0)
+            card->strong = false;
         conv_item_ = std::move(it);
         conv_ = card;
         hits.insert(hits.begin(), Hit{&*conv_item_, 0, {}});

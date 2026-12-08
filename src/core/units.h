@@ -28,6 +28,10 @@ struct Conversion {
     std::wstring result_note; // below it: the other common equivalents, "61,73 m/s · 138,09 mph"
     std::wstring copy;        // what Enter copies: "222,24"
     std::vector<std::pair<std::wstring, std::wstring>> table;  // every equivalent (unit, value) for the preview
+    // Strong: unmistakably a conversion ("120 kt", "0x1F", "41.2583N", a target unit), so the card
+    // takes the selection. Weak ("20 c", a bare 10-digit number): the card is shown, the first
+    // search result stays selected.
+    bool strong = true;
 };
 
 struct ConversionOptions {
