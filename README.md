@@ -352,25 +352,33 @@ workspaces:
 - `Ctrl+K`: *Hepsini aç* ve girdiler tek tek, her deponun şu anki dalıyla (beklenenden farklıysa ⚠).
 - Bulunamayan yollar ve adlar atlanır, bildirimde listelenir. Ağ yollarının dalı okunmaz (pencere donmasın diye).
 
-## TeamViewer (`tw`)
+## Uzak bağlantılar: TeamViewer (`tw`) ve Uzak Masaüstü (`rdp`)
 
-Sık bağlandığın bilgisayarları `settings.yaml`'a ad ve ID ile yaz:
+Yerel ağdaki bilgisayarlara IP adresi ya da bilgisayar adıyla, **internetsiz** bağlanırsın:
 
 ```yaml
-teamviewer:
-  - { name: Ofis, id: '123 456 789', keyword: of }
-  - { name: Test tezgahı, id: '987 654 321' }
+remote:
+  lan: ['192.168.1.', '10.0.5.']     # son oktet kısaltması
+  devices:
+    - { name: Ofis, host: 50, keyword: of }               # 192.168.1.50, TeamViewer ile
+    - { name: Build sunucusu, host: buildpc, with: rdp }  # bilgisayar adı, Uzak Masaüstü ile
+    - { name: Test tezgahı, host: '10.0.5.17' }
 ```
 
-- `tw` hepsini listeler (en çok kullanılan üstte), `tw ofis` süzer; cihaz adı normal aramada da bulunur.
-  `tw 123 456 789` kayıtlı olmayan bir ID'ye de bağlanır.
-- `Enter` bağlanır (`TeamViewer.exe -i <ID>`). `Ctrl+K`: *Dosya aktarımı*, *ID'yi kopyala*, *Şifreyi kaydet… /
-  değiştir…*, *Kayıtlı şifreyi sil*.
-- **Şifre** `settings.yaml`'a ya da başka bir dosyaya asla yazılmaz. *Şifreyi kaydet…* Windows'un kendi kimlik
-  penceresinde sorar ve şifreyi **Windows Kimlik Bilgisi Yöneticisi**'nde saklar (`Kamil:TeamViewer:<ID>`;
-  Denetim Masası → Kimlik Bilgisi Yöneticisi → Windows Kimlik Bilgileri'nde görünür). Bağlanırken TeamViewer'a
-  `--Password` ile verilir. Şifre kayıtlı değilse TeamViewer kendisi sorar.
-- TeamViewer hesabınızdaki **Kolay Erişim**'li cihazlar şifre istemez; onlar için yalnız ID yeter.
+- `tw` cihazları **TeamViewer** için, `rdp` **Windows Uzak Masaüstü** için listeler (en çok kullanılan üstte);
+  `tw ofis` süzer; cihaz adı normal aramada da bulunur ve `with` ile bağlanır (varsayılan `teamviewer`).
+- **Son oktet:** `remote.lan` önekleriyle `tw 50` → 192.168.1.50 ve 10.0.5.50 (her önek bir satır), `rdp 2.50` →
+  192.168.2.50. Kayıtlı olmayan adresler de böyle bağlanır; `host: 50` da aynı kuralla tamamlanır (ilk önek).
+- `Enter` bağlanır: TeamViewer `TeamViewer.exe -i <adres>`, Uzak Masaüstü `mstsc /v:<adres>`. `Ctrl+K`: öbür yol,
+  *Uzak Masaüstü, tam ekran*, *TeamViewer dosya aktarımı*, *Adresi kopyala*, *TeamViewer şifresini kaydet… / sil*.
+- **IP ile TeamViewer (internetsiz):** karşı bilgisayarda TeamViewer → Seçenekler → Genel → *Gelen LAN bağlantıları:
+  kabul et* açık olmalı. TeamViewer ID'si de yazılabilir (`host: '123 456 789'`), o zaman internet gerekir.
+- **Uzak Masaüstü:** karşı bilgisayarda *Uzak Masaüstü* açık olmalı (Windows Pro). Şifreyi Uzak Masaüstü penceresindeki
+  *Beni hatırla* kendisi saklar.
+- **TeamViewer şifresi** `settings.yaml`'a ya da başka bir dosyaya asla yazılmaz. *TeamViewer şifresini kaydet…*
+  Windows'un kendi penceresinde sorar ve **Windows Kimlik Bilgisi Yöneticisi**'nde saklar (`Kamil:TeamViewer:<adres>`;
+  Denetim Masası → Kimlik Bilgisi Yöneticisi → Windows Kimlik Bilgileri). Bağlanırken TeamViewer'a `--Password` ile
+  verilir; kayıtlı değilse TeamViewer kendisi sorar.
 - TeamViewer'ın yeri kayıt defterinden (`HKLM\SOFTWARE\TeamViewer`) bulunur.
 
 ## Conan paketleri

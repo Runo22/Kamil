@@ -172,10 +172,12 @@ Hepsi offline ve geliştirici odaklı:
 
 ### Sahibin istekleri (2026-12-08, sıradaki adım adayları)
 
-- **TeamViewer bağlantıları (`tw`)**: yapıldı (2026-12-08). `teamviewer:` listesi, `tw` / `tw ofis` / `tw <ID>`,
-  `Enter` bağlanır, `Ctrl+K` dosya aktarımı, ID kopyala, şifre kaydet / sil. Şifre Windows Kimlik Bilgisi
-  Yöneticisi'nde (`Kamil:TeamViewer:<ID>`), Windows'un kendi penceresiyle sorulur. Ayrıntı: README "TeamViewer".
-  - Denenmedi: gerçek bir cihaza bağlanma ve şifre kaydetme (sahibi deneyecek).
+- **Uzak bağlantılar (`tw`, `rdp`)**: yapıldı (2026-12-08). `remote.lan` + `remote.devices`; yerel ağda internetsiz,
+  IP / bilgisayar adı / TeamViewer ID. `tw` TeamViewer, `rdp` Windows Uzak Masaüstü (`mstsc /v:`); son oktet kısaltması
+  (`tw 50` → 192.168.1.50, her önek bir satır). `Ctrl+K`: öbür yol, tam ekran, dosya aktarımı, adresi kopyala, TeamViewer
+  şifresi (Windows Kimlik Bilgisi Yöneticisi). Ayrıntı: README "Uzak bağlantılar".
+  - Denendi: `mstsc /v:127.0.0.2` açıldı. Denenmedi: TeamViewer'ın IP ile (`-i 192.168.x.x`) bağlanması ve şifre
+    kaydetme (sahibi deneyecek).
 - **Önizlemeyi (Ctrl+I) daha çok kullanılır yapmak**: sahip önizlemeyi kullanışlı buldu.
   - Bugün: `appearance.preview: true` ile her açılışta açık gelir. `Ctrl+I` yalnız Kamil kapanana kadar açıp kapatır,
     seçim kaydedilmez.

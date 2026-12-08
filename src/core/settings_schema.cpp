@@ -313,6 +313,47 @@ Schema build() {
                "İkinci kez başlatılmayacak programlar: zaten açıksa Enter penceresini bulunduğun sanal masaüstüne taşıyıp öne getirir "
                "(küçültülmüşse açar, monitörü değişmez). Exe adları ya da uygulama adları, '*' kullanılabilir. Örnek: ['Code.exe', "
                "'notepad++.exe', 'TeraTerm*', 'Outlook']"}));
+    s.set_section_title("remote", "Remote connections", "Uzak bağlantılar");
+    s.add(def(keys::kRemoteLan, Kind::StringList, Value::List{}, {"LAN prefixes", "Yerel ağ önekleri"},
+              {"Network prefixes of your LAN, e.g. ['192.168.1.', '10.0.5.']. Then 'tw 50' or 'rdp 50' means 192.168.1.50 (one "
+               "result per prefix) and 'tw 2.50' means 192.168.2.50; a device's host can be just '50'",
+               "Yerel ağınızın önekleri, ör. ['192.168.1.', '10.0.5.']. Böylece 'tw 50' ya da 'rdp 50' 192.168.1.50 demektir (her "
+               "önek için bir sonuç), 'tw 2.50' 192.168.2.50; bir cihazın host'u yalnızca '50' olabilir"}));
+    {
+        auto d = def(keys::kRemoteDevices, Kind::ObjectList, Value::Objects{}, {"Remote devices", "Uzak cihazlar"},
+                     {"Computers you connect to with TeamViewer or Windows Remote Desktop, offline in the LAN by IP address or "
+                      "computer name (or by TeamViewer ID over the internet). 'tw' lists them for TeamViewer, 'rdp' for Remote "
+                      "Desktop, 'tw office' filters, the name finds them in the normal search too; 'tw 50' connects to any address. "
+                      "Enter connects with 'with'; Ctrl+K: the other way, file transfer, full screen, copy the address, the "
+                      "TeamViewer password. Passwords are never written here: TeamViewer's are kept in the Windows Credential "
+                      "Manager ('Save password' asks in a Windows dialog), Remote Desktop remembers its own ('Remember me'). "
+                      "TeamViewer by IP needs 'Incoming LAN connections: accept' on the other computer",
+                      "TeamViewer ya da Windows Uzak Masaüstü ile bağlandığınız bilgisayarlar; yerel ağda internetsiz, IP adresi "
+                      "ya da bilgisayar adıyla (ya da internet üzerinden TeamViewer ID'siyle). 'tw' TeamViewer için, 'rdp' Uzak "
+                      "Masaüstü için listeler, 'tw ofis' süzer, adı normal aramada da bulur; 'tw 50' herhangi bir adrese bağlanır. "
+                      "Enter 'with' ile bağlanır; Ctrl+K: öbür yol, dosya aktarımı, tam ekran, adresi kopyala, TeamViewer şifresi. "
+                      "Şifre buraya asla yazılmaz: TeamViewer'ınki Windows Kimlik Bilgisi Yöneticisi'nde saklanır ('Şifreyi kaydet' "
+                      "bir Windows penceresinde sorar), Uzak Masaüstü kendininkini hatırlar ('Beni hatırla'). IP ile TeamViewer "
+                      "için karşı bilgisayarda 'Gelen LAN bağlantıları: kabul et' açık olmalı"});
+        d.fields.push_back(field("name", Kind::String, "", {"Shown in the search, e.g. 'Office'; empty: the host",
+                                                          "Aramada görünen ad, ör. 'Ofis'; boş: host"}));
+        d.fields.push_back(field("host", Kind::String, "",
+                                 {"IP address ('192.168.1.50', or '50' with remote.lan), computer name ('buildpc') or TeamViewer ID "
+                                  "('123 456 789')",
+                                  "IP adresi ('192.168.1.50', ya da remote.lan ile '50'), bilgisayar adı ('buildpc') ya da TeamViewer ID'si "
+                                  "('123 456 789')"},
+                                 true));
+        {
+            SettingDef with = field("with", Kind::Enum, "teamviewer",
+                                    {"What Enter uses: teamviewer | rdp (Windows Remote Desktop); Ctrl+K offers the other",
+                                     "Enter neyle bağlanır: teamviewer | rdp (Windows Uzak Masaüstü); Ctrl+K öbürünü de sunar"});
+            with.choices = {"teamviewer", "rdp"};
+            d.fields.push_back(std::move(with));
+        }
+        d.fields.push_back(field("keyword", Kind::String, "", {"Typed exactly, it puts the device first, e.g. 'of'",
+                                                             "Tam olarak yazılınca cihazı en üste getirir, ör. 'of'"}));
+        s.add(std::move(d));
+    }
     {
         auto d = def(keys::kCommands, Kind::ObjectList, Value::Objects{}, {"Custom commands", "Özel komutlar"},
                      {"Your own commands, used inside the Kamil window: found by name or by their 'keyword' in the search, and run with "
@@ -385,24 +426,6 @@ Schema build() {
         open.fields.push_back(field("branch", Kind::String, "", {"Git branch the repository should be on, e.g. develop",
                                                                "Deponun olması gereken git dalı, ör. develop"}));
         d.fields.push_back(std::move(open));
-        s.add(std::move(d));
-    }
-    {
-        auto d = def(keys::kTeamViewer, Kind::ObjectList, Value::Objects{}, {"TeamViewer devices", "TeamViewer cihazları"},
-                     {"Computers you connect to with TeamViewer: 'tw' lists them, 'tw office' filters, and the name finds them in the "
-                      "normal search too. Enter connects; Ctrl+K: file transfer, copy the ID, save or delete the password. Passwords "
-                      "are never written here: 'Save password' asks in a Windows dialog and keeps it in the Windows Credential Manager. "
-                      "Devices of your TeamViewer account with Easy Access need no password",
-                      "TeamViewer ile bağlandığınız bilgisayarlar: 'tw' hepsini listeler, 'tw ofis' süzer, adı normal aramada da bulur. "
-                      "Enter bağlanır; Ctrl+K: dosya aktarımı, ID'yi kopyala, şifreyi kaydet ya da sil. Şifre buraya asla yazılmaz: "
-                      "'Şifreyi kaydet' bir Windows penceresinde sorar ve Windows Kimlik Bilgisi Yöneticisi'nde saklar. TeamViewer "
-                      "hesabınızdaki Kolay Erişim'li cihazlar şifre istemez"});
-        d.fields.push_back(field("name", Kind::String, "", {"Shown in the search, e.g. 'Office'; empty: the ID", "Aramada görünen ad, ör. 'Ofis'; boş: ID"}));
-        d.fields.push_back(field("id", Kind::String, "", {"TeamViewer ID, e.g. '123 456 789' (spaces allowed)",
-                                                       "TeamViewer ID'si, ör. '123 456 789' (boşluk olabilir)"},
-                                 true));
-        d.fields.push_back(field("keyword", Kind::String, "", {"Typed exactly, it puts the device first, e.g. 'of'",
-                                                             "Tam olarak yazılınca cihazı en üste getirir, ör. 'of'"}));
         s.add(std::move(d));
     }
     return s;

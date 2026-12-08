@@ -118,16 +118,22 @@ appearance:
   conan: true
   conan_home: ''             # empty: %CONAN_USER_HOME%\.conan, else %USERPROFILE%\.conan
 )"},
-    {"teamviewer", "TeamViewer", "TeamViewer",
-     R"(Saved TeamViewer devices: `tw` lists them, `tw office` filters, the name alone finds them too. `tw 123 456 789` connects to any ID.
-- `Enter` connects; `Ctrl+K`: file transfer, copy ID, save / change / delete the password.
-- Passwords are never in `settings.yaml`: **Save password…** asks in a Windows dialog and keeps it in the Windows Credential Manager. Devices of your TeamViewer account with Easy Access need none.)",
-     R"(Kayıtlı TeamViewer cihazları: `tw` listeler, `tw ofis` süzer, yalnız adı da bulur. `tw 123 456 789` herhangi bir ID'ye bağlanır.
-- `Enter` bağlanır; `Ctrl+K`: dosya aktarımı, ID'yi kopyala, şifreyi kaydet / değiştir / sil.
-- Şifre `settings.yaml`'a asla yazılmaz: **Şifreyi kaydet…** bir Windows penceresinde sorar ve Windows Kimlik Bilgisi Yöneticisi'nde saklar. TeamViewer hesabınızdaki Kolay Erişim'li cihazlar şifre istemez.)",
-     R"(teamviewer:
-  - { name: Office, id: '123 456 789', keyword: of }
-  - { name: Test bench, id: '987 654 321' }
+    {"remote", "Remote connections: TeamViewer and Remote Desktop", "Uzak bağlantılar: TeamViewer ve Uzak Masaüstü",
+     R"(Computers in your LAN by IP address or name, offline: `tw` lists them for TeamViewer, `rdp` for Windows Remote Desktop, `tw office` filters, the name alone finds them too.
+- With `remote.lan`, the last octet is enough: `tw 50` is 192.168.1.50, `rdp 2.50` is 192.168.2.50 (one result per prefix), also for addresses that are not saved.
+- `Enter` connects; `Ctrl+K`: the other way, TeamViewer file transfer, full screen, copy the address, the TeamViewer password.
+- Passwords are never in `settings.yaml`: **Save TeamViewer password…** asks in a Windows dialog and keeps it in the Windows Credential Manager; Remote Desktop keeps its own with **Remember me**.
+- TeamViewer by IP needs *Incoming LAN connections: accept* on the other computer.)",
+     R"(Yerel ağdaki bilgisayarlara IP adresi ya da adla, internetsiz: `tw` TeamViewer için, `rdp` Windows Uzak Masaüstü için listeler, `tw ofis` süzer, yalnız adı da bulur.
+- `remote.lan` varsa son oktet yeter: `tw 50` 192.168.1.50, `rdp 2.50` 192.168.2.50 olur (her önek için bir sonuç); kayıtlı olmayan adresler için de.
+- `Enter` bağlanır; `Ctrl+K`: öbür yol, TeamViewer dosya aktarımı, tam ekran, adresi kopyala, TeamViewer şifresi.
+- Şifre `settings.yaml`'a asla yazılmaz: **TeamViewer şifresini kaydet…** bir Windows penceresinde sorar ve Windows Kimlik Bilgisi Yöneticisi'nde saklar; Uzak Masaüstü kendininkini **Beni hatırla** ile saklar.
+- IP ile TeamViewer için karşı bilgisayarda *Gelen LAN bağlantıları: kabul et* açık olmalı.)",
+     R"(remote:
+  lan: ['192.168.1.', '10.0.5.']
+  devices:
+    - { name: Office, host: 50, keyword: of }          # 192.168.1.50, TeamViewer
+    - { name: Build server, host: buildpc, with: rdp }  # computer name, Remote Desktop
 )"},
     {"commands", "Your own commands", "Kendi komutların",
      R"(Commands you define are results like any other; `keyword` puts one first, `hotkey` runs it while Kamil is open.
