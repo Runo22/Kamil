@@ -1460,6 +1460,12 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KAMIL_PREVIEW_READY:
             on_file_preview(std::unique_ptr<FilePreview>(reinterpret_cast<FilePreview*>(lp)));
             return 0;
+        case WM_KAMIL_PROJECT_READY:
+            on_project_ready(std::unique_ptr<ProjectView>(reinterpret_cast<ProjectView*>(lp)));
+            return 0;
+        case WM_KAMIL_FILES_CHECKED:
+            on_files_checked(std::unique_ptr<FileChecks>(reinterpret_cast<FileChecks*>(lp)));
+            return 0;
         case WM_KAMIL_DIR_LISTED:
             on_dir_listed(std::unique_ptr<DirListing>(reinterpret_cast<DirListing*>(lp)));
             return 0;

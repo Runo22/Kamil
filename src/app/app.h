@@ -83,6 +83,18 @@ struct ProjectView {
     std::wstring target_name() const;
 };
 
+// Reads CMakePresets.json, the codemodel and the serial ports: disk and SetupAPI, so the launcher
+// calls it off the UI thread (App::project_view_cached). `choice`: what the user picked for `root`.
+ProjectView build_project_view(const std::wstring& root, const ProjectChoice& choice, const std::string& default_args,
+                               const std::vector<ComPort>& ports);
+
+// Whether frequently used files still exist, checked off the UI thread.
+struct FileState {
+    bool exists = false;
+    bool is_dir = false;
+};
+using FileChecks = std::vector<std::pair<std::wstring, FileState>>;
+
 // Expands %VARIABLES% in a path.
 std::wstring expand_env(const std::wstring& raw);
 
@@ -237,6 +249,9 @@ private:
 
     // Projects (app_projects.cpp)
     const ProjectView& project_view(const std::wstring& root, bool fresh = false);
+    // While drawing: the last known view (nullptr if none yet); a stale one is rebuilt in the background.
+    const ProjectView* project_view_cached(const std::wstring& root);
+    void on_project_ready(std::unique_ptr<ProjectView> view);
     void invalidate_project(const std::wstring& root);
     std::vector<Item> project_actions(const Item& repo);
     bool run_project_action(const Item& repo, const std::wstring& action);
@@ -282,6 +297,8 @@ private:
     std::vector<RepoInfo> repos_;
     std::unordered_map<std::wstring, ProjectView> projects_;
     mutable std::unordered_map<std::wstring, bool> cmake_dirs_;  // folder -> is a CMake project root
+    std::unordered_map<std::wstring, ULONGLONG> project_pending_;  // root -> tick of the background build
+    ULONGLONG projects_invalidated_at_ = 0;
     ProjectStateStore project_state_;
     std::vector<ComPort> com_ports_;
     bool com_ports_stale_ = true;
@@ -333,6 +350,13 @@ private:
     std::wstring browse_pending_;               // folded folder being listed in the background
     std::unordered_map<std::wstring, FilePreview> file_previews_;  // by path; refreshed when older than 10 s
     std::unordered_map<std::wstring, ULONGLONG> preview_pending_;  // path -> tick of the request
+    std::wstring preview_next_;                 // waits for a free reader (only the latest request)
+    size_t preview_reads() const;               // reads running (not hung)
+    void start_preview_read(const std::wstring& path);
+    std::unordered_map<std::wstring, FileState> file_states_;  // frequent files (empty search), by path
+    ULONGLONG file_check_started_ = 0;          // tick of the running check, 0: none
+    void check_frequent_files(std::vector<std::wstring> paths);
+    void on_files_checked(std::unique_ptr<FileChecks> checks);
     ULONGLONG clip_changed_at_ = 0;             // last WM_CLIPBOARDUPDATE
     bool clip_dirty_ = false, clip_used_ = false;
     std::optional<Item> clip_item_;             // the copied path as a result

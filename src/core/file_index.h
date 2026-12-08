@@ -54,6 +54,8 @@ public:
     bool is_indexed_dir(std::wstring_view path) const;
     // True when `path` lies under one of the roots (changes there are relevant at all).
     bool under_root(std::wstring_view path) const;
+    // The entry of a full path (folded compare), if it is in the index: no disk access.
+    std::optional<uint32_t> lookup(std::wstring_view path) const { return find_entry(path); }
 
     // Disk cache: the index is shown right after start, before the rescan finishes. The hash of
     // roots + options is stored; a cache built with other settings is not loaded.
