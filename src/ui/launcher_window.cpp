@@ -1261,8 +1261,16 @@ void LauncherWindow::render() {
 
     // ---- search box
     IDWriteFactory* dw = renderer_.dwrite();
-    // Leading icon (22 DIP box): a magnifier.
-    {
+    // Leading icon (22 DIP box): a magnifier; on the F1 page a back arrow and the page title
+    // (typing there goes back to the search).
+    const bool help = mode_ == Mode::Help;
+    if (help) {
+        const float lx = x0 + 18.f, cy = y0 + input_h_ / 2.f;
+        brush->SetColor(pal_.text_secondary);
+        dc->DrawLine(D2D1::Point2F(lx + 3.f, cy), D2D1::Point2F(lx + 19.f, cy), brush.Get(), 1.8f, round_cap());
+        dc->DrawLine(D2D1::Point2F(lx + 3.f, cy), D2D1::Point2F(lx + 10.f, cy - 7.f), brush.Get(), 1.8f, round_cap());
+        dc->DrawLine(D2D1::Point2F(lx + 3.f, cy), D2D1::Point2F(lx + 10.f, cy + 7.f), brush.Get(), 1.8f, round_cap());
+    } else {
         const float lx = x0 + 18.f, cy = y0 + input_h_ / 2.f;
         brush->SetColor(pal_.text_tertiary);
         const float r = 6.2f, cx = lx + 9.5f, ccy = cy - 1.5f;
@@ -1299,8 +1307,20 @@ void LauncherWindow::render() {
         const std::wstring hint = mode_ == Mode::Input ? placeholder_
                                                        : std::wstring(loc(L"Search apps, projects, files or commands…",
                                                                           L"Uygulama, proje, dosya veya komut ara…"));
-        draw_line_edit(dc, brush.Get(), edit_, &input_scroll_, fmt_input_.Get(), D2D1::RectF(text_x, y0, text_x + text_w, y0 + input_h_), hint,
-                       mode_ != Mode::Actions);
+        if (help) {
+            const std::wstring title = loc(L"Shortcuts", L"Kısayollar");
+            ComPtr<IDWriteTextLayout> tl;
+            if (dw) dw->CreateTextLayout(title.c_str(), static_cast<UINT32>(title.size()), fmt_input_.Get(), text_w, input_h_, &tl);
+            if (tl) {
+                DWRITE_TEXT_METRICS m{};
+                tl->GetMetrics(&m);
+                brush->SetColor(pal_.text);
+                dc->DrawTextLayout(D2D1::Point2F(text_x, y0 + (input_h_ - m.height) / 2.f), tl.Get(), brush.Get());
+            }
+        } else {
+            draw_line_edit(dc, brush.Get(), edit_, &input_scroll_, fmt_input_.Get(), D2D1::RectF(text_x, y0, text_x + text_w, y0 + input_h_),
+                           hint, mode_ != Mode::Actions);
+        }
     }
 
     // ---- results
