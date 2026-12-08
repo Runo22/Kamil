@@ -191,3 +191,15 @@ Hepsi offline ve geliştirici odaklı:
     ayrıştırıcı yeter.
   - Pahalı kısım: ekrandan renk alma. Büyüteçli bir katman pencere, ekran görüntüsü ve monitör başına DPI gerekir.
   - Sahibin zaten bir renk seçici uygulaması var. Ekrandan alma pahalı görünürse yapılmaz.
+- **Ayarlar arayüzü** (ileride yeniden değerlendirilecek; şimdilik `settings.yaml` ile devam):
+  - Bugün `settings.yaml` hiç yeniden yazılmaz; yeni ayarlar yalnız `settings.example.yaml` ve **Kamil: Yardım**'da
+    görünür. Dosyada olmayan ayar varsayılan değerini alır.
+  - Kolay kısım: şema (`settings_schema.cpp`) her ayarın adını, türünü, iki dildeki açıklamasını ve varsayılanını
+    zaten tutuyor; arayüz bundan üretilebilir.
+  - Zor kısım: değişikliği `settings.yaml`'a yorumları ve düzeni bozmadan geri yazmak. Bugün hiç yazıcı yok;
+    `bölüm:` / `  anahtar:` satırını bulup değeri değiştiren (yoksa bölümün altına ekleyen) küçük bir yamacı gerekir.
+  - Önerilen yol (ucuz, 1–2 oturum): **Kamil: Ayarlar** launcher'ın içinde açılır. Ayarlar aranabilir satırlar
+    olarak listelenir, varsayılandan farklı olanlar işaretlenir. `Enter` açık/kapalı ayarları değiştirir, seçenekli
+    ayarlarda sıradakine geçer. Liste ve nesne ayarları (kısayollar, takma adlar) için `settings.yaml` o satırda açılır.
+  - Önerilmeyen yol: ayrı bir ayar penceresi. Metin kutusu ve açılır liste gibi kontrolleri Direct2D ile sıfırdan
+    yazmak gerekir (3+ oturum).
