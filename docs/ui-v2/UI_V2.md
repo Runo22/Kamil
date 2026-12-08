@@ -28,7 +28,7 @@ Raycast v2'nin düzeni örnek alındı (aynısı değil). Ölçüler Raycast'in 
 | 6 | **Eylem paneli** (`Ctrl+K`) | listeyi değiştirir | sonuçların üstünde yüzen panel (360 genişlik); ayırıcılı bölümler; her tuş ayrı kutuda; arama alanı altta; önizleme açıkken solda, kapalıyken sağda |
 | 7 | **Satır** | başlık üstte, alt başlık altta; sağda `Alt+n` | başlık + alt başlık tek satırda; sağda etiketler (dal, değişiklik, preset), **takma ad çipi**, öğe türü |
 | 8 | **Seçim** | vurgu renginde %26 dolgu, köşe 6 | nötr %10 ön plan dolgusu, köşe 8; vurgu rengi eşleşen harflerde kalır |
-| 9 | **Bölüm başlıkları** | yok | boş aramada "Sık kullanılanlar" (review sonrası; ilk adı "Muhtemelen şimdi"di) / "Son kullanılanlar"; aramada tek "Sonuçlar" + sayı (öğrenen sıralama bozulmaz) |
+| 9 | **Bölüm başlıkları** | yok | boş aramada "Sık kullanılanlar" (review sonrası; ilk adı "Muhtemelen şimdi"di) / "Son kullanılanlar"; aramada başlık yok; "Sonuçlar" + sayı yalnız dönüşüm kartının altında ya da tür filtresi açıkken (öğrenen sıralama bozulmaz) |
 | 10 | **Başlık ipucu** | yok | seçime göre "Tamamla Tab" ya da "Göz at \" (ilk adı "İçine gir"di; argo çağrıştırdığı için değişti) |
 | 11 | **Kapsam çipi** | yok | klasörde gezinirken / girdi isterken başlıkta çip + solda geri oku |
 | 12 | **F1 kısayol sayfası** | yok | seçili öğenin kısayolları en üstte, sonra Genel / Gezinme / Görünüm |
@@ -130,6 +130,34 @@ Her şey bitip yeni özellikler de eklenince UI'ı ve özellikleri test eden age
   dönüşüm kartı en üstte) ondan daha iyiyse değişebilir; değilse geri dönülür. Review bunu özellikle değerlendirsin.
 - `\` ipucunun adı "İçine gir"di; argo çağrıştırdığı için "Göz at" oldu. Başka metinlerde de benzer çağrışım
   varsa review yakalasın.
+
+### Review sonrası yapılanlar (2026-12-08)
+
+Ayrıntılı bulgular: [REVIEW.md](REVIEW.md).
+
+- **Hatalar:** dönüşüm yanlış pozitifleri, kartın seçimi alması (yalnız güçlü eşleşmede), yazarken pencerenin
+  zıplaması, önizlemedeyken Ctrl+K paneli, alt klasörlerde sürücü ikonu, `remember_query` filtresi, "… 2022'da aç".
+- **UI thread:** boş aramadaki dosya kontrolü ve alt çubuktaki proje bilgisi (preset, hedef, COM) arka planda;
+  önizleme en fazla iki okuma iş parçacığı kullanır.
+- **Alt ve F1:** Alt ipuçları 200 ms sonra çıkar (hızlı Alt+B'de yanıp sönmez). F1 sayfasında "← Kısayollar" başlığı,
+  Ctrl Home End, Ctrl Shift P ve kullanıcının `commands:` kısayolları var. Alt tuşları sayfadan çıkıp çalışır; panelden
+  açıldıysa Esc panele döner. Alt çubukta `[F1] kısayollar` ipucu.
+- **Görünüm:**
+  - Dağınık harf eşleşmeleri (`httpcloud3steam…`) dosya sonuçlarından düşer.
+  - Yollarda `~\` kullanılır. Önizleme açıkken dosyanın klasör adı görünür.
+  - Eylem panelinde preset bir kez, başlıkta yazar ("Proje · x64-debug").
+  - Önizleme ayrıntıları ince çizgilerle ayrılır.
+  - Dönüşümlerde birime göre hassasiyet (29,92 inHg, 1013 hPa) ve belirgin ok.
+- **Bilerek yapılmayanlar:**
+  - `Alt+B Build · Alt+D Debug` alt çubukta hep görünmüyor; Alt basılı tutunca çıkıyor (sahibin kararı).
+  - Döviz, ağır akrilik arka plan ve son sorguyu hatırlama eklenmedi.
+- **Açık kalanlar** (istenirse):
+  - Proje önizlemesine son build sonucu ve son commit'ler.
+  - Satırdaki çiplerle alt çubuğun aynı bilgiyi göstermesi.
+  - Açık temada dosya ikonunun silik görünmesi.
+  - Ortadan kısaltılan yollar.
+  - Yeni birimler (bayt, süre).
+  - 100% / 150% ölçekte deneme: test ekranı 300%'de kaldı.
 
 ## Daha sonra düşünülebilecek özellikler
 
