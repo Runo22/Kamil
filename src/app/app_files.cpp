@@ -562,8 +562,14 @@ Item App::make_file_item(const std::wstring& path, bool is_dir, bool probe) cons
     it.path = path;
     it.icon_source = path;
     const std::wstring ext = lower_ext(path);
-    if (is_dir) it.icon_key = L"icon:folder";
-    else if (!own_icon(ext)) it.icon_key = L"icon:ext" + (ext.empty() ? std::wstring(L"-none") : ext);  // one icon per type
+    // Folders share one icon. A drive or share root ("C:", "\\server\share") has its own: cached as
+    // the folder icon, it turned every folder into a drive after browsing "C:\".
+    const bool root = !p.has_relative_path() || (path.starts_with(L"\\\\") && !p.relative_path().has_parent_path());
+    if (is_dir) {
+        if (!root) it.icon_key = L"icon:folder";
+    } else if (!own_icon(ext)) {
+        it.icon_key = L"icon:ext" + (ext.empty() ? std::wstring(L"-none") : ext);  // one icon per type
+    }
     it.prepare();
     return it;
 }
