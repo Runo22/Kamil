@@ -179,6 +179,9 @@ Hepsi offline ve geliştirici odaklı:
   listeler. `tw` / `rdp` yolu zorlar; son oktet kısaltması (`ip 50`). Ayrıntı: README "Uzak bağlantılar".
   - Denendi (127.0.0.x ile): Uzak Masaüstü açıldı, paylaşılan klasör açıldı, Enter son yolu hatırladı.
     Denenmedi: TeamViewer'ın IP ile bağlanması ve şifre kaydetme (sahibi deneyecek).
+  - TeamViewer şifresi: kayıtlıysa `--Password` ile verilir, TeamViewer'ın şifre penceresi açılmamalı. Kamil başka
+    programın penceresine yazmaz. Yine de pencere çıkarsa `--PasswordB64` (şifrenin Base64'ü) denenecek; seçenek
+    TeamViewer 15.84'te var (`PasswordB64,B`).
 - **Önizlemeyi (Ctrl+I) daha çok kullanılır yapmak**: sahip önizlemeyi kullanışlı buldu.
   - Bugün: `appearance.preview: true` ile her açılışta açık gelir. `Ctrl+I` yalnız Kamil kapanana kadar açıp kapatır,
     seçim kaydedilmez.
