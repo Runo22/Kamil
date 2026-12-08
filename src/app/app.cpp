@@ -12,6 +12,7 @@
 #include <sstream>
 
 #include "../res/resource.h"
+#include "kamil_version.h"
 #include "app/action_item.h"
 #include "core/hotkey.h"
 #include "core/i18n.h"
@@ -20,15 +21,10 @@
 #include "core/settings_schema.h"
 #include "core/text.h"
 #include "core/units.h"
+#include "platform/install.h"
 #include "platform/process.h"
 #include "platform/system_theme.h"
 
-#ifndef KAMIL_VERSION
-#define KAMIL_VERSION "dev"
-#endif
-#ifndef KAMIL_COMMIT
-#define KAMIL_COMMIT ""
-#endif
 
 namespace kamil {
 
@@ -125,7 +121,7 @@ App::~App() = default;
 // ---------------------------------------------------------------------------------------------
 // Startup
 
-int App::run(HINSTANCE instance, bool autostart) {
+int App::run(HINSTANCE instance, bool autostart, bool after_install) {
     instance_ = instance;
     paths_ = resolve_paths();
     set_language(system_language());  // until settings.yaml is read; also the language of a new settings.yaml
@@ -208,6 +204,7 @@ int App::run(HINSTANCE instance, bool autostart) {
     std::error_code settings_ec;
     const bool existing_user = std::filesystem::exists(paths_.settings_file(), settings_ec);
     ensure_config_files();
+    refresh_install_offer();  // before the first rebuild_items (reload_settings)
     reload_settings(true);
     announce_update(existing_user);
 
@@ -215,7 +212,13 @@ int App::run(HINSTANCE instance, bool autostart) {
     apps_provider_.scan_async(hwnd_);
     SetTimer(hwnd_, kTimerRescanApps, kRescanIntervalMs, nullptr);
 
-    if (!autostart && hotkey_ok_ && !crashed_last_time_)
+    if (after_install) {
+        remove_install_leftovers(paths_.exe);
+        notify(fmt(loc(L"Kamil {} installed", L"Kamil {} kuruldu"), widen(KAMIL_VERSION)),
+               fmt(loc(L"Running from {}. Press {} to open it.", L"{} konumundan çalışıyor. Açmak için {} tuşlarına basın."),
+                   paths_.exe.parent_path().wstring(), hotkey_display(hotkey_text_)),
+               Tray::Balloon::Info);
+    } else if (!autostart && hotkey_ok_ && !crashed_last_time_)
         notify(loc(L"Kamil is running", L"Kamil çalışıyor"),
                fmt(loc(L"Press {} to open it.", L"Açmak için {} tuşlarına basın."), hotkey_display(hotkey_text_)), Tray::Balloon::Info);
 
@@ -352,7 +355,8 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
     set_language(lang);
     if (touched(keys::kHotkey)) register_hotkey(s.get_string(keys::kHotkey));
     if (touched(keys::kCommands) || touched(keys::kHotkey)) load_user_commands(s);
-    if (touched(keys::kStartWithWindows) && !paths_.portable) set_autostart(s.get_bool(keys::kStartWithWindows), paths_.exe);
+    // The installed copy when there is one: a build run from its build folder does not take over.
+    if (touched(keys::kStartWithWindows) && !paths_.portable) set_autostart(s.get_bool(keys::kStartWithWindows), autostart_exe());
 
     LauncherStyle style;
     style.width = static_cast<int>(s.get_int(keys::kWidth));
@@ -513,6 +517,8 @@ void App::rebuild_items() {
         it.prepare();
         items.push_back(std::move(it));
     }
+    make_install_item();
+    if (install_item_) items.push_back(*install_item_);  // also found by "kur", "upgrade", ...
     add_user_command_items(items);
     if (store_.current()->get_bool(keys::kKnownFolders)) add_known_folder_items(items);
     add_bookmark_items(items);
@@ -577,6 +583,7 @@ void App::run_query(const std::wstring& query) {
             plain_search = true;
         }
         if (trim(std::wstring_view(query)).empty()) add_clipboard_hit(hits);
+        if (plain_search) add_install_hit(hits);
     }
     QueryPerformanceCounter(&t1);
     QueryPerformanceFrequency(&freq);
@@ -621,9 +628,13 @@ void App::run_query(const std::wstring& query) {
     std::vector<ListSection> sections;
     if (trim(std::wstring_view(query)).empty()) {
         size_t start = 0;
-        if (!hits.empty() && clip_item_ && hits.front().item == &*clip_item_) {
-            sections.push_back({0, loc(L"Copied path", L"Kopyalanan yol")});
-            start = 1;
+        if (hits.size() > start && install_item_ && hits[start].item == &*install_item_) {
+            sections.push_back({start, loc(L"New build", L"Yeni build")});
+            ++start;
+        }
+        if (hits.size() > start && clip_item_ && hits[start].item == &*clip_item_) {
+            sections.push_back({start, loc(L"Copied path", L"Kopyalanan yol")});
+            ++start;
         }
         const size_t split = order_recent(hits, usage_, start, 5);
         if (split > start) sections.push_back({start, loc(L"Frequently used", L"Sık kullanılanlar")});
@@ -700,6 +711,10 @@ void App::on_activate(const Item& item, LaunchMode mode) {
 }
 
 void App::run_command(const std::wstring& id) {
+    if (id == L"install") {
+        run_install();
+        return;
+    }
     if (id == L"spell") {
         open_spell(read_clipboard_text(hwnd_));
         return;

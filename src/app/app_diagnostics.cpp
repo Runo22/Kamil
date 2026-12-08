@@ -6,18 +6,14 @@
 #include <sstream>
 
 #include "app/app.h"
+#include "kamil_version.h"
 #include "core/i18n.h"
 #include "core/log.h"
 #include "core/settings_schema.h"
 #include "core/text.h"
 #include "platform/crash.h"
+#include "platform/install.h"
 
-#ifndef KAMIL_VERSION
-#define KAMIL_VERSION "dev"
-#endif
-#ifndef KAMIL_COMMIT
-#define KAMIL_COMMIT ""
-#endif
 
 namespace kamil {
 
@@ -79,6 +75,15 @@ void App::write_diagnostics() {
     out << L"[Kamil]\n";
     line(L"Version", widen(KAMIL_VERSION) + (std::string_view(KAMIL_COMMIT).empty() ? L"" : L" (" + widen(KAMIL_COMMIT) + L")"));
     line(L"Executable", paths_.exe.wstring());
+    {
+        const auto installed = installed_exe_path();
+        std::error_code ec;
+        std::wstring text = installed.wstring();
+        if (!std::filesystem::is_regular_file(installed, ec)) text += L"  (not installed)";
+        else if (same_file(paths_.exe, installed)) text += L"  (this one)";
+        else if (const auto v = exe_file_version(installed)) text += L"  (" + widen(v->to_string()) + L")";
+        line(L"Installed copy", text);
+    }
     line(L"Windows", registry_text(L"ProductName") + L" " + registry_text(L"DisplayVersion") + L" build " + registry_text(L"CurrentBuild"));
     line(L"Running as administrator", yes_no(elevated()));
     line(L"UI language", language() == Lang::Tr ? L"Turkish" : L"English");
