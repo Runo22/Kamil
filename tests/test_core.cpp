@@ -86,6 +86,27 @@ TEST(fuzzy_multi_token) {
     CHECK_EQ(pos.size(), 7u);
 }
 
+TEST(fuzzy_scattered) {
+    auto scattered = [](const wchar_t* q, const wchar_t* name) {
+        FuzzyMatcher m(q);
+        std::vector<uint16_t> pos;
+        const std::wstring folded = fold(name);
+        if (!m.match(name, folded, &pos)) return false;
+        return m.scattered(name, folded, pos);
+    };
+    CHECK(scattered(L"1013 hpa", L"httpcloud3steamusercontentcomugc1010436537646"));
+    CHECK(scattered(L"120 kt", L"AC_180626-203635_O_ks_mclaren_650_gt3_ks_silverstone"));
+    CHECK(scattered(L"120 kt", L"CheckPoint_54142_7e40a000_16864d2.png"));
+    CHECK(!scattered(L"lw", L"launcher_window.cpp"));
+    CHECK(!scattered(L"lwin", L"launcher_window.cpp"));
+    CHECK(!scattered(L"indow", L"launcher_window.cpp"));
+    CHECK(!scattered(L"ndo unch", L"launcher_window.cpp"));
+    CHECK(!scattered(L"120 kt", L"flight_120kt.log"));
+    CHECK(!scattered(L"readme", L"README.md"));
+    CHECK(!scattered(L"vsc", L"Visual Studio Code"));
+    CHECK(!scattered(L"ui v2", L"UI_V2.md"));
+}
+
 TEST(fuzzy_camel_case) {
     CHECK(*score(L"ss", L"SensorSuite") > *score(L"ss", L"Classic Shell"));
 }

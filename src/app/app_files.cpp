@@ -651,6 +651,10 @@ void App::add_file_hits(const std::wstring& query, std::vector<Hit>& hits) {
                                     usage_.affinity(folded_query, item.key, search_options_.now_unix));
         Hit hit{&item, score, {}};
         matcher.match(item.title, item.title_folded, &hit.positions);
+        if (matcher.scattered(item.title, item.title_folded, hit.positions)) {  // letters picked from all over the name
+            query_items_.pop_back();
+            continue;
+        }
         // A bookmarked file is listed once, under the bookmark's name.
         if (!add_unique_hit(hits, std::move(hit))) query_items_.pop_back();
     }

@@ -377,7 +377,8 @@ std::vector<Item> App::project_actions(const Item& repo) {
     const std::wstring preset = v.preset_name();
     const std::wstring target = v.target_name();
     const std::wstring problem = v.problem.empty() ? std::wstring() : L"⚠ " + v.problem;
-    // Subtitles: "<preset>     <what happens>     <arguments>", separated by space, not by dots.
+    // Subtitles: "<what happens>     <arguments>", separated by space, not by dots. The preset is in
+    // the section heading ("Project · x64-debug"); only runs of other presets name theirs.
     auto sub = [&](std::initializer_list<std::wstring> parts) {
         std::wstring out;
         for (const auto& p : parts) {
@@ -389,19 +390,18 @@ std::vector<Item> App::project_actions(const Item& repo) {
     };
 
     list.push_back(make_action(L"proj-configure", L"Configure", {}, kGlyphRefresh,
-                               sub({preset, fmt(loc(L"CMake configure in {}", L"{}'da CMake configure"), vs_label)})));
-    list.push_back(make_action(L"proj-build", L"Build", devenv, kGlyphPlay, sub({preset, vs_label + L" Build All"})));
+                               fmt(loc(L"CMake configure in {}", L"{}'da CMake configure"), vs_label)));
+    list.push_back(make_action(L"proj-build", L"Build", devenv, kGlyphPlay, vs_label + L" Build All"));
     list.push_back(make_action(L"proj-debug", L"Debug " + target, devenv, kGlyphPlay,
                                !problem.empty() ? problem
-                                                : sub({preset,
-                                                       store_.current()->get_bool(keys::kBuildBeforeDebug)
+                                                : sub({store_.current()->get_bool(keys::kBuildBeforeDebug)
                                                            ? fmt(loc(L"build in {} → start → attach", L"{}'da derle → başlat → bağlan"), vs_label)
                                                            : fmt(loc(L"start → attach {}", L"başlat → {} bağlan"), vs_label),
                                                        v.args})));
     list.push_back(make_action(L"proj-run", fmt(loc(L"Run {}", L"Çalıştır {}"), target), file_exists(v.exe) ? v.exe.wstring() : std::wstring(),
                                kGlyphPlay,
                                !problem.empty() ? problem
-                                                : sub({preset, file_exists(v.exe) ? ago(v.exe) : std::wstring(loc(L"not built", L"derlenmemiş")), v.args})));
+                                                : sub({file_exists(v.exe) ? ago(v.exe) : std::wstring(loc(L"not built", L"derlenmemiş")), v.args})));
     list.push_back(make_action(L"pick-preset", L"Preset: " + (preset.empty() ? L"—" : preset), {}, kGlyphPreset,
                                fmt(v.preset_guessed ? loc(L"{} presets, the one configured last in VS", L"{} preset, VS'te son configure edilen")
                                                     : loc(L"{} presets, chosen in Kamil: selected in VS before each job", L"{} preset, Kamil'de seçilen: her işten önce VS'te seçilir"),
@@ -428,9 +428,9 @@ std::vector<Item> App::project_actions(const Item& repo) {
                                        sub({widen(v.presets[i].name), ago(exe)})));
         }
     }
-    list.push_back(make_action(L"proj-rebuild", L"Rebuild", devenv, kGlyphRefresh, sub({preset, vs_label + L" Rebuild All"})));
+    list.push_back(make_action(L"proj-rebuild", L"Rebuild", devenv, kGlyphRefresh, vs_label + L" Rebuild All"));
     list.push_back(make_action(L"proj-reconfigure", loc(L"Delete cache and reconfigure", L"Önbelleği sil ve yeniden yapılandır"), {}, kGlyphRefresh,
-                               sub({preset, vs_label + L" Delete Cache and Reconfigure"})));
+                               vs_label + L" Delete Cache and Reconfigure"));
     return list;
 }
 

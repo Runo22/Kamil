@@ -43,7 +43,8 @@ struct ConversionOptions {
 // Recognizes `query` as a conversion; nullopt for anything else (the search goes on as usual).
 std::optional<Conversion> convert(std::wstring_view query, const ConversionOptions& options = {});
 
-// "222.24" / "222,24": at most 6 significant decimals, trailing zeros dropped.
-std::wstring format_number(double value, bool decimal_comma);
+// "222.24" / "222,24": at most 6 significant digits (and `max_decimals` decimals if >= 0),
+// trailing zeros dropped.
+std::wstring format_number(double value, bool decimal_comma, int max_decimals = -1);
 
 }  // namespace kamil

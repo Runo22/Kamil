@@ -19,6 +19,13 @@ public:
     explicit FuzzyMatcher(std::wstring_view query);
 
     bool empty() const noexcept { return tokens_.empty(); }
+
+    // A match spread over the name in pieces: "hpa" in "httpcloud3steam...", "120 kt" in
+    // "AC_180626-203635_O_ks_mclaren". Numbers must appear whole ("120", not 1 + 20). Otherwise
+    // each token found as one substring is fine, and so are pieces at word starts ("lw" ->
+    // launcher_window); two or more pieces starting mid-word make it scattered. `positions` as
+    // returned by match() for the same candidate.
+    bool scattered(std::wstring_view original, std::wstring_view folded, const std::vector<uint16_t>& positions) const;
     uint64_t mask() const noexcept { return mask_; }
     const std::wstring& folded_query() const noexcept { return folded_query_; }
 
