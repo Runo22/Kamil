@@ -168,3 +168,16 @@ Hepsi offline ve geliştirici odaklı:
 - **Pano geçmişi**: son kopyalananlar; şifre yöneticilerinden gelenler hariç.
 - **Metin parçacıkları (snippets)**: sık yazılan komutlar, COM ayarları, şablonlar.
 - TASARIM.md'de planlanıp henüz yazılmayanlar: süreç sonlandırma (`kill`), COM port listesi / takılınca bildirim, LAN paylaşımları.
+
+### Sahibin istekleri (2026-12-08, sıradaki adım adayları)
+
+- **TeamViewer bağlantıları (`tw`)**: kayıtlı bilgisayarlara tek adımda bağlanmak. Örnek: `tw ofis` + `Enter`.
+  - Listeyi `settings.yaml` tutar: ad, TeamViewer ID.
+  - Bağlantı TeamViewer'ın kendi komut satırıyla açılır: `TeamViewer.exe -i <ID>`.
+  - Şifre düz metin olarak yaml'a yazılmamalı. Windows Kimlik Bilgisi Yöneticisi (DPAPI) ya da TeamViewer'ın kendi
+    kayıtlı bilgisayarlar / güvenilir cihaz özelliği kullanılmalı.
+- **Renk seçici**: yalnız maliyetli değilse.
+  - Ucuz kısım: `#FF8800` ya da `rgb(255,136,0)` yazınca dönüşüm kartı HEX / RGB / HSL gösterir. `units.cpp`'ye birkaç
+    ayrıştırıcı yeter.
+  - Pahalı kısım: ekrandan renk alma. Büyüteçli bir katman pencere, ekran görüntüsü ve monitör başına DPI gerekir.
+  - Sahibin zaten bir renk seçici uygulaması var. Ekrandan alma pahalı görünürse yapılmaz.
