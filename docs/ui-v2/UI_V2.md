@@ -28,7 +28,7 @@ Raycast v2'nin düzeni örnek alındı (aynısı değil). Ölçüler Raycast'in 
 | 6 | **Eylem paneli** (`Ctrl+K`) | listeyi değiştirir | sonuçların üstünde yüzen panel (360 genişlik); ayırıcılı bölümler; her tuş ayrı kutuda; arama alanı altta; önizleme açıkken solda, kapalıyken sağda |
 | 7 | **Satır** | başlık üstte, alt başlık altta; sağda `Alt+n` | başlık + alt başlık tek satırda; sağda etiketler (dal, değişiklik, preset), **takma ad çipi**, öğe türü |
 | 8 | **Seçim** | vurgu renginde %26 dolgu, köşe 6 | nötr %10 ön plan dolgusu, köşe 8; vurgu rengi eşleşen harflerde kalır |
-| 9 | **Bölüm başlıkları** | yok | boş aramada "Muhtemelen şimdi" / "Son kullanılanlar"; aramada tek "Sonuçlar" + sayı (öğrenen sıralama bozulmaz) |
+| 9 | **Bölüm başlıkları** | yok | boş aramada "Sık kullanılanlar" (review sonrası; ilk adı "Muhtemelen şimdi"di) / "Son kullanılanlar"; aramada tek "Sonuçlar" + sayı (öğrenen sıralama bozulmaz) |
 | 10 | **Başlık ipucu** | yok | seçime göre "Tamamla Tab" ya da "Göz at \" (ilk adı "İçine gir"di; argo çağrıştırdığı için değişti) |
 | 11 | **Kapsam çipi** | yok | klasörde gezinirken / girdi isterken başlıkta çip + solda geri oku |
 | 12 | **F1 kısayol sayfası** | yok | seçili öğenin kısayolları en üstte, sonra Genel / Gezinme / Görünüm |

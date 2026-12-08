@@ -105,7 +105,7 @@ std::wstring when_text(int64_t unix_seconds) {
 std::wstring size_text(uint64_t bytes) {
     wchar_t buf[32];
     if (bytes < 1024) swprintf(buf, 32, L"%llu B", static_cast<unsigned long long>(bytes));
-    else if (bytes < 1024ULL * 1024) swprintf(buf, 32, L"%llu kB", static_cast<unsigned long long>((bytes + 1023) / 1024));
+    else if (bytes < 1024ULL * 1024) swprintf(buf, 32, L"%llu KB", static_cast<unsigned long long>((bytes + 1023) / 1024));
     else if (bytes < 1024ULL * 1024 * 1024) swprintf(buf, 32, L"%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
     else swprintf(buf, 32, L"%.1f GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
     return buf;
@@ -136,7 +136,7 @@ Preview App::preview_for(const Item& item) {
     };
     auto last_use = [&] {
         const int64_t last = usage_.last_used(item.key);
-        return last ? when_text(last) : std::wstring(loc(L"never", L"hiç"));
+        return last ? when_text(last) : std::wstring(loc(L"not yet", L"henüz yok"));
     };
 
     switch (item.kind) {
@@ -156,7 +156,7 @@ Preview App::preview_for(const Item& item) {
                     if (st.conflicts) add(loc(L"Conflicts", L"Çakışma"), std::to_wstring(st.conflicts), RowTag::Tone::Orange);
                     if (st.changes() == 0) add(loc(L"Changes", L"Değişiklik"), loc(L"clean", L"temiz"), RowTag::Tone::Green);
                     else add(loc(L"Changes", L"Değişiklik"), std::to_wstring(st.changes()), RowTag::Tone::Orange);
-                    add(loc(L"Remote", L"Uzak"), L"↑" + std::to_wstring(st.ahead) + L"  ↓" + std::to_wstring(st.behind));
+                    add(loc(L"Remote branch", L"Uzak dal"), fmt(loc(L"↑{} to push · ↓{} to pull", L"↑{} gönderilecek · ↓{} alınacak"), std::to_wstring(st.ahead), std::to_wstring(st.behind)));
                 } else {
                     pv.note = loc(L"Reading git status…", L"Git durumu okunuyor…");
                 }
@@ -202,10 +202,10 @@ Preview App::preview_for(const Item& item) {
             }
             if (f.dir) {
                 add(loc(L"Location", L"Konum"), parent_of(item.path));
-                add(loc(L"Contents", L"İçerik"),
+                add(loc(L"Items", L"Öğe sayısı"),
                     fmt(loc(L"{} folders, {} files", L"{} klasör, {} dosya"), std::to_wstring(f.folders), std::to_wstring(f.files)) +
                         (f.truncated ? L"+" : L""));
-                add(loc(L"Modified", L"Değiştirilme"), when_text(to_unix(f.modified)));
+                add(loc(L"Last modified", L"Son değişiklik"), when_text(to_unix(f.modified)));
                 pv.list_title = loc(L"Contents", L"İçindekiler");
                 for (const auto& [name, is_dir] : f.children) pv.list.push_back({{}, name, {}, is_dir ? kGlyphFolderSmall : kGlyphPage});
                 if (f.folders + f.files > f.children.size())
@@ -220,7 +220,7 @@ Preview App::preview_for(const Item& item) {
             std::wstring size = size_text(f.size);
             if (f.whole && f.text && f.lines) size += fmt(loc(L" · {} lines", L" · {} satır"), std::to_wstring(f.lines));
             add(loc(L"Size", L"Boyut"), size);
-            add(loc(L"Modified", L"Değiştirilme"), when_text(to_unix(f.modified)));
+            add(loc(L"Last modified", L"Son değişiklik"), when_text(to_unix(f.modified)));
             if (item.line > 0) add(loc(L"Line", L"Satır"), std::to_wstring(item.line));
             if (!f.text && f.size > 0) pv.note = loc(L"No text preview (binary file)", L"Metin önizlemesi yok (ikili dosya)");
             break;
@@ -228,7 +228,6 @@ Preview App::preview_for(const Item& item) {
         case ItemKind::Conversion:  // every equivalent; Enter copies the first, Ctrl+K any of them
             if (conv_)
                 for (const auto& [unit, value] : conv_->table) add(unit, value);
-            pv.note = loc(L"Enter copies the result · Ctrl+K copies another", L"Enter sonucu kopyalar · Ctrl+K başkasını");
             break;
         case ItemKind::App:
             add(loc(L"Path", L"Yol"), item.path.empty() ? item.target : item.path);
