@@ -37,7 +37,9 @@ bool is_digit(wchar_t c) { return c >= L'0' && c <= L'9'; }
 bool is_degree(wchar_t c) { return c == L'°' || c == L'º'; }  // ° and º (Turkish keyboards)
 
 // Reads a decimal number ("120", "-1.5", "1,5") at the start of `s`; advances `s` past it.
-std::optional<double> read_number(std::wstring_view& s) {
+// `thousands` (',' in English, '.' in Turkish) followed by exactly three digits groups digits:
+// "35,000 ft" is 35000 in English, "1.000 m" is 1000 in Turkish.
+std::optional<double> read_number(std::wstring_view& s, wchar_t thousands = 0) {
     size_t i = 0;
     std::string text;
     if (i < s.size() && (s[i] == L'-' || s[i] == L'+' || s[i] == L'−')) {
@@ -51,6 +53,9 @@ std::optional<double> read_number(std::wstring_view& s) {
         if (is_digit(c)) {
             text += static_cast<char>(c);
             ++digits;
+        } else if (c == thousands && !point && digits > 0 && i + 3 < s.size() && is_digit(s[i + 1]) && is_digit(s[i + 2]) &&
+                   is_digit(s[i + 3]) && (i + 4 == s.size() || !is_digit(s[i + 4]))) {
+            continue;  // digit group separator
         } else if ((c == L'.' || c == L',') && !point && i + 1 < s.size() && is_digit(s[i + 1])) {
             text += '.';
             point = true;
@@ -100,7 +105,7 @@ const Unit kUnits[] = {
     {Group::Angle, L"rad", {L"rad", L"radian", L"radians", L"radyan"}, 1.0, 0, L"radians", L"radyan", {L"°", L"mrad"}},
     {Group::Angle, L"mrad", {L"mrad"}, 0.001, 0, L"milliradians", L"miliradyan", {L"°", L"rad"}},
 
-    {Group::Pressure, L"hPa", {L"hpa", L"mbar", L"mb"}, 1.0, 0, L"hectopascals", L"hektopaskal", {L"inHg", L"kPa"}},
+    {Group::Pressure, L"hPa", {L"hpa", L"mbar"}, 1.0, 0, L"hectopascals", L"hektopaskal", {L"inHg", L"kPa"}},
     {Group::Pressure, L"inHg", {L"inhg"}, 33.8639, 0, L"inches of mercury", L"inç cıva", {L"hPa", L"kPa"}},
     {Group::Pressure, L"kPa", {L"kpa"}, 10.0, 0, L"kilopascals", L"kilopaskal", {L"hPa", L"inHg"}},
 
@@ -492,6 +497,8 @@ std::optional<Conversion> decimal_coordinate(std::wstring_view q, bool comma) {
     int sign = 0;
     bool lat = true;
     std::wstring_view s = q;
+    // Only with decimals: "w11", "s3", "e2" (Windows 11, AWS S3 ...) are searches, not coordinates.
+    if (q.find_first_of(L".,") == std::wstring_view::npos) return std::nullopt;
     if (!s.empty() && hemisphere(s.front()) && s.size() > 1 && (is_digit(s[1]) || s[1] == L' ')) {
         sign = hemisphere(s.front());
         lat = is_lat(s.front());
@@ -550,6 +557,7 @@ std::optional<Conversion> convert(std::wstring_view query, const ConversionOptio
     const std::wstring_view q = trim(query);
     if (q.empty() || q.size() > 80) return std::nullopt;
     const bool comma = options.decimal_comma;
+    const wchar_t thousands = comma ? L'.' : L',';
 
     if (auto c = number_query(q)) return c;
     if (auto c = date_query(q, options)) return c;
@@ -568,7 +576,9 @@ std::optional<Conversion> convert(std::wstring_view query, const ConversionOptio
             int64_t v = 0;
             for (size_t i = 0; i < n; ++i) v = v * 10 + (s[i] - L'0');
             const bool millis = n == 13;
-            return epoch_conversion(millis ? v / 1000 : v, std::wstring(s.substr(0, n)), millis, options);
+            Conversion c = epoch_conversion(millis ? v / 1000 : v, std::wstring(s.substr(0, n)), millis, options);
+            c.strong = word;  // a bare 10-digit number may be a phone or order number
+            return c;
         }
     }
 
@@ -576,7 +586,7 @@ std::optional<Conversion> convert(std::wstring_view query, const ConversionOptio
     if (q.size() > 2 && (q[0] | 0x20) == L'f' && (q[1] | 0x20) == L'l') {
         std::wstring_view s = trim(q.substr(2));
         if (!s.empty() && is_digit(s.front())) {
-            const auto v = read_number(s);
+            const auto v = read_number(s, thousands);
             s = trim(s);
             const Unit* target = nullptr;
             if (!s.empty()) {
@@ -590,8 +600,9 @@ std::optional<Conversion> convert(std::wstring_view query, const ConversionOptio
 
     // "<number> <unit> [to|in|->] [<unit>]"
     std::wstring_view s = q;
-    const auto v = read_number(s);
+    const auto v = read_number(s, thousands);
     if (!v) return std::nullopt;
+    const bool spaced = !s.empty() && (iswspace(s.front()) || is_degree(s.front()));
     std::wstring rest(trim(s));
     for (const wchar_t* arrow : {L"->", L"→", L"=>", L"="}) {
         const size_t at = rest.find(arrow);
@@ -614,6 +625,10 @@ std::optional<Conversion> convert(std::wstring_view query, const ConversionOptio
     if (words.size() > 2) return std::nullopt;
     const Unit* from = find_unit(words[0]);
     if (!from) return std::nullopt;
+    // One-letter units (k, c, f, m) are easy to hit by accident: "4k" and "20c" are not
+    // conversions, "20 c" is a weak one.
+    const bool one_letter = words[0].size() == 1;
+    if (one_letter && !spaced && std::wstring_view(from->symbol) != L"m") return std::nullopt;
     const Unit* target = nullptr;
     if (words.size() == 2) {
         if (lower_ascii(words[1]) == L"dms" && from->group == Group::Angle) {
@@ -628,7 +643,9 @@ std::optional<Conversion> convert(std::wstring_view query, const ConversionOptio
         target = find_unit(words[1]);
         if (!target || target->group != from->group) return std::nullopt;
     }
-    return unit_conversion(*v, *from, target, comma);
+    auto c = unit_conversion(*v, *from, target, comma);
+    if (c) c->strong = target || !one_letter;
+    return c;
 }
 
 }  // namespace kamil

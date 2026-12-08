@@ -259,7 +259,8 @@ private:
     void draw_icon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float x, float y, float size);
     void draw_line_edit(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const LineEdit& edit, float* scroll, IDWriteTextFormat* format,
                         D2D1_RECT_F box, const std::wstring& placeholder, bool focused);
-    size_t first_visible_row() const;     // hit index of the topmost fully visible row
+    size_t first_visible_row() const;
+    size_t first_numbered_row() const;     // hit index of the topmost fully visible row
     // Draws a rounded "chip" with `text` ending at `right`; returns its left edge.
     float draw_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::wstring& text, IDWriteTextFormat* format,
                     float right, float mid, D2D1_COLOR_F fill, D2D1_COLOR_F color, float pad, float radius, float max_w = 0.f);

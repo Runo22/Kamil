@@ -376,13 +376,20 @@ void LauncherWindow::layout() {
     content_h_ = build_list(hits_.size(), sections_, row_h_, section_h_, section_h_, entries_, row_entry_, card_h_);
     // At most max_rows rows plus two section headings are visible; the rest scrolls.
     const float max_view = static_cast<float>(max_rows) * row_h_ + 2.f * section_h_ + (card_h_ > 0.f ? card_h_ - row_h_ : 0.f);
-    view_h_ = empty_notice() ? row_h_ : std::min(content_h_, max_view);
+    footer_h_ = style_.footer ? std::round(s(44.f)) : 0.f;
+    // The window never reaches below the work area (1280x720 DIP, i.e. 1080p at 150%, cannot hold
+    // 8 rows and the headings): the list gets shorter and scrolls; the window does not move.
+    float fit_view = max_view;
+    if (work_px_.bottom > work_px_.top) {
+        const float room = static_cast<float>(work_px_.bottom - origin_px_.y) / px(1.f) - margin_ - 8.f;
+        fit_view = std::clamp(room - input_h_ - 1.f - 2.f * pad_ - footer_h_, row_h_, max_view);
+    }
+    view_h_ = empty_notice() ? row_h_ : std::min(content_h_, fit_view);
     visible_rows_ = hits_.empty() ? 0 : std::max<size_t>(1, static_cast<size_t>(view_h_ / row_h_));
     scroll_y_ = std::clamp(scroll_y_, 0.f, std::max(0.f, content_h_ - view_h_));
-    footer_h_ = style_.footer ? std::round(s(44.f)) : 0.f;
     panel_h_ = input_h_ + (view_h_ > 0 ? 1.f + 2.f * pad_ + view_h_ : 0.f) + footer_h_;
     // The preview needs room even for a single result.
-    if (preview_on_) panel_h_ = std::max(panel_h_, input_h_ + 1.f + 2.f * pad_ + max_view + footer_h_);
+    if (preview_on_) panel_h_ = std::max(panel_h_, input_h_ + 1.f + 2.f * pad_ + fit_view + footer_h_);
     if (mode_ == Mode::Help) {
         // The prototype's spacing when it fits the monitor's work area, else tighter rows
         // (1280x720 DIP, i.e. 1080p at 150%, cannot hold the full page otherwise).
@@ -404,7 +411,8 @@ void LauncherWindow::layout() {
         ap_.scroll_y = std::clamp(ap_.scroll_y, 0.f, std::max(0.f, ap_.content_h - ap_.view_h));
         const float total = 4.f + ap_.view_h + 6.f + ap_.filter_h;
         panel_h_ = std::max(panel_h_, input_h_ + 1.f + 6.f + total + 6.f + footer_h_);
-        const float w = std::min(std::round(s(360.f)), panel_w_ - 16.f);
+        // Beside the preview it stays within the list column, never over the preview's labels.
+        const float w = std::min(std::round(s(360.f)), (preview_on_ ? list_w_ : panel_w_) - 16.f);
         const float bottom = margin_ + panel_h_ - footer_h_ - 6.f;
         // Beside the preview the panel opens at the left, over the list, so the preview stays visible.
         const float left = preview_on_ ? margin_ + 8.f : margin_ + panel_w_ - 8.f - w;
@@ -431,12 +439,19 @@ void LauncherWindow::layout() {
 
 size_t LauncherWindow::first_visible_row() const { return first_visible(entries_, scroll_y_); }
 
+// Row that Alt+1 opens: the conversion card has no number, so Alt+1 stays the first search result.
+size_t LauncherWindow::first_numbered_row() const {
+    const size_t first = first_visible_row();
+    return first == 0 && card_h_ > 0.f ? 1 : first;
+}
+
 void LauncherWindow::place_window() {
     const int w = static_cast<int>(std::ceil(px(panel_w_ + 2 * margin_)));
     const int h = static_cast<int>(std::ceil(px(panel_h_ + 2 * margin_)));
-    // A tall window (F1 page) moves up so its panel stays inside the work area.
+    // The F1 page moves up so it stays inside the work area. Nothing else moves: the search box
+    // must not jump while typing (a long list scrolls instead).
     int y = origin_px_.y;
-    if (work_px_.bottom > work_px_.top) {
+    if (mode_ == Mode::Help && work_px_.bottom > work_px_.top) {
         const int m = static_cast<int>(std::round(px(margin_)));
         y = std::max(std::min(y, static_cast<int>(work_px_.bottom) - h + m), static_cast<int>(work_px_.top) - m);
     }
@@ -483,14 +498,14 @@ void LauncherWindow::show() {
     GetMonitorInfoW(mon, &mi);
     const RECT& work = mi.rcWork;
     work_px_ = work;
+    // The top edge first: layout() keeps the list above the bottom of the work area.
+    origin_px_.y = work.top + (work.bottom - work.top) * style_.position / 100 - static_cast<int>(std::round(px(margin_)));
     selected_ = 0;
     scroll_y_ = 0;
     layout();
 
     const int panel_w = static_cast<int>(std::round(px(panel_w_)));
-    const int x = work.left + ((work.right - work.left) - panel_w) / 2 - static_cast<int>(std::round(px(margin_)));
-    const int y = work.top + (work.bottom - work.top) * style_.position / 100 - static_cast<int>(std::round(px(margin_)));
-    origin_px_ = {x, y};
+    origin_px_.x = work.left + ((work.right - work.left) - panel_w) / 2 - static_cast<int>(std::round(px(margin_)));
 
     place_window();
     renderer_.animate_in(false);
@@ -527,7 +542,8 @@ void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection>
     hits_ = std::move(hits);
     sections_ = std::move(sections);
     card_ = std::move(card);
-    selected_ = 0;
+    // A weak conversion ("20 c", a bare 10-digit number) leaves the first search result selected.
+    selected_ = card_ && !card_->strong && hits_.size() > 1 && hits_.front().item->kind == ItemKind::Conversion ? 1 : 0;
     scroll_y_ = 0;
     layout();
     if (visible()) {
@@ -798,7 +814,7 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
             const auto& row_entry = panel ? ap_.row_entry : row_entry_;
             const float scroll = panel ? ap_.scroll_y : scroll_y_;
             const float view = panel ? ap_.view_h : view_h_;
-            const size_t index = first_visible(entries, scroll) + (vk - '1');
+            const size_t index = (panel ? first_visible(entries, scroll) : first_numbered_row()) + static_cast<size_t>(vk - '1');
             if (index < row_entry.size()) {
                 const LauncherEntry& e = entries[row_entry[index]];
                 if (e.y + e.h <= scroll + view + 0.5f) activate(index, LaunchMode::Normal);
@@ -2146,7 +2162,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     const float mid = y + row_h_ / 2.f;
     float right = row_r - 10.f;
     // While Alt is held: Alt+n of the visible rows in place of the kind.
-    const size_t first = first_visible_row();
+    const size_t first = first_numbered_row();
     if (alt_held_ && mode_ == Mode::Results && index >= first && index - first < 9) {
         const std::vector<std::wstring> keys{L"Alt", std::to_wstring(index - first + 1)};
         const float kw = keys_width(keys);

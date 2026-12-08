@@ -106,9 +106,31 @@ TEST(units_numbers_and_time) {
     CHECK_EQ(back->result, std::wstring(L"1733600000"));
 }
 
+TEST(units_strong_and_weak) {
+    CHECK(convert(L"120 kt")->strong);
+    CHECK(convert(L"0x1F")->strong);
+    CHECK(convert(L"20 c to f")->strong);
+    CHECK(!convert(L"20 c")->strong);         // one-letter unit
+    CHECK(!convert(L"1733600000")->strong);   // could be a phone or order number
+    CHECK(convert(L"1733600000 epoch")->strong);
+    CHECK(convert(L"5 m")->strong == false);
+    CHECK(convert(L"5m").has_value());         // metres may be written together
+}
+
+TEST(units_digit_groups) {
+    ConversionOptions en;
+    CHECK_EQ(convert(L"35,000 ft", en)->result, std::wstring(L"10668 m"));
+    CHECK_EQ(convert(L"1,5 nm", en)->result, std::wstring(L"2.778 km"));  // not a group: decimal
+    ConversionOptions tr;
+    tr.decimal_comma = true;
+    CHECK_EQ(convert(L"1.000 m", tr)->result, std::wstring(L"3280,84 ft"));
+    CHECK_EQ(convert(L"1.5 nm", tr)->result, std::wstring(L"2,778 km"));
+}
+
 TEST(units_not_conversions) {
     for (const wchar_t* q : {L"", L"kamil", L"2022", L"31", L"7 zip", L"120 kt to kg", L"vs 2022", L"flash.py", L"0x", L"0xZZ",
-                             L"1 2 3", L"30 deg to C", L"12345", L"2024-13-01", L"notepad++"}) {
+                             L"1 2 3", L"30 deg to C", L"12345", L"2024-13-01", L"notepad++", L"w11", L"w10", L"s3", L"e2", L"n1",
+                             L"30s", L"5e", L"4k", L"8k", L"20c", L"1f", L"5 mb", L"41 N"}) {
         CHECK(!convert(q).has_value());
     }
 }
