@@ -185,7 +185,12 @@ int App::run(HINSTANCE instance, bool autostart) {
     };
     cb.step_into = [this](const Item& item, const std::wstring& query) { return step_into(item, query); };
     cb.row_info = [this](const Item& item) { return row_info(item); };
-    cb.group_actions = [](const Item&, std::vector<Item>& actions) { return group_actions(actions); };
+    cb.group_actions = [this](const Item& parent, std::vector<Item>& actions) {
+        std::wstring preset;  // "Project · x64-debug": said once instead of on every row
+        if (parent.kind == ItemKind::Repo)
+            if (auto it = projects_.find(parent.path); it != projects_.end() && it->second.active()) preset = it->second.preset_name();
+        return group_actions(actions, preset);
+    };
     cb.action_keys = [this](const Item& parent, const Item& action) { return action_keys(parent, action); };
     cb.preview = [this](const Item& item) { return preview_for(item); };
     if (!launcher_.create(instance_, std::move(cb))) {
@@ -627,7 +632,8 @@ void App::run_query(const std::wstring& query) {
         const size_t first = card ? 1 : 0;
         if (card) sections.push_back({0, loc(L"Conversion", L"Dönüşüm")});
         const std::wstring title = filter == TypeFilter::All ? std::wstring(loc(L"Results", L"Sonuçlar")) : std::wstring(type_filter_name(filter));
-        if (hits.size() > first) sections.push_back({first, title, std::to_wstring(hits.size() - first)});
+        // A plain search needs no heading: only below the card, or with the filter's name and count.
+        if (hits.size() > first && (card || filter != TypeFilter::All)) sections.push_back({first, title, std::to_wstring(hits.size() - first)});
     }
     launcher_.set_results(std::move(hits), std::move(sections), std::move(card));
 }
@@ -804,7 +810,7 @@ std::wstring App::default_repo_action() const {
     return L"vs";
 }
 
-std::vector<ListSection> App::group_actions(std::vector<Item>& actions) {
+std::vector<ListSection> App::group_actions(std::vector<Item>& actions, const std::wstring& preset) {
     // Groups in the order they first appear; the actions keep their order inside a group.
     auto group_of = [](const std::wstring& t) {
         auto starts = [&](const wchar_t* p) { return t.rfind(p, 0) == 0; };
@@ -827,7 +833,9 @@ std::vector<ListSection> App::group_actions(std::vector<Item>& actions) {
     for (const int g : order) {
         static const wchar_t* const en[kGroups] = {L"Jobs", L"Project", L"Git", L"Copy", L"Open"};
         static const wchar_t* const tr[kGroups] = {L"VS işleri", L"Proje", L"Git", L"Kopyala", L"Aç"};
-        sections.push_back(ListSection{actions.size(), loc(en[g], tr[g]), {}});
+        std::wstring title = loc(en[g], tr[g]);
+        if (g == 1 && !preset.empty()) title += L" · " + preset;
+        sections.push_back(ListSection{actions.size(), std::move(title), {}});
         for (auto& a : groups[static_cast<size_t>(g)]) actions.push_back(std::move(a));
     }
     if (sections.size() < 2) sections.clear();  // one group needs no heading

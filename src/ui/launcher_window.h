@@ -336,6 +336,8 @@ private:
     float card_h_ = 0;
     bool help_compact_ = false;           // tighter rows when the page would not fit the screen
     std::wstring help_item_title_;
+    std::wstring home_;  // %USERPROFILE%: shown as ~ in the paths of the rows
+    std::wstring short_path(const std::wstring& text) const;
     bool help_from_actions_ = false;  // F1 opened over the action panel: Esc goes back to it
     bool preview_on_ = false;      // the pane is shown (style_.preview at start, Ctrl+I toggles)
     float list_w_ = 0;             // width of the result list: panel_w_, or 340 beside the preview

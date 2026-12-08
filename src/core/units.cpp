@@ -84,37 +84,38 @@ struct Unit {
     const wchar_t* name_en;
     const wchar_t* name_tr;
     std::array<const wchar_t*, 3> targets;  // shown when no target unit is typed; first is the result
+    int decimals;                            // at most, in results: 29,92 inHg, 1013 hPa, 35000 ft
 };
 
 // Base units: m/s, m, rad, hPa, K, kg.
 const Unit kUnits[] = {
-    {Group::Speed, L"kt", {L"kt", L"kts", L"kn", L"knot", L"knots"}, 1852.0 / 3600.0, 0, L"knots", L"knot", {L"km/h", L"m/s", L"mph"}},
-    {Group::Speed, L"km/h", {L"km/h", L"kmh", L"kph", L"km/sa"}, 1.0 / 3.6, 0, L"kilometres per hour", L"kilometre/saat", {L"kt", L"m/s", L"mph"}},
-    {Group::Speed, L"m/s", {L"m/s", L"mps"}, 1.0, 0, L"metres per second", L"metre/saniye", {L"kt", L"km/h", L"ft/min"}},
-    {Group::Speed, L"mph", {L"mph"}, 1609.344 / 3600.0, 0, L"miles per hour", L"mil/saat", {L"km/h", L"kt", L"m/s"}},
-    {Group::Speed, L"ft/min", {L"ft/min", L"fpm"}, 0.00508, 0, L"feet per minute", L"feet/dakika", {L"m/s", L"kt"}},
+    {Group::Speed, L"kt", {L"kt", L"kts", L"kn", L"knot", L"knots"}, 1852.0 / 3600.0, 0, L"knots", L"knot", {L"km/h", L"m/s", L"mph"}, 1},
+    {Group::Speed, L"km/h", {L"km/h", L"kmh", L"kph", L"km/sa"}, 1.0 / 3.6, 0, L"kilometres per hour", L"kilometre/saat", {L"kt", L"m/s", L"mph"}, 1},
+    {Group::Speed, L"m/s", {L"m/s", L"mps"}, 1.0, 0, L"metres per second", L"metre/saniye", {L"kt", L"km/h", L"ft/min"}, 2},
+    {Group::Speed, L"mph", {L"mph"}, 1609.344 / 3600.0, 0, L"miles per hour", L"mil/saat", {L"km/h", L"kt", L"m/s"}, 1},
+    {Group::Speed, L"ft/min", {L"ft/min", L"fpm"}, 0.00508, 0, L"feet per minute", L"feet/dakika", {L"m/s", L"kt"}, 0},
 
-    {Group::Length, L"NM", {L"nm", L"nmi"}, 1852.0, 0, L"nautical miles", L"deniz mili", {L"km", L"m", L"mi"}},
-    {Group::Length, L"km", {L"km"}, 1000.0, 0, L"kilometres", L"kilometre", {L"NM", L"mi"}},
-    {Group::Length, L"m", {L"m", L"metre", L"meter", L"metres", L"meters"}, 1.0, 0, L"metres", L"metre", {L"ft", L"NM"}},
-    {Group::Length, L"mi", {L"mi", L"mile", L"miles"}, 1609.344, 0, L"statute miles", L"kara mili", {L"km", L"NM"}},
-    {Group::Length, L"ft", {L"ft", L"feet", L"foot"}, 0.3048, 0, L"feet", L"feet", {L"m", L"FL"}},
-    {Group::Length, L"FL", {L"fl"}, 30.48, 0, L"flight level", L"uçuş seviyesi", {L"ft", L"m"}},
+    {Group::Length, L"NM", {L"nm", L"nmi"}, 1852.0, 0, L"nautical miles", L"deniz mili", {L"km", L"m", L"mi"}, 2},
+    {Group::Length, L"km", {L"km"}, 1000.0, 0, L"kilometres", L"kilometre", {L"NM", L"mi"}, 3},
+    {Group::Length, L"m", {L"m", L"metre", L"meter", L"metres", L"meters"}, 1.0, 0, L"metres", L"metre", {L"ft", L"NM"}, 1},
+    {Group::Length, L"mi", {L"mi", L"mile", L"miles"}, 1609.344, 0, L"statute miles", L"kara mili", {L"km", L"NM"}, 2},
+    {Group::Length, L"ft", {L"ft", L"feet", L"foot"}, 0.3048, 0, L"feet", L"feet", {L"m", L"FL"}, 0},
+    {Group::Length, L"FL", {L"fl"}, 30.48, 0, L"flight level", L"uçuş seviyesi", {L"ft", L"m"}, 0},
 
-    {Group::Angle, L"°", {L"deg", L"°", L"º", L"degree", L"degrees", L"derece"}, kPi / 180.0, 0, L"degrees", L"derece", {L"rad", L"mrad"}},
-    {Group::Angle, L"rad", {L"rad", L"radian", L"radians", L"radyan"}, 1.0, 0, L"radians", L"radyan", {L"°", L"mrad"}},
-    {Group::Angle, L"mrad", {L"mrad"}, 0.001, 0, L"milliradians", L"miliradyan", {L"°", L"rad"}},
+    {Group::Angle, L"°", {L"deg", L"°", L"º", L"degree", L"degrees", L"derece"}, kPi / 180.0, 0, L"degrees", L"derece", {L"rad", L"mrad"}, 4},
+    {Group::Angle, L"rad", {L"rad", L"radian", L"radians", L"radyan"}, 1.0, 0, L"radians", L"radyan", {L"°", L"mrad"}, 4},
+    {Group::Angle, L"mrad", {L"mrad"}, 0.001, 0, L"milliradians", L"miliradyan", {L"°", L"rad"}, 1},
 
-    {Group::Pressure, L"hPa", {L"hpa", L"mbar"}, 1.0, 0, L"hectopascals", L"hektopaskal", {L"inHg", L"kPa"}},
-    {Group::Pressure, L"inHg", {L"inhg"}, 33.8639, 0, L"inches of mercury", L"inç cıva", {L"hPa", L"kPa"}},
-    {Group::Pressure, L"kPa", {L"kpa"}, 10.0, 0, L"kilopascals", L"kilopaskal", {L"hPa", L"inHg"}},
+    {Group::Pressure, L"hPa", {L"hpa", L"mbar"}, 1.0, 0, L"hectopascals", L"hektopaskal", {L"inHg", L"kPa"}, 0},
+    {Group::Pressure, L"inHg", {L"inhg"}, 33.8639, 0, L"inches of mercury", L"inç cıva", {L"hPa", L"kPa"}, 2},
+    {Group::Pressure, L"kPa", {L"kpa"}, 10.0, 0, L"kilopascals", L"kilopaskal", {L"hPa", L"inHg"}, 2},
 
-    {Group::Temperature, L"°C", {L"c", L"°c", L"ºc", L"celsius", L"santigrat"}, 1.0, 273.15, L"degrees Celsius", L"santigrat", {L"°F", L"K"}},
-    {Group::Temperature, L"°F", {L"f", L"°f", L"ºf", L"fahrenheit"}, 5.0 / 9.0, 273.15 - 32.0 * 5.0 / 9.0, L"degrees Fahrenheit", L"fahrenhayt", {L"°C", L"K"}},
-    {Group::Temperature, L"K", {L"k", L"kelvin"}, 1.0, 0, L"kelvin", L"kelvin", {L"°C", L"°F"}},
+    {Group::Temperature, L"°C", {L"c", L"°c", L"ºc", L"celsius", L"santigrat"}, 1.0, 273.15, L"degrees Celsius", L"santigrat", {L"°F", L"K"}, 2},
+    {Group::Temperature, L"°F", {L"f", L"°f", L"ºf", L"fahrenheit"}, 5.0 / 9.0, 273.15 - 32.0 * 5.0 / 9.0, L"degrees Fahrenheit", L"fahrenhayt", {L"°C", L"K"}, 1},
+    {Group::Temperature, L"K", {L"k", L"kelvin"}, 1.0, 0, L"kelvin", L"kelvin", {L"°C", L"°F"}, 2},
 
-    {Group::Mass, L"kg", {L"kg", L"kilogram", L"kilograms"}, 1.0, 0, L"kilograms", L"kilogram", {L"lb"}},
-    {Group::Mass, L"lb", {L"lb", L"lbs", L"pound", L"pounds"}, 0.45359237, 0, L"pounds", L"libre", {L"kg"}},
+    {Group::Mass, L"kg", {L"kg", L"kilogram", L"kilograms"}, 1.0, 0, L"kilograms", L"kilogram", {L"lb"}, 3},
+    {Group::Mass, L"lb", {L"lb", L"lbs", L"pound", L"pounds"}, 0.45359237, 0, L"pounds", L"libre", {L"kg"}, 2},
 };
 
 const Unit* find_unit(std::wstring_view text) {
@@ -185,7 +186,7 @@ std::optional<Conversion> unit_conversion(double v, const Unit& from, const Unit
     if (outs.empty()) return std::nullopt;
     std::vector<std::wstring> note;
     for (size_t i = 0; i < outs.size(); ++i) {
-        const std::wstring n = format_number(convert_value(v, from, *outs[i]), comma);
+        const std::wstring n = format_number(convert_value(v, from, *outs[i]), comma, outs[i]->decimals);
         if (i == 0) {
             c.result = with_unit(n, *outs[i]);
             c.copy = n;
@@ -528,7 +529,7 @@ std::optional<Conversion> decimal_coordinate(std::wstring_view q, bool comma) {
 
 }  // namespace
 
-std::wstring format_number(double value, bool decimal_comma) {
+std::wstring format_number(double value, bool decimal_comma, int max_decimals) {
     if (!std::isfinite(value)) return value != value ? L"NaN" : value < 0 ? L"-∞" : L"∞";
     const double a = std::fabs(value);
     char buf[64];
@@ -538,7 +539,9 @@ std::wstring format_number(double value, bool decimal_comma) {
         std::snprintf(buf, sizeof(buf), "%.6g", value);
     } else {
         const int exp = static_cast<int>(std::floor(std::log10(a)));
-        const int decimals = std::clamp(5 - exp, 0, 12);  // six significant digits
+        int decimals = std::clamp(5 - exp, 0, 12);  // six significant digits
+        // Fewer for the unit, unless that leaves nothing of a small value (0,0004 kt stays).
+        if (max_decimals >= 0 && max_decimals < decimals && a >= 0.5 * std::pow(10.0, -max_decimals)) decimals = max_decimals;
         std::snprintf(buf, sizeof(buf), "%.*f", decimals, value);
         std::string s = buf;
         if (s.find('.') != std::string::npos) {

@@ -108,6 +108,9 @@ float baseline_of(IDWriteTextLayout* tl) {
 
 bool LauncherWindow::create(HINSTANCE instance, Callbacks callbacks) {
     cb_ = std::move(callbacks);
+    wchar_t home[MAX_PATH];
+    const DWORD n = GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH);
+    if (n > 3 && n < MAX_PATH) home_.assign(home, n);  // not a bare drive: "C:\x" -> "~x" would mislead
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
@@ -1541,10 +1544,12 @@ void LauncherWindow::draw_panel(ID2D1DeviceContext* dc) {
         if (!item.subtitle.empty()) {  // pick lists: the subtitle follows the title
             title_w = std::min(title_w, avail * 0.6f);
             const float sub_w = avail - title_w - 8.f;
-            if (sub_w >= 24.f)
-                dw->CreateTextLayout(item.subtitle.c_str(), static_cast<UINT32>(item.subtitle.size()), fmt_kind_.Get(), sub_w, e.h, &sub);
-            else
+            if (sub_w >= 24.f) {
+                const std::wstring text = short_path(item.subtitle);
+                dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt_kind_.Get(), sub_w, e.h, &sub);
+            } else {
                 title_w = avail;
+            }
         }
         title->SetMaxWidth(std::max(1.f, title_w));
         DWRITE_TEXT_METRICS tm{};
@@ -1849,15 +1854,17 @@ void LauncherWindow::draw_preview(ID2D1DeviceContext* dc, float top, float botto
             y += height(tl.Get()) + 4.f;
         }
     };
-    // Details: key at the left, value at the right; every other row on a light fill.
+    // Details: key at the left, value at the right, thin lines between the rows. The heading only
+    // when there is something else in the pane (file content, a list).
     if (!pv.meta.empty()) {
-        heading(loc(L"Details", L"Ayrıntılar"));
+        if (!pv.code.empty() || !pv.list.empty()) heading(loc(L"Details", L"Ayrıntılar"));
+        else y += 4.f;
         const float row_h = std::round(s(29.f));
         for (size_t i = 0; i < pv.meta.size() && y < bottom; ++i) {
             const PreviewMeta& m = pv.meta[i];
-            if (i % 2 == 0) {
-                brush->SetColor(pal_.hover);
-                dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, y, right, y + row_h), 6.f, 6.f), brush.Get());
+            if (i > 0) {
+                brush->SetColor(pal_.divider);
+                dc->FillRectangle(D2D1::RectF(left + 8.f, y, right - 8.f, y + 1.f), brush.Get());
             }
             const float mid = y + row_h / 2.f;
             auto key = make(m.key, fmt_subtitle_.Get(), width * 0.45f);
@@ -2151,10 +2158,10 @@ void LauncherWindow::draw_card(ID2D1DeviceContext* dc, size_t index, float y) {
     side(card_->input, card_->input_name, l);
     side(card_->result, card_->result_note, l + side_w + arrow_w);
     ComPtr<IDWriteTextLayout> arrow;
-    dw->CreateTextLayout(L"→", 1, preview_on_ ? fmt_title_.Get() : fmt_pv_title_.Get(), arrow_w, h, &arrow);
+    dw->CreateTextLayout(L"→", 1, preview_on_ ? fmt_pv_title_.Get() : fmt_card_.Get(), arrow_w, h, &arrow);
     if (arrow) {
         arrow->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-        brush->SetColor(pal_.text_tertiary);
+        brush->SetColor(pal_.text_secondary);
         dc->DrawTextLayout(D2D1::Point2F(l + side_w, y + (h - height(arrow.Get())) / 2.f), arrow.Get(), brush.Get());
     }
 }
@@ -2240,13 +2247,22 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     }
     float title_w = text_width(title.Get());
     const float sub_gap = 8.f;
-    if (!item.subtitle.empty() && !preview_on_) {
+    // With the preview on, the narrow list keeps only the folder name of a file ("README.md  Kamil"):
+    // enough to tell two files of the same name apart.
+    const bool in_folder = item.kind == ItemKind::File || item.kind == ItemKind::Folder;
+    if (!item.subtitle.empty() && (!preview_on_ || in_folder)) {
         title_w = std::min(title_w, avail * 0.62f);
         const float sub_w = avail - title_w - sub_gap;
-        if (sub_w >= 24.f)
-            dw->CreateTextLayout(item.subtitle.c_str(), static_cast<UINT32>(item.subtitle.size()), fmt_subtitle_.Get(), sub_w, row_h_, &sub);
-        else
+        if (sub_w >= 24.f) {
+            std::wstring text = short_path(item.subtitle);
+            if (preview_on_) {
+                const size_t slash = text.find_last_of(L"\\/", text.size() >= 2 ? text.size() - 2 : 0);
+                if (slash != std::wstring::npos && slash + 1 < text.size()) text = text.substr(slash + 1);
+            }
+            dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt_subtitle_.Get(), sub_w, row_h_, &sub);
+        } else {
             title_w = avail;
+        }
     }
     title->SetMaxWidth(std::max(1.f, title_w));
     DWRITE_TEXT_METRICS tm{};
@@ -2348,6 +2364,20 @@ float LauncherWindow::draw_keys(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* br
     return x;
 }
 
+// "C:\Users\onur\Desktop\Kamil" -> "~\Desktop\Kamil" in the rows (the preview shows the full path).
+// Only a path at the start or after spaces ("This folder   C:\Users\...").
+std::wstring LauncherWindow::short_path(const std::wstring& text) const {
+    if (home_.empty() || text.size() < home_.size()) return text;
+    for (size_t at = 0; at + home_.size() <= text.size(); ++at) {
+        if (at > 0 && text[at - 1] != L' ') continue;
+        if (_wcsnicmp(text.c_str() + at, home_.c_str(), home_.size()) != 0) continue;
+        const size_t end = at + home_.size();
+        if (end < text.size() && text[end] != L'\\') continue;  // "C:\Users\onur2"
+        return text.substr(0, at) + L"~" + text.substr(end);
+    }
+    return text;
+}
+
 void LauncherWindow::set_alt_held(bool held) {
     if (held == alt_held_) return;
     alt_held_ = held;
@@ -2358,6 +2388,7 @@ std::wstring LauncherWindow::header_hint(std::vector<std::wstring>* keys) const 
     // What Tab or '\' would do with the selected result.
     if (mode_ != Mode::Results || selected_ >= hits_.size()) return {};
     const Item& item = *hits_[selected_].item;
+    if (item.kind == ItemKind::Conversion) return {};  // Tab has nothing to complete there
     const std::wstring& completion = item.completion.empty() ? item.title : item.completion;
     const std::wstring& text = edit_.text();
     if (item.kind == ItemKind::Folder || item.kind == ItemKind::Repo) {
@@ -2533,7 +2564,7 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
             suffix = layout_text(loc(L"shortcuts", L"kısayollar"), 200.f);
             suffix_w = (footer_.left.empty() ? 0.f : 14.f) + keys_width({suffix_key}) + 6.f + text_width(suffix.Get());
         }
-        const std::wstring& context = footer_.left;
+        const std::wstring context = short_path(footer_.left);
         if (suffix && quick.empty() && !context.empty()) {  // the F1 hint gives way to a long context
             auto full = layout_text(context, 4000.f);
             if (full && x + text_width(full.Get()) + suffix_w > left_r) suffix.Reset(), suffix_w = 0;

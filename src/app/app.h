@@ -126,7 +126,7 @@ private:
     void run_action(const Item& parent, const std::wstring& action);
     Footer footer_for(const Item* selected, const Item* action_parent);
     RowInfo row_info(const Item& item) const;
-    static std::vector<ListSection> group_actions(std::vector<Item>& actions);
+    static std::vector<ListSection> group_actions(std::vector<Item>& actions, const std::wstring& preset = {});
     std::vector<std::wstring> action_keys(const Item& parent, const Item& action) const;
     std::wstring repo_context(const std::wstring& path);
     void scan_repos();

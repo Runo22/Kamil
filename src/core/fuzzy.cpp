@@ -157,4 +157,21 @@ std::optional<int> FuzzyMatcher::match_token(std::wstring_view token, std::wstri
     return best;
 }
 
+bool FuzzyMatcher::scattered(std::wstring_view original, std::wstring_view folded, const std::vector<uint16_t>& positions) const {
+    for (const auto& t : tokens_)
+        if (std::all_of(t.begin(), t.end(), [](wchar_t c) { return is_digit(c); }) && folded.find(t) == std::wstring_view::npos) return true;
+    const size_t tokens = tokens_.size();
+    size_t runs = 0, mid_word = 0;
+    for (size_t i = 0; i < positions.size(); ++i) {
+        const size_t j = positions[i];
+        if (i > 0 && positions[i - 1] + 1 == j) continue;  // the run goes on
+        ++runs;
+        if (j >= original.size()) continue;
+        const bool word_start = bonus_at(original, j) > 0 ||
+                                (j > 0 && is_digit(original[j - 1]) && !is_digit(original[j]));  // "20kt": the unit after a number
+        if (!word_start) ++mid_word;
+    }
+    return runs > tokens && mid_word >= 2;
+}
+
 }  // namespace kamil

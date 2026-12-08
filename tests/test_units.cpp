@@ -29,30 +29,30 @@ TEST(units_format_number) {
 
 TEST(units_aviation) {
     set_language(Lang::En);
-    CHECK_EQ(result(L"120 kt"), std::wstring(L"222.24 km/h"));
-    CHECK_EQ(result(L"120kt"), std::wstring(L"222.24 km/h"));
-    CHECK_EQ(result(L"120 kt to m/s"), std::wstring(L"61.7333 m/s"));
-    CHECK_EQ(result(L"120 knots in mph"), std::wstring(L"138.094 mph"));
-    CHECK_EQ(result(L"120 kt -> m/s"), std::wstring(L"61.7333 m/s"));
+    CHECK_EQ(result(L"120 kt"), std::wstring(L"222.2 km/h"));
+    CHECK_EQ(result(L"120kt"), std::wstring(L"222.2 km/h"));
+    CHECK_EQ(result(L"120 kt to m/s"), std::wstring(L"61.73 m/s"));
+    CHECK_EQ(result(L"120 knots in mph"), std::wstring(L"138.1 mph"));
+    CHECK_EQ(result(L"120 kt -> m/s"), std::wstring(L"61.73 m/s"));
     CHECK_EQ(result(L"1,5 nm", true), std::wstring(L"2,778 km"));
     CHECK_EQ(result(L"1 NM m"), std::wstring(L"1852 m"));
-    CHECK_EQ(result(L"1 mi"), std::wstring(L"1.60934 km"));
+    CHECK_EQ(result(L"1 mi"), std::wstring(L"1.609 km"));
     CHECK_EQ(result(L"35000 ft"), std::wstring(L"10668 m"));
     CHECK_EQ(result(L"35000 ft fl"), std::wstring(L"FL350"));
     CHECK_EQ(result(L"FL350"), std::wstring(L"35000 ft"));
     CHECK_EQ(result(L"FL 350 m"), std::wstring(L"10668 m"));
     CHECK_EQ(result(L"500 fpm"), std::wstring(L"2.54 m/s"));
-    CHECK_EQ(result(L"1013.25 hPa"), std::wstring(L"29.9212 inHg"));
-    CHECK_EQ(result(L"29.92 inHg"), std::wstring(L"1013.21 hPa"));
-    CHECK_EQ(result(L"100 kg"), std::wstring(L"220.462 lb"));
-    CHECK_EQ(result(L"1 lb kg"), std::wstring(L"0.453592 kg"));
+    CHECK_EQ(result(L"1013.25 hPa"), std::wstring(L"29.92 inHg"));
+    CHECK_EQ(result(L"29.92 inHg"), std::wstring(L"1013 hPa"));
+    CHECK_EQ(result(L"100 kg"), std::wstring(L"220.46 lb"));
+    CHECK_EQ(result(L"1 lb kg"), std::wstring(L"0.454 kg"));
 
     const auto c = convert(L"120 kt");
     CHECK(c.has_value());
     CHECK_EQ(c->input, std::wstring(L"120 kt"));
     CHECK_EQ(c->input_name, std::wstring(L"knots"));
-    CHECK_EQ(c->copy, std::wstring(L"222.24"));
-    CHECK_EQ(c->result_note, std::wstring(L"61.7333 m/s \u00B7 138.094 mph"));
+    CHECK_EQ(c->copy, std::wstring(L"222.2"));
+    CHECK_EQ(c->result_note, std::wstring(L"61.73 m/s \u00B7 138.1 mph"));
     CHECK_EQ(c->table.size(), size_t(3));
 }
 
@@ -61,8 +61,8 @@ TEST(units_temperature_angle) {
     CHECK_EQ(result(L"20\u00B0C"), std::wstring(L"68 \u00B0F"));
     CHECK_EQ(result(L"-40 F c"), std::wstring(L"-40 \u00B0C"));
     CHECK_EQ(result(L"0 K"), std::wstring(L"-273.15 \u00B0C"));
-    CHECK_EQ(result(L"180 deg"), std::wstring(L"3.14159 rad"));
-    CHECK_EQ(result(L"180\u00B0"), std::wstring(L"3.14159 rad"));
+    CHECK_EQ(result(L"180 deg"), std::wstring(L"3.1416 rad"));
+    CHECK_EQ(result(L"180\u00B0"), std::wstring(L"3.1416 rad"));
     CHECK_EQ(result(L"1 rad"), std::wstring(L"57.2958\u00B0"));
     CHECK_EQ(result(L"41.2583 deg dms"), std::wstring(L"41\u00B015'29.9\""));
 }
@@ -123,7 +123,7 @@ TEST(units_digit_groups) {
     CHECK_EQ(convert(L"1,5 nm", en)->result, std::wstring(L"2.778 km"));  // not a group: decimal
     ConversionOptions tr;
     tr.decimal_comma = true;
-    CHECK_EQ(convert(L"1.000 m", tr)->result, std::wstring(L"3280,84 ft"));
+    CHECK_EQ(convert(L"1.000 m", tr)->result, std::wstring(L"3281 ft"));
     CHECK_EQ(convert(L"1.5 nm", tr)->result, std::wstring(L"2,778 km"));
 }
 
