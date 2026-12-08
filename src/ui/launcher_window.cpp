@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "core/fuzzy.h"
+#include "core/pixels.h"
 #include "core/help.h"
 #include "core/hotkey.h"
 #include "core/i18n.h"
@@ -1178,6 +1179,7 @@ void LauncherWindow::on_icon(const IconResult& r) {
     icon.failed = r.bgra.empty();
     icon.size = r.size;
     icon.pixels = r.bgra;
+    icon.pale = is_pale_icon(r.bgra);
     icon.bitmap.Reset();
     if (visible()) render();
 }
@@ -1393,7 +1395,14 @@ void LauncherWindow::draw_icon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* bru
     ID2D1Bitmap1* bmp = item.glyph && item.icon_source.empty() ? nullptr : icon_for(item);
     if (bmp) {
         const bool exact = std::abs(size - base) < 0.01f;  // 1:1, no resampling blur
-        dc->DrawBitmap(bmp, D2D1::RectF(ix, iy, ix + size, iy + size), 1.f,
+        const auto it = icons_.find(item.icon_cache_key());
+        const bool pale = it != icons_.end() && it->second.pale;
+        if (pale && !dark_) {  // a white page on white: a light grey tile gives it an edge
+            brush->SetColor(pal_.fill);
+            const float r = 6.f * size / base;
+            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(ix, iy, ix + size, iy + size), r, r), brush);
+        }
+        dc->DrawBitmap(bmp, D2D1::RectF(ix, iy, ix + size, iy + size), pale && dark_ ? 0.78f : 1.f,
                        exact ? D2D1_INTERPOLATION_MODE_LINEAR : D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
         return;
     }

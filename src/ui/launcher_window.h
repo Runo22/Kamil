@@ -194,6 +194,7 @@ private:
         uint32_t size = 0;
         std::vector<uint32_t> pixels;
         bool failed = false;
+        bool pale = false;  // mostly white (generic document): a tile in the light theme, dimmed in the dark
     };
 
     enum class Mode { Results, Actions, Input, Help };  // Help: the F1 key list in place of the results

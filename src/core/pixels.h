@@ -13,4 +13,8 @@ namespace kamil {
 // Returns true if the pixels were converted.
 bool normalize_icon_pixels(std::vector<uint32_t>& bgra);
 
+// True for an icon that is mostly near-white (the generic document page of an unknown file
+// type): it disappears on a light background and glares on a dark one. Premultiplied BGRA.
+bool is_pale_icon(const std::vector<uint32_t>& bgra);
+
 }  // namespace kamil

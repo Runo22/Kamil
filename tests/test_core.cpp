@@ -310,6 +310,17 @@ TEST(search_folder_priority) {
 
 #include "core/pixels.h"
 
+TEST(icon_pale) {
+    std::vector<uint32_t> page(64, 0xFFF4F4F4u);  // a white page with a grey corner
+    for (size_t i = 0; i < 8; ++i) page[i] = 0xFF909090u;
+    CHECK(is_pale_icon(page));
+    std::vector<uint32_t> folder(64, 0xFFF8C33Au);  // yellow
+    CHECK(!is_pale_icon(folder));
+    std::vector<uint32_t> faint(64, 0x40FFFFFFu);   // almost transparent: not enough of it
+    CHECK(!is_pale_icon(faint));
+    CHECK(!is_pale_icon({}));
+}
+
 TEST(icon_pixels_premultiply) {
     // Straight alpha: a half transparent white edge pixel must become 50% grey, not stay white.
     std::vector<uint32_t> px{0xFFFF0000u, 0x80FFFFFFu, 0x00000000u};

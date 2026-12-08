@@ -25,4 +25,17 @@ bool normalize_icon_pixels(std::vector<uint32_t>& px) {
     return true;
 }
 
+bool is_pale_icon(const std::vector<uint32_t>& px) {
+    size_t opaque = 0, pale = 0;
+    for (const uint32_t p : px) {
+        const uint32_t a = p >> 24;
+        if (a < 160) continue;  // edges and shadows do not count
+        ++opaque;
+        const uint32_t b = p & 0xFF, g = (p >> 8) & 0xFF, r = (p >> 16) & 0xFF;
+        // Premultiplied: compare each channel with its alpha (near-white means close to it).
+        if (r * 100 >= a * 86 && g * 100 >= a * 86 && b * 100 >= a * 86) ++pale;
+    }
+    return opaque > 0 && opaque >= px.size() / 8 && pale * 10 >= opaque * 7;  // 70% of the icon
+}
+
 }  // namespace kamil
