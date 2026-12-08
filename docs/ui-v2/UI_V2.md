@@ -177,6 +177,15 @@ Hepsi offline ve geliştirici odaklı:
   - Bağlantı TeamViewer'ın kendi komut satırıyla açılır: `TeamViewer.exe -i <ID>`.
   - Şifre düz metin olarak yaml'a yazılmamalı. Windows Kimlik Bilgisi Yöneticisi (DPAPI) ya da TeamViewer'ın kendi
     kayıtlı bilgisayarlar / güvenilir cihaz özelliği kullanılmalı.
+- **Önizlemeyi (Ctrl+I) daha çok kullanılır yapmak**: sahip önizlemeyi kullanışlı buldu.
+  - Bugün: `appearance.preview: true` ile her açılışta açık gelir. `Ctrl+I` yalnız Kamil kapanana kadar açıp kapatır,
+    seçim kaydedilmez.
+  - Seçenek 1 (ucuz): `Ctrl+I`'nın son durumu hatırlansın (küçük bir durum dosyasında, settings.yaml'a
+    dokunmadan). Ayar değişirse ayar kazanır.
+  - Seçenek 2: `appearance.preview: auto`. Önizleme yalnız işe yarayan öğelerde açılır: proje, metin dosyası,
+    klasörde gezinme, dönüşüm. Sorun: seçim değiştikçe pencere genişleyip daralır. Bunu önlemek için `auto` modda
+    yer hep ayrılmalı, ya da pencere yalnız aramaya başlanınca bir kez genişlemeli.
+  - Karar verilmedi; seçenek 1 hemen yapılabilir.
 - **Renk seçici**: yalnız maliyetli değilse.
   - Ucuz kısım: `#FF8800` ya da `rgb(255,136,0)` yazınca dönüşüm kartı HEX / RGB / HSL gösterir. `units.cpp`'ye birkaç
     ayrıştırıcı yeter.
