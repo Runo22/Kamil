@@ -574,6 +574,38 @@ Item App::make_file_item(const std::wstring& path, bool is_dir, bool probe) cons
     return it;
 }
 
+void App::check_frequent_files(std::vector<std::wstring> paths) {
+    const ULONGLONG now = GetTickCount64();
+    if (paths.empty() || (file_check_started_ && now - file_check_started_ < 30'000)) return;  // one at a time; a hung share: retry later
+    file_check_started_ = now;
+    const HWND target = hwnd_;
+    std::thread([target, paths = std::move(paths)] {
+        auto checks = new FileChecks;
+        for (const auto& path : paths) {
+            std::error_code ec;
+            const auto status = std::filesystem::status(path, ec);
+            const bool exists = !ec && std::filesystem::exists(status);
+            checks->push_back({path, {exists, exists && std::filesystem::is_directory(status)}});
+        }
+        post_owned(target, WM_KAMIL_FILES_CHECKED, checks);
+    }).detach();
+}
+
+void App::on_files_checked(std::unique_ptr<FileChecks> checks) {
+    file_check_started_ = 0;
+    bool changed = false;
+    for (auto& [path, state] : *checks) {
+        auto it = file_states_.find(path);
+        if (it == file_states_.end() || it->second.exists != state.exists || it->second.is_dir != state.is_dir) changed = true;
+        file_states_[path] = state;
+    }
+    if (file_states_.size() > 1000) file_states_.clear();  // a simple bound; re-checked on the next empty search
+    // Only the empty list uses it; a list the user is moving in is not rebuilt under them.
+    if (changed && launcher_.query().empty() && !launcher_.in_action_panel()) {
+        if (!launcher_.visible() || launcher_.selected_index() == 0) run_query(launcher_.query());
+    }
+}
+
 void App::add_file_hits(const std::wstring& query, std::vector<Hit>& hits) {
     query_items_.clear();
     const size_t limit = search_options_.limit;
@@ -583,16 +615,22 @@ void App::add_file_hits(const std::wstring& query, std::vector<Hit>& hits) {
     if (matcher.empty()) {
         // Frequently used files show up in the empty list just like apps.
         if (!search_options_.frequent_when_empty) return;
+        // Every window opens with this list: no disk here. The file index (memory) knows most files;
+        // the rest come from file_states_, checked in the background (shown from the next refresh on).
+        std::vector<std::wstring> paths;
         for (const auto& key : usage_.top(limit, search_options_.now_unix)) {
             if (key.rfind(L"file:", 0) != 0 || query_items_.size() >= limit) continue;
             const std::wstring path = key.substr(5);
-            std::error_code ec;
-            const auto status = std::filesystem::status(path, ec);
-            if (ec || !std::filesystem::exists(status)) continue;
+            paths.push_back(path);
+            FileState state;
+            if (auto e = file_index_ ? file_index_->lookup(path) : std::nullopt) state = {true, file_index_->is_dir(*e)};
+            else if (auto it = file_states_.find(path); it != file_states_.end()) state = it->second;
+            if (!state.exists) continue;
             if (std::any_of(hits.begin(), hits.end(), [&](const Hit& h) { return h.item->key == key; })) continue;  // a bookmark
-            query_items_.push_back(make_file_item(path, std::filesystem::is_directory(status)));
+            query_items_.push_back(make_file_item(path, state.is_dir, !may_block(path)));
             hits.push_back(Hit{&query_items_.back(), static_cast<int>(usage_.frecency(key, search_options_.now_unix) * 100), {}});
         }
+        check_frequent_files(std::move(paths));
         std::sort(hits.begin(), hits.end(), hit_better);
         if (hits.size() > limit) hits.resize(limit);
         return;

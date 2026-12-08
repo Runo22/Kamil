@@ -29,6 +29,8 @@ enum : UINT {
     WM_KAMIL_DIR_LISTED = WM_APP + 14,  // lParam: DirListing* (ownership transferred)
     WM_KAMIL_CONAN_READY = WM_APP + 15, // lParam: ConanScan* (ownership transferred)
     WM_KAMIL_PREVIEW_READY = WM_APP + 16, // lParam: FilePreview* (ownership transferred)
+    WM_KAMIL_PROJECT_READY = WM_APP + 17, // lParam: ProjectView* (ownership transferred)
+    WM_KAMIL_FILES_CHECKED = WM_APP + 18, // lParam: FileChecks* (ownership transferred)
 };
 
 inline constexpr wchar_t kAppWindowClass[] = L"Kamil.AppWindow";

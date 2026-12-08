@@ -103,18 +103,19 @@ const std::vector<ComPort>& App::com_ports() {
 }
 
 void App::invalidate_project(const std::wstring& root) {
+    projects_invalidated_at_ = GetTickCount64();  // a background build started before this is dropped
+    if (root.empty()) project_pending_.clear();
+    else project_pending_.erase(root);
     if (root.empty()) projects_.clear();
     else projects_.erase(root);
 }
 
-const ProjectView& App::project_view(const std::wstring& root, bool fresh) {
-    auto it = projects_.find(root);
-    if (it != projects_.end() && !fresh && GetTickCount64() - it->second.built_at < kProjectCacheMs) return it->second;
-
+ProjectView build_project_view(const std::wstring& root, const ProjectChoice& choice, const std::string& default_args,
+                               const std::vector<ComPort>& ports) {
     ProjectView v;
     v.root = root;
     v.name = std::filesystem::path(root).filename().wstring();
-    v.choice = project_state_.get(root);
+    v.choice = choice;
     v.built_at = GetTickCount64();
 
     PresetsResult presets = load_cmake_presets(root, env_lookup);
@@ -125,7 +126,7 @@ const ProjectView& App::project_view(const std::wstring& root, bool fresh) {
                                                              L"CMakePresets.json yok ve proje henüz VS'te configure edilmemiş"))
                                            : fmt(loc(L"CMakePresets.json could not be read: {}", L"CMakePresets.json okunamadı: {}"),
                                                  widen(presets.errors.front()));
-        return projects_[root] = std::move(v);
+        return v;
     }
 
     v.preset_guessed = true;
@@ -155,7 +156,6 @@ const ProjectView& App::project_view(const std::wstring& root, bool fresh) {
     }
 
     // COM port: the remembered port, else the same device under a new number, else the only port.
-    const auto& ports = com_ports();
     const std::wstring want_port = widen(v.choice.com_port), want_hwid = widen(v.choice.com_hwid);
     const ComPort* port = nullptr;
     for (const auto& p : ports)
@@ -169,7 +169,7 @@ const ProjectView& App::project_view(const std::wstring& root, bool fresh) {
         v.com_label = port->friendly_name.empty() ? port->port : port->friendly_name;
     }
 
-    v.args_template = v.choice.args.empty() ? store_.current()->get_string(keys::kDefaultArgs) : v.choice.args;
+    v.args_template = v.choice.args.empty() ? default_args : v.choice.args;
     const std::map<std::string, std::string> values{
         {"com", narrow(v.com)}, {"preset", narrow(v.preset_name())}, {"target", narrow(v.target_name())},
         {"config", v.model.configuration}, {"project", narrow(v.name)}};
@@ -177,7 +177,43 @@ const ProjectView& App::project_view(const std::wstring& root, bool fresh) {
     if (v.problem.empty() && v.args_template.find("{com}") != std::string::npos && v.com.empty())
         v.problem = ports.empty() ? loc(L"The arguments need {com} but no serial port is connected", L"Argümanlar {com} istiyor ama bağlı seri port yok")
                                   : loc(L"No COM port selected", L"COM port seçilmedi");
-    return projects_[root] = std::move(v);
+    return v;
+}
+
+const ProjectView& App::project_view(const std::wstring& root, bool fresh) {
+    auto it = projects_.find(root);
+    if (it != projects_.end() && !fresh && GetTickCount64() - it->second.built_at < kProjectCacheMs) return it->second;
+    return projects_[root] = build_project_view(root, project_state_.get(root), store_.current()->get_string(keys::kDefaultArgs), com_ports());
+}
+
+const ProjectView* App::project_view_cached(const std::wstring& root) {
+    const ULONGLONG now = GetTickCount64();
+    auto it = projects_.find(root);
+    const bool fresh = it != projects_.end() && now - it->second.built_at < kProjectCacheMs;
+    if (!fresh) {
+        auto pending = project_pending_.find(root);
+        if (pending == project_pending_.end() || now - pending->second > 30'000) {  // a hung disk gets another try later
+            project_pending_[root] = now;
+            const HWND target = hwnd_;
+            std::thread([target, root, choice = project_state_.get(root), args = store_.current()->get_string(keys::kDefaultArgs)] {
+                post_owned(target, WM_KAMIL_PROJECT_READY, new ProjectView(build_project_view(root, choice, args, list_com_ports())));
+            }).detach();
+        }
+    }
+    return it == projects_.end() ? nullptr : &it->second;
+}
+
+void App::on_project_ready(std::unique_ptr<ProjectView> view) {
+    project_pending_.erase(view->root);
+    auto it = projects_.find(view->root);
+    if (it != projects_.end() && it->second.built_at > view->built_at) return;  // built since, on the UI thread
+    if (view->built_at < projects_invalidated_at_) return;                     // presets or codemodel changed since
+    // The choice may have changed while it was read (preset picked in the panel): read it again then.
+    const ProjectChoice now = project_state_.get(view->root);
+    const ProjectChoice& was = view->choice;
+    if (was.preset != now.preset || was.target != now.target || was.args != now.args || was.com_port != now.com_port) return;
+    projects_[view->root] = std::move(*view);
+    if (launcher_.visible()) launcher_.refresh_footer();
 }
 
 void App::warm_projects() {
@@ -235,7 +271,9 @@ std::wstring App::job_status() const {
 }
 
 std::wstring App::project_context(const std::wstring& root) {
-    const ProjectView& v = project_view(root);
+    const ProjectView* view = project_view_cached(root);  // drawn with the footer: no disk here
+    if (!view) return {};
+    const ProjectView& v = *view;
     std::wstring out;
     if (v.active()) out += L"⚙ " + v.preset_name();
     if (!v.executables.empty()) out += L"   ◎ " + v.target_name();

@@ -116,8 +116,35 @@ constexpr wchar_t kGlyphPage = 0xE7C3;         // Segoe MDL2: Page
 
 }  // namespace
 
+// Reader threads at once: holding an arrow key must not start one thread per file. A read that
+// hangs (network share) stops counting after kPreviewRetryMs.
+constexpr size_t kPreviewThreads = 2;
+constexpr ULONGLONG kPreviewRetryMs = 30'000;
+
+size_t App::preview_reads() const {
+    const ULONGLONG now = GetTickCount64();
+    return static_cast<size_t>(std::count_if(preview_pending_.begin(), preview_pending_.end(),
+                                             [&](const auto& p) { return now - p.second < kPreviewRetryMs; }));
+}
+
+void App::start_preview_read(const std::wstring& path) {
+    const ULONGLONG now = GetTickCount64();
+    preview_pending_[path] = now;
+    const HWND target = hwnd_;
+    std::thread([path, target, now] {
+        auto p = new FilePreview(read_file_preview(path));
+        p->tick = now;
+        post_owned(target, WM_KAMIL_PREVIEW_READY, p);
+    }).detach();
+}
+
 void App::on_file_preview(std::unique_ptr<FilePreview> preview) {
     preview_pending_.erase(preview->path);
+    if (!preview_next_.empty() && preview_reads() < kPreviewThreads) {
+        const std::wstring next = std::move(preview_next_);
+        preview_next_.clear();
+        if (next != preview->path) start_preview_read(next);
+    }
     if (file_previews_.size() > 256) file_previews_.clear();  // a simple bound; entries are re-read on demand
     file_previews_[preview->path] = std::move(*preview);
     if (launcher_.visible()) launcher_.refresh_footer();  // redraws the pane
@@ -179,15 +206,9 @@ Preview App::preview_for(const Item& item) {
             const bool stale = it == file_previews_.end() || now - it->second.tick > kStaleMs;
             if (stale) {
                 auto pending = preview_pending_.find(item.path);
-                if (pending == preview_pending_.end() || now - pending->second > 30'000) {  // a hung share gets another try later
-                    preview_pending_[item.path] = now;
-                    const std::wstring path = item.path;
-                    const HWND target = hwnd_;
-                    std::thread([path, target, now] {
-                        auto p = new FilePreview(read_file_preview(path));
-                        p->tick = now;
-                        post_owned(target, WM_KAMIL_PREVIEW_READY, p);
-                    }).detach();
+                if (pending == preview_pending_.end() || now - pending->second > kPreviewRetryMs) {  // a hung share: another try later
+                    if (preview_reads() < kPreviewThreads) start_preview_read(item.path);
+                    else preview_next_ = item.path;  // only the latest waits
                 }
             }
             if (it == file_previews_.end()) {

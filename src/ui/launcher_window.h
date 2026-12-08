@@ -168,6 +168,7 @@ public:
     // Number of results per type, shown in the filter menu; call before set_results().
     void set_type_counts(const TypeCounts& counts) { type_counts_ = counts; }
     bool in_action_panel() const { return mode_ != Mode::Results; }
+    size_t selected_index() const { return selected_; }
     // The item whose action panel / pick list is open, or nullptr.
     const Item* action_parent() const { return mode_ == Mode::Actions && visible() ? &action_parent_ : nullptr; }
 
