@@ -244,7 +244,9 @@ varsayılan 90 sn). Neyi beklediği alt bilgide yazar ("VS açılıyor", "CMake 
 
 Eylemler başlıklı bölümler halinde gelir:
 - **VS işleri:** çalışan işi iptal et (varsa).
-- **Proje:** **Configure** · **Build** · **Debug** · **Run** · **Preset** seç · **Hedef** seç (birden çok exe varsa) ·
+- **Proje:** son build başarısızsa en üstte **İlk hataya git** (dosya, açık olan Visual Studio'da o satırda açılır) ·
+  **Configure** · **Build** · **Debug** · **Run** (son build başarısızsa `⚠ eski` uyarısıyla) · **Build klasörünü aç**
+  (seçili preset'in `binaryDir`'i, ör. `out\build\x64-debug`) · **Preset** seç · **Hedef** seç (birden çok exe varsa) ·
   **COM port** seç · **Argümanlar** · diğer preset'lerin build'lerini ayrı ayrı çalıştır · Rebuild · Önbelleği silip
   yeniden yapılandır.
 - **Aç:** Visual Studio, VS Code, Gezgin, terminal, Git Bash, Git GUI.

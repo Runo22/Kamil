@@ -368,6 +368,8 @@ private:
         ULONGLONG ms = 0;      // how long it ran
         int errors = 0, warnings = 0;
         std::wstring first_error;  // "main.cpp:12  C2065 'x': undeclared identifier"
+        std::wstring error_file;   // where first_error is, absolute; empty when unknown
+        int error_line = 0;
     };
     std::unordered_map<std::wstring, ProjectJob> project_jobs_;
     std::unordered_map<std::wstring, RepoState> repo_states_;

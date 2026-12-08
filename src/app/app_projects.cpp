@@ -19,6 +19,7 @@ namespace kamil {
 namespace {
 
 constexpr ULONGLONG kProjectCacheMs = 4000;
+constexpr wchar_t kGlyphWarning = 0xE7BA;  // MDL2 Warning
 
 std::optional<std::string> env_lookup(std::string_view name) {
     const std::wstring w = widen(name);
@@ -371,6 +372,9 @@ void App::update_job_timer() {
 
 std::vector<Item> App::project_actions(const Item& repo) {
     std::vector<Item> list = job_actions(repo.path);  // running / queued jobs of this project first: cancel
+    // After a failed build: its first error, one Enter away.
+    if (auto j = project_jobs_.find(repo.path); j != project_jobs_.end() && !j->second.ok && !j->second.error_file.empty())
+        list.push_back(make_action(L"proj-goto-error", loc(L"Go to the first error", L"İlk hataya git"), {}, kGlyphWarning, j->second.first_error));
     const ProjectView& v = project_view(repo.path, true);
     const std::wstring vs_label = vs_choice() == "vs2022" ? L"VS 2022" : L"VS 2026";
     const std::wstring& devenv = tools_.devenv(vs_choice());
@@ -398,10 +402,25 @@ std::vector<Item> App::project_actions(const Item& repo) {
                                                            ? fmt(loc(L"build in {} → start → attach", L"{}'da derle → başlat → bağlan"), vs_label)
                                                            : fmt(loc(L"start → attach {}", L"başlat → {} bağlan"), vs_label),
                                                        v.args})));
+    // The last build of this preset failed: the program that runs is an older one.
+    std::wstring stale;
+    if (auto j = project_jobs_.find(repo.path); j != project_jobs_.end() && !j->second.ok && !j->second.cancelled &&
+                                                (j->second.kind == VsJob::Kind::Build || j->second.kind == VsJob::Kind::Rebuild) &&
+                                                j->second.label == preset && file_exists(v.exe))
+        stale = loc(L"⚠ old: build failed", L"⚠ eski: build başarısız");
     list.push_back(make_action(L"proj-run", fmt(loc(L"Run {}", L"Çalıştır {}"), target), file_exists(v.exe) ? v.exe.wstring() : std::wstring(),
                                kGlyphPlay,
                                !problem.empty() ? problem
-                                                : sub({file_exists(v.exe) ? ago(v.exe) : std::wstring(loc(L"not built", L"derlenmemiş")), v.args})));
+                                                : sub({stale, file_exists(v.exe) ? ago(v.exe) : std::wstring(loc(L"not built", L"derlenmemiş")), v.args})));
+    if (const ConfigurePreset* a = v.active()) {
+        // "out\build\x64-debug" rather than the whole path: the end is what tells presets apart.
+        std::error_code ec;
+        std::wstring shown = a->binary_dir.lexically_relative(repo.path).wstring();
+        if (shown.empty() || shown.rfind(L"..", 0) == 0) shown = a->binary_dir.wstring();
+        const bool exists = std::filesystem::is_directory(a->binary_dir, ec);
+        list.push_back(make_action(L"proj-outdir", loc(L"Open build folder", L"Build klasörünü aç"), {}, kGlyphFolder,
+                                   sub({exists ? std::wstring() : std::wstring(loc(L"not configured yet", L"henüz configure edilmemiş")), shown})));
+    }
     list.push_back(make_action(L"pick-preset", L"Preset: " + (preset.empty() ? L"—" : preset), {}, kGlyphPreset,
                                fmt(v.preset_guessed ? loc(L"{} presets, the one configured last in VS", L"{} preset, VS'te son configure edilen")
                                                     : loc(L"{} presets, chosen in Kamil: selected in VS before each job", L"{} preset, Kamil'de seçilen: her işten önce VS'te seçilir"),
@@ -485,6 +504,28 @@ bool App::run_project_action(const Item& repo, const std::wstring& action) {
     if (action == L"proj-run") {
         launcher_.hide();
         run_project_exe(repo, {});
+        return true;
+    }
+    if (action == L"proj-goto-error") {
+        auto j = project_jobs_.find(repo.path);
+        if (j == project_jobs_.end() || j->second.error_file.empty()) return true;
+        launcher_.hide();
+        open_at_line(j->second.error_file, j->second.error_line, 0);
+        return true;
+    }
+    if (action == L"proj-outdir") {
+        const ProjectView& v = project_view(repo.path, true);
+        if (!v.active()) return true;
+        const std::filesystem::path dir = v.active()->binary_dir;
+        std::error_code ec;
+        if (!std::filesystem::is_directory(dir, ec)) {
+            notify(loc(L"No build folder yet", L"Build klasörü henüz yok"),
+                   fmt(loc(L"{}\nConfigure the preset in VS with Alt+C.", L"{}\nPreset'i Alt+C ile VS'te configure edin."), dir.wstring()),
+                   Tray::Balloon::Warning);
+            return true;
+        }
+        launcher_.hide();
+        run_detached(tools_.explorer, quote_arg(dir.wstring()), dir.wstring(), false, dir.filename().wstring());
         return true;
     }
     if (action.rfind(L"proj-run:", 0) == 0) {
@@ -740,6 +781,16 @@ void App::on_vs_event(const VsEvent& e) {
             std::wstring where = std::filesystem::path(widen(issue.file)).filename().wstring();
             if (issue.line > 0) where += L":" + std::to_wstring(issue.line);
             pj.first_error = where + (where.empty() ? L"" : L"  ") + widen(issue.code) + (issue.code.empty() ? L"" : L" ") + widen(issue.message);
+            // Ninja prints paths relative to the build folder when the compiler got them so.
+            std::filesystem::path file(widen(issue.file));
+            if (!file.empty() && file.is_relative()) {
+                const ProjectView* v = project_view_cached(root);
+                file = (v && v->active() ? v->active()->binary_dir : std::filesystem::path(root)) / file;
+            }
+            if (!file.empty()) {
+                pj.error_file = file.lexically_normal().wstring();
+                pj.error_line = issue.line;
+            }
             break;
         }
         jobs_.erase(it);
