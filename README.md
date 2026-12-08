@@ -207,7 +207,8 @@ dosyalar, klasörler, komutlar. Menüde her türün kaç sonuç verdiği yazar. 
 
 Pencere 920'ye genişler; solda liste, sağda seçili öğenin ayrıntıları: projede dal, değişiklikler, preset, hedef,
 COM port; metin dosyasında ilk satırlar (yalnızca ilk 4 KB, arka planda okunur), boyut ve tarih; klasörde içindekiler.
-Açılışta açık olması için `appearance.preview: true`; `Ctrl+I` o oturum için açıp kapatır.
+`Ctrl+I` açıp kapatır ve Kamil bunu hatırlar: yeniden başlayınca da son bıraktığınız gibi açılır (`ui-state.tsv`).
+`appearance.preview` başlangıç değeridir; bu ayarı değiştirirseniz ayar kazanır.
 
 ### Kısayol sayfası (`F1`)
 

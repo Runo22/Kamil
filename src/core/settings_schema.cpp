@@ -81,8 +81,8 @@ Schema build() {
               {"Context of the selected item (git branch, changes, path, running job) and key hints",
                "Seçili öğenin bağlamı (git dalı, değişiklikler, yol, çalışan iş) ve tuş ipuçları"}));
     s.add(def(keys::kPreview, Kind::Bool, false, {"Preview pane", "Önizleme paneli"},
-              {"Details of the selected result at the right (the window widens by 170); Ctrl+I turns it on and off",
-               "Seçili sonucun ayrıntıları sağda (pencere 170 genişler); Ctrl+I açıp kapatır"}));
+              {"Details of the selected result at the right (the window widens by 170); Ctrl+I turns it on and off and is remembered until this setting changes",
+               "Seçili sonucun ayrıntıları sağda (pencere 170 genişler); Ctrl+I açıp kapatır, bu ayar değişene kadar hatırlanır"}));
 
     s.set_section_title("search", "Search", "Arama");
     s.add(ranged(keys::kMaxResults, 50, 10, 500, {"Maximum results", "En fazla sonuç"},

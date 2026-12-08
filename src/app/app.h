@@ -155,6 +155,11 @@ private:
     std::map<std::string, std::string> placeholder_values(const std::wstring& input, const std::wstring& project);
     void set_last_project(const std::wstring& root);
     void load_last_project();
+    // Ctrl+I is remembered across runs in ui-state.tsv: "preview<TAB>on<TAB>setting". The saved
+    // state is used only while appearance.preview still has the value it had then.
+    void load_ui_state();
+    void save_ui_state(bool preview_on);
+    int saved_preview_on_ = -1, saved_preview_setting_ = -1;
 
     // Console (app_console.cpp)
     void create_console();

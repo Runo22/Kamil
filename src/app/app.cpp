@@ -189,6 +189,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
     };
     cb.action_keys = [this](const Item& parent, const Item& action) { return action_keys(parent, action); };
     cb.preview = [this](const Item& item) { return preview_for(item); };
+    cb.preview_toggled = [this](bool on) { save_ui_state(on); };
     if (!launcher_.create(instance_, std::move(cb))) {
         MessageBoxW(nullptr, loc(L"The search window could not be created (Direct2D/DirectComposition).",
                                  L"Arama penceresi oluşturulamadı (Direct2D/DirectComposition)."),
@@ -199,6 +200,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
     create_console();
     usage_.load(paths_.usage_file());
     load_last_project();
+    load_ui_state();
     apps_ = AppsProvider::load_cache(paths_.apps_cache_file());
 
     std::error_code settings_ec;
@@ -313,6 +315,37 @@ void App::announce_update(bool existing_user) {
            Tray::Balloon::Info);
 }
 
+void App::load_ui_state() {
+    std::ifstream in(paths_.ui_state_file(), std::ios::binary);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.size() == 11 && line.compare(0, 8, "preview\t") == 0 && line[9] == '\t') {
+            saved_preview_on_ = line[8] == '1';
+            saved_preview_setting_ = line[10] == '1';
+        }
+    }
+}
+
+void App::save_ui_state(bool preview_on) {
+    const bool setting = store_.current()->get_bool(keys::kPreview);
+    saved_preview_on_ = preview_on;
+    saved_preview_setting_ = setting;
+    std::string text = std::string("preview\t") + (preview_on ? '1' : '0') + '\t' + (setting ? '1' : '0') + '\n';
+    executor_->post([text = std::move(text), file = paths_.ui_state_file()] {
+        std::error_code ec;
+        std::filesystem::create_directories(file.parent_path(), ec);
+        auto tmp = file;
+        tmp += L".tmp";
+        {
+            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+            out << text;
+            if (!out) return;
+        }
+        std::filesystem::rename(tmp, file, ec);
+    });
+}
+
 void App::reload_settings(bool initial) {
     const auto before = store_.current();
     LoadResult r = store_.reload(paths_.settings_file());
@@ -371,6 +404,7 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
     style.footer = s.get_bool(keys::kFooter);
     style.preview = s.get_bool(keys::kPreview);
     launcher_.apply_style(style);
+    if (initial && saved_preview_on_ >= 0 && saved_preview_setting_ == int(style.preview)) launcher_.set_preview(saved_preview_on_ == 1);
     if (touched("appearance")) update_console_theme();
 
     search_options_.limit = static_cast<size_t>(s.get_int(keys::kMaxResults));

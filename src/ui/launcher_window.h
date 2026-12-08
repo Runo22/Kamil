@@ -150,6 +150,11 @@ public:
     void destroy();
 
     void apply_style(const LauncherStyle& style);
+    // The remembered Ctrl+I state of the last run; call while the window is hidden.
+    void set_preview(bool on) {
+        preview_on_ = on;
+        layout();
+    }
     // `card`: a conversion drawn as a large card in place of the first hit (ItemKind::Conversion).
     void set_results(std::vector<Hit> hits, std::vector<ListSection> sections = {}, std::optional<Conversion> card = std::nullopt);
     void on_icon(const IconResult& icon);
