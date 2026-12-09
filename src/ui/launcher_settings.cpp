@@ -138,15 +138,22 @@ void LauncherWindow::leave_settings() {
     }
 }
 
-void LauncherWindow::update_settings(SettingsPage page) {
+void LauncherWindow::update_settings(SettingsPage page, const std::string& select) {
     if (mode_ != Mode::Settings) return;
     const SettingRow* sel = settings_row(st_.selected);
-    const std::string key = sel ? sel->key : std::string();
+    const std::string key = !select.empty() ? select : sel ? sel->key : std::string();
     st_.page = std::move(page);
     if (st_.pending)  // still being stepped: the page keeps showing the new number
         for (auto& r : st_.page.rows)
             if (r.key == st_.pending->key) r.number = st_.pending->number;
     settings_filter(key);
+    if (!select.empty() && !edit_.text().empty()) {  // the search hides the setting that changed: show all
+        const SettingRow* now = settings_row(st_.selected);
+        if (!now || now->key != select) {
+            edit_.clear();
+            settings_filter(key);
+        }
+    }
     if (visible()) {
         place_window();
         render();
@@ -721,6 +728,10 @@ bool LauncherWindow::settings_key(WPARAM vk, bool alt, bool ctrl, bool shift) {
             case 'C':
                 if (edit_.has_selection()) copy_to_clipboard(hwnd_, edit_.selected_text());
                 return true;
+            case 'Z':
+                settings_flush();  // a number still being stepped is the last change
+                if (cb_.setting_undo) cb_.setting_undo();
+                return true;
             default: break;
         }
     }
@@ -839,6 +850,8 @@ void LauncherWindow::settings_footer() {
         return;
     }
     footer_.left = r && !r->note.empty() ? r->note : std::wstring(loc(L"Saved to settings.yaml at once", L"Değişiklik settings.yaml'a hemen yazılır"));
+    if (!st_.page.undo.empty())  // first: a long note is cut at its end
+        footer_.left = L"Ctrl+Z " + std::wstring(loc(L"undoes ", L"geri alır: ")) + st_.page.undo + L"  ·  " + footer_.left;
     std::wstring label = loc(L"Change", L"Değiştir");
     if (r) {
         switch (r->control) {

@@ -152,6 +152,7 @@ struct SettingsSection {
 struct SettingsPage {
     std::vector<SettingsSection> sections;
     std::vector<SettingRow> rows;  // ordered by section
+    std::wstring undo;             // title of the setting Ctrl+Z puts back; empty: nothing to undo
 };
 
 struct Footer {
@@ -204,6 +205,7 @@ public:
         std::function<void()> open_settings;
         // The user closed the edit box of a refused value: App forgets that error.
         std::function<void(const std::string& key)> setting_error_seen;
+        std::function<void()> setting_undo;  // Ctrl+Z: the page's last change goes back
     };
 
     bool create(HINSTANCE instance, Callbacks callbacks);
@@ -250,7 +252,7 @@ public:
     // Settings page in place of the results (opens the window if needed); `key` is selected.
     void show_settings(SettingsPage page, const std::string& key = {});
     // A new page after a change or a reload of settings.yaml; the selection and scroll stay.
-    void update_settings(SettingsPage page);
+    void update_settings(SettingsPage page, const std::string& select = {});
     // A hotkey row waits for keys: App hands it the combos it owns (RegisterHotKey eats them).
     bool capturing_hotkey() const { return mode_ == Mode::Settings && st_.capturing; }
     void capture_hotkey(uint32_t mods, uint32_t vk);

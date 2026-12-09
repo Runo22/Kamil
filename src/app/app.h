@@ -125,12 +125,16 @@ private:
     void open_settings(const std::string& key = {});
     void change_setting(const SettingRow& row);
     void write_setting(const std::string& key, const std::optional<std::string>& scalar);
+    bool commit_settings_text(const std::string& key, std::string patched, const std::string& what);
+    void undo_setting();
     void open_setting_in_file(const std::string& key);
     void refresh_settings_page();  // the page shows App's values again (and any error)
     std::string settings_text_;        // settings.yaml as last read or written; the page patches this text
     bool settings_backed_up_ = false;  // settings.yaml.bak is written before the page's first change of a run
     std::shared_ptr<std::atomic<int>> settings_writes_ = std::make_shared<std::atomic<int>>(0);  // writes on the executor
     std::unordered_map<std::string, std::wstring> setting_errors_;  // key -> why the typed value was refused
+    // The page's changes in this visit, last on top: the setting and settings.yaml before it.
+    std::vector<std::pair<std::string, std::string>> settings_undo_;
     void register_hotkey(const std::string& text);
     void register_spell_hotkey(const std::string& text);  // spell.hotkey
 

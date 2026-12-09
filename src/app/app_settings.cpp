@@ -178,6 +178,9 @@ SettingsPage App::settings_page() const {
     }
     // The schema keeps a section's keys together, except the top-level lists: group by section.
     std::stable_sort(page.rows.begin(), page.rows.end(), [](const SettingRow& a, const SettingRow& b) { return a.section < b.section; });
+    if (!settings_undo_.empty())
+        for (const auto& r : page.rows)
+            if (r.key == settings_undo_.back().first) page.undo = r.title;
     return page;
 }
 
@@ -244,7 +247,25 @@ void App::write_setting(const std::string& key, const std::optional<std::string>
         refresh_settings_page();
         return;
     }
-    std::string_view body = *patched;
+    std::string before = settings_text_;
+    if (!commit_settings_text(key, *patched, key + (scalar ? " = " + *scalar : std::string(" reset")))) return;
+    settings_undo_.push_back({key, std::move(before)});
+    if (settings_undo_.size() > 20) settings_undo_.erase(settings_undo_.begin());
+    refresh_settings_page();
+}
+
+void App::undo_setting() {
+    if (settings_undo_.empty()) return;
+    auto [key, text] = std::move(settings_undo_.back());
+    settings_undo_.pop_back();
+    commit_settings_text(key, std::move(text), key + " undone");
+    if (launcher_.in_settings()) launcher_.update_settings(settings_page(), key);  // the setting that went back is selected
+}
+
+// Checks `patched` (all of settings.yaml), applies it and writes it. False: refused, the reason
+// is on the row of `key`.
+bool App::commit_settings_text(const std::string& key, std::string patched, const std::string& what) {
+    std::string_view body = patched;
     if (body.substr(0, 3) == "\xEF\xBB\xBF") body.remove_prefix(3);
     LoadResult r = load_settings_text(store_.schema(), body, "settings.yaml");
     // Refused: a syntax error, or an error on this very setting (other errors were there before).
@@ -261,24 +282,24 @@ void App::write_setting(const std::string& key, const std::optional<std::string>
     if (!problem.empty()) {
         setting_errors_[key] = problem;
         refresh_settings_page();
-        return;
+        return false;
     }
     setting_errors_.erase(key);
 
     // Applied from memory at once; the file follows on the executor thread.
     std::string base = std::move(settings_text_);
-    settings_text_ = *patched;
+    settings_text_ = patched;
     const auto before = store_.current();
     store_.replace(r.settings);
     diagnostics_ = r.diagnostics;
     const auto now = store_.current();
     const std::vector<std::string> changed = now->diff(*before);
     if (!changed.empty()) apply_settings(*now, changed, false);
-    log_line("[settings] page: " + key + (scalar ? " = " + *scalar : std::string(" reset")));
+    log_line("[settings] page: " + what);
     if (key == "general.hotkey" && !hotkey_ok_)
         setting_errors_[key] = loc(L"Saved, but another program uses this key: choose another one",
                                    L"Kaydedildi ama bu tuşu başka bir program kullanıyor: başka bir tuş seçin");
-    if (key == "spell.hotkey" && scalar && !scalar->empty() && *scalar != "''" && !spell_hotkey_ok_)
+    if (key == "spell.hotkey" && !spell_hotkey_text_.empty() && !spell_hotkey_ok_)
         setting_errors_[key] = loc(L"Saved, but this key could not be registered: choose another one",
                                    L"Kaydedildi ama bu tuş kaydedilemedi: başka bir tuş seçin");
 
@@ -287,7 +308,7 @@ void App::write_setting(const std::string& key, const std::optional<std::string>
     settings_backed_up_ = true;
     auto writes = settings_writes_;
     ++*writes;
-    executor_->post([file, base = std::move(base), text = *patched, backup, writes, target = hwnd_] {
+    executor_->post([file, base = std::move(base), text = std::move(patched), backup, writes, target = hwnd_] {
         // The file must still be what the page changed: an edit saved in an editor meanwhile wins
         // (the page's change is dropped and the file is read again).
         std::string on_disk;
@@ -328,7 +349,7 @@ void App::write_setting(const std::string& key, const std::optional<std::string>
         // Not written: memory goes back to what the file says.
         if (!ok || on_disk != base) PostMessageW(target, WM_KAMIL_FILE_CHANGED, 0, 0);
     });
-    refresh_settings_page();
+    return true;
 }
 
 void App::open_setting_in_file(const std::string& key) {

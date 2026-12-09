@@ -620,6 +620,7 @@ açıklamanın tamamı alt satırlarda görünür.
 | `Tab` / `Shift+Tab` | Sonraki / önceki bölüm |
 | `←` `→` | Seçili ayarı değiştir: aç/kapa, önceki/sonraki seçenek, sayıyı azalt/artır (`Shift` ile 10 adım) |
 | `Enter` (arama boşken `Space` de) | Aç/kapa ya da sıradaki seçenek; sayı ve metinlerde değer yazma kutusu (`Enter` kaydeder, `Esc` vazgeçer) |
+| `Ctrl+Z` | Sayfadaki son değişikliği geri alır (art arda basılırsa öncekileri de); geri alınan ayar seçili gelir. Alt satır neyin geri alınacağını gösterir. Sayfa kapanınca ya da settings.yaml başka yerde değişince geçmiş silinir |
 | `Enter` kısayol satırında | **Yeni kısayola bas**: kutu basılı tuşları gösterir, ilk tam kombinasyon kaydedilir (Kamil'in kendi kısayolu da yakalanır, pencere kapanmaz). `Tab` yazarak girmeye geçer (Windows'un kendine ayırdığı `Win+…` kısayolları için), `Del` kısayolu kaldırır, `Esc` vazgeçer |
 | `Del` (arama boşken) | Seçili ayarı varsayılanına döndür (satır dosyadan silinir) |
 | `Ctrl+O` | Seçili ayarı `settings.yaml`'da o satırda aç |

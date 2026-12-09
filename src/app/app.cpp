@@ -208,7 +208,11 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
     cb.setting_open = [this](const std::string& key) { open_setting_in_file(key); };
     cb.open_settings = [this] { open_settings(); };
     cb.setting_error_seen = [this](const std::string& key) { setting_errors_.erase(key); };
-    cb.settings_closed = [this] { setting_errors_.clear(); };
+    cb.settings_closed = [this] {
+        setting_errors_.clear();
+        settings_undo_.clear();
+    };
+    cb.setting_undo = [this] { undo_setting(); };
     if (!launcher_.create(instance_, std::move(cb))) {
         MessageBoxW(nullptr, loc(L"The search window could not be created (Direct2D/DirectComposition).",
                                  L"Arama penceresi oluşturulamadı (Direct2D/DirectComposition)."),
@@ -402,6 +406,7 @@ void App::reload_settings(bool initial) {
     }
     if (!initial && text == settings_text_) return;
     settings_text_ = text;
+    settings_undo_.clear();  // edited elsewhere: putting an older text back would lose that edit
     std::string_view body = text;
     if (body.substr(0, 3) == "\xEF\xBB\xBF") body.remove_prefix(3);  // UTF-8 BOM (Notepad)
     const auto before = store_.current();
