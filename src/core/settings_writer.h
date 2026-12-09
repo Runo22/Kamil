@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/settings.h"
 
@@ -22,5 +23,10 @@ std::string yaml_scalar(Kind kind, const Value& value);
 // in a way this line editor does not handle (a flow mapping such as "general: {language: tr}"):
 // the caller then sends the user to the file.
 std::optional<std::string> set_yaml_scalar(std::string_view yaml, std::string_view key, const std::optional<std::string>& scalar);
+
+// Sets the list "section.key" to `items` as a block list ("- item" lines, quoted where needed;
+// "[]" when empty). The key line and its trailing comment stay; lines of the old list, including
+// comments between its items, are replaced. Same failure as set_yaml_scalar.
+std::optional<std::string> set_yaml_list(std::string_view yaml, std::string_view key, const std::vector<std::string>& items);
 
 }  // namespace kamil

@@ -622,15 +622,18 @@ açıklamanın tamamı alt satırlarda görünür.
 | `Enter` (arama boşken `Space` de) | Aç/kapa ya da sıradaki seçenek; sayı ve metinlerde değer yazma kutusu (`Enter` kaydeder, `Esc` vazgeçer) |
 | `Ctrl+Z` | Sayfadaki son değişikliği geri alır (art arda basılırsa öncekileri de); geri alınan ayar seçili gelir. Alt satır neyin geri alınacağını gösterir. Sayfa kapanınca ya da settings.yaml başka yerde değişince geçmiş silinir |
 | `Enter` kısayol satırında | **Yeni kısayola bas**: kutu basılı tuşları gösterir, ilk tam kombinasyon kaydedilir (Kamil'in kendi kısayolu da yakalanır, pencere kapanmaz). `Tab` yazarak girmeye geçer (Windows'un kendine ayırdığı `Win+…` kısayolları için), `Del` kısayolu kaldırır, `Esc` vazgeçer |
+| `Enter` liste satırında | **Listeyi aç** (klasör, desen, dil listeleri): öğeler satırın altında açılır. `↑` `↓` öğe seçer, `Enter` seçili öğeyi düzenler, `Del` siler, `Ctrl+↑` `↓` taşır; en alttaki **Ekle** satırında ya da liste açıkken yazmaya başlamak yeni öğe ekler. Aynı öğe iki kez eklenmez. `Esc` listeyi kapatır |
 | `Del` (arama boşken) | Seçili ayarı varsayılanına döndür (satır dosyadan silinir) |
 | `Ctrl+O` | Seçili ayarı `settings.yaml`'da o satırda aç |
 | `Esc` | Aramayı temizle; arama boşsa sonuçlara geri dön |
 
-Fareyle de çalışır: anahtara, seçeneğe, `−` `+` düğmelerine ya da renge tıkla. Liste ve nesne ayarları (komutlar,
-çalışma alanları, klasör listeleri) sayfada "N öğe" olarak görünür; `Enter` onları `settings.yaml`'da açar.
+Fareyle de çalışır: anahtara, seçeneğe, `−` `+` düğmelerine ya da renge tıkla; liste öğesini tıklayınca seçilir,
+bir daha tıklayınca düzenlenir, `×` siler, **Ekle** yeni öğe yazdırır. Nesne listeleri (komutlar, takma adlar, çalışma
+alanları, uzak cihazlar, yer imleri) sayfada "N öğe" olarak görünür; `Enter` onları `settings.yaml`'da açar.
 
 Değişiklik anında uygulanır ve `settings.yaml`'a hemen yazılır: yalnız o ayarın satırı değişir (yoksa bölümünün
-altına eklenir), yorumların ve düzenin korunur. Geçersiz bir değer (ör. tanınmayan kısayol) yazılmaz, satırın
+altına eklenir), yorumların ve düzenin korunur. Bir liste değişince öğeleri `- öğe` satırları olarak yeniden yazılır
+(tek satırlık `[a, b]` yazımı da bu biçime döner); listenin satırındaki yorum kalır, öğelerin arasındaki yorumlar gider. Geçersiz bir değer (ör. tanınmayan kısayol) yazılmaz, satırın
 altında kırmızıyla nedeni görünür. Sayfanın bir oturumdaki ilk değişikliğinden önce dosyanın kopyası
 `settings.yaml.bak` olarak alınır. Tek satırda süslü parantezle yazılmış bir bölümü (`general: {hotkey: ...}`)
 sayfa değiştirmez; o zaman dosyada düzenlemen söylenir.

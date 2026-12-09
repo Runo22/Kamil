@@ -112,6 +112,10 @@ SettingsPage App::settings_page() const {
         const Value& v = now->get(def.key);
         row.modified = !(v == def.def);
         row.default_text = value_text(def, def.def);
+        if (std::holds_alternative<Value::List>(def.def.data) && !def.def.as_list().empty()) {  // the items themselves
+            row.default_text.clear();
+            for (const auto& item : def.def.as_list()) row.default_text += (row.default_text.empty() ? L"" : L", ") + widen(item);
+        }
         switch (def.apply) {
             case Apply::Restart: row.note = loc(L"Takes effect after Kamil restarts", L"Kamil yeniden başlayınca uygulanır"); break;
             case Apply::Reindex: row.note = loc(L"The search folders are scanned again", L"Arama klasörleri yeniden taranır"); break;
@@ -168,7 +172,18 @@ SettingsPage App::settings_page() const {
                 row.control = SettingRow::Control::Text;
                 row.text = value_text(def, v);
                 break;
-            default:  // lists and objects: edited in the file
+            case Kind::StringList:
+            case Kind::PathList:
+            case Kind::GlobList:
+                row.control = SettingRow::Control::List;
+                row.text = count_text(list_size(v));
+                if (std::holds_alternative<Value::List>(v.data))
+                    for (const auto& item : v.as_list()) row.items.push_back(widen(item));
+                row.placeholder = def.kind == Kind::PathList   ? loc(L"A folder, e.g. C:\\Projects", L"Bir klasör, örn. C:\\Projeler")
+                                  : def.kind == Kind::GlobList ? loc(L"A pattern, e.g. *.tmp", L"Bir desen, örn. *.tmp")
+                                                               : loc(L"A new entry", L"Yeni öğe");
+                break;
+            default:  // lists of objects: edited in the file
                 row.control = SettingRow::Control::File;
                 row.text = count_text(list_size(v));
                 break;
@@ -221,6 +236,30 @@ void App::change_setting(const SettingRow& row) {
             }
             break;
         }
+        case SettingRow::Control::List: {
+            std::vector<std::string> items;
+            for (const auto& item : row.items)
+                if (const std::string t = narrow(trim(item)); !t.empty()) items.push_back(t);
+            const Value now = store_.current()->get(row.key);
+            if (std::holds_alternative<Value::List>(now.data) && now.as_list() == items) {
+                refresh_settings_page();
+                return;
+            }
+            const std::optional<std::string> patched = set_yaml_list(settings_text_, row.key, items);
+            if (!patched) {
+                setting_errors_[row.key] = loc(L"Its section is written on one line ({...}): change it in settings.yaml (Ctrl+O)",
+                                               L"Bölümü tek satırda ({...}) yazılmış: settings.yaml'da değiştirin (Ctrl+O)");
+                refresh_settings_page();
+                return;
+            }
+            std::string before = settings_text_;
+            if (commit_settings_text(row.key, *patched, row.key + " = " + std::to_string(items.size()) + " items")) {
+                settings_undo_.push_back({row.key, std::move(before)});
+                if (settings_undo_.size() > 20) settings_undo_.erase(settings_undo_.begin());
+            }
+            refresh_settings_page();
+            return;
+        }
         case SettingRow::Control::File: refresh_settings_page(); return;
     }
     // Enter on an unchanged value: nothing to write (and no default added to the file).
@@ -233,10 +272,9 @@ void App::change_setting(const SettingRow& row) {
 
 void App::write_setting(const std::string& key, const std::optional<std::string>& scalar) {
     const SettingDef* def = store_.schema().find(key);
-    // Lists and objects are edited in the file: the page never removes them (their whole block
-    // and the comments in it would go).
-    if (!def || def->kind == Kind::StringList || def->kind == Kind::PathList || def->kind == Kind::GlobList ||
-        def->kind == Kind::ObjectList) {
+    // Lists of objects are edited in the file: the page never removes them (their whole block and
+    // the comments in it would go).
+    if (!def || def->kind == Kind::ObjectList) {
         refresh_settings_page();
         return;
     }

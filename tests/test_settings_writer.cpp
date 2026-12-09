@@ -124,3 +124,55 @@ TEST(every_choice_has_a_title) {
         }
     }
 }
+
+static std::string list(const std::string& yaml, const char* key, std::vector<std::string> items) {
+    return set_yaml_list(yaml, key, items).value_or("<nullopt>");
+}
+
+TEST(writer_list_replaces_items_keeps_the_rest) {
+    const std::string yaml =
+        "dev:\n"
+        "  project_roots:   # where projects are\n"
+        "    - C:\src\n"
+        "    # old one\n"
+        "    - D:\work\n"
+        "  vs_wait_seconds: 30\n";
+    CHECK_EQ(list(yaml, "dev.project_roots", {"C:\src", "%USERPROFILE%\repos"}),
+             std::string("dev:\n"
+                         "  project_roots:   # where projects are\n"
+                         "    - C:\src\n"
+                         "    - '%USERPROFILE%\repos'\n"
+                         "  vs_wait_seconds: 30\n"));
+    CHECK_EQ(list(yaml, "dev.project_roots", {}),
+             std::string("dev:\n"
+                         "  project_roots: []  # where projects are\n"
+                         "  vs_wait_seconds: 30\n"));
+}
+
+TEST(writer_list_keeps_item_indent_and_adds_missing) {
+    // Items at the key's own indent ("  - a") stay there.
+    CHECK_EQ(list("spell:\n  languages:\n  - en-US\n  keywords: [spell]\n", "spell.languages", {"tr-TR", "*.yes"}),
+             std::string("spell:\n  languages:\n  - tr-TR\n  - '*.yes'\n  keywords: [spell]\n"));
+    // A flow list is replaced by a block list.
+    CHECK_EQ(list("spell:\n  keywords: [spell]\n", "spell.keywords", {"sp", "yes"}),
+             std::string("spell:\n  keywords:\n    - sp\n    - 'yes'\n"));
+    CHECK_EQ(list("spell:\n  hotkey: Ctrl+F7\n", "spell.languages", {"en-US"}),
+             std::string("spell:\n  hotkey: Ctrl+F7\n  languages:\n    - en-US\n"));
+    CHECK_EQ(list("general:\n  language: tr\n", "spell.languages", {"en-US"}),
+             std::string("general:\n  language: tr\nspell:\n  languages:\n    - en-US\n"));
+    CHECK_EQ(list("dev:\r\n  project_roots:\r\n    - a\r\n", "dev.project_roots", {"b"}), std::string("dev:\r\n  project_roots:\r\n    - b\r\n"));
+}
+
+TEST(writer_list_reads_back) {
+    const std::vector<std::string> items{"C:\a b\c", "it's", "#hash", "- dash", "007", "x: y", "%APPDATA%"};
+    const std::string yaml = list("dev:\n  vs_wait_seconds: 30\n", "dev.project_roots", items);
+    LoadResult r = load_settings_text(builtin_schema(), yaml, "t.yaml");
+    CHECK(r.diagnostics.empty());
+    const Value v = r.settings->get(keys::kProjectRoots);
+    CHECK(std::holds_alternative<Value::List>(v.data));
+    if (std::holds_alternative<Value::List>(v.data)) {
+        const auto& got = std::get<Value::List>(v.data);
+        CHECK_EQ(got.size(), items.size());
+        for (size_t i = 0; i < got.size() && i < items.size(); ++i) CHECK_EQ(got[i], items[i]);
+    }
+}

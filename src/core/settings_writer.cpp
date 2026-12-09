@@ -71,7 +71,28 @@ size_t comment_start(std::string_view rest) {
     return std::string_view::npos;
 }
 
+// The new value of a key: what follows "key:" on its line (" scalar", " []" or nothing) and the
+// lines below it ("- item"), which get the key's indent plus the list's own.
+struct NewValue {
+    std::string inline_part;
+    std::vector<std::string> items;
+};
+
+std::optional<std::string> set_value(std::string_view yaml, std::string_view key, const std::optional<NewValue>& value);
+
 }  // namespace
+
+std::optional<std::string> set_yaml_scalar(std::string_view yaml, std::string_view key, const std::optional<std::string>& scalar) {
+    if (!scalar) return set_value(yaml, key, std::nullopt);
+    return set_value(yaml, key, NewValue{" " + *scalar, {}});
+}
+
+std::optional<std::string> set_yaml_list(std::string_view yaml, std::string_view key, const std::vector<std::string>& items) {
+    NewValue v;
+    if (items.empty()) v.inline_part = " []";
+    for (const auto& item : items) v.items.push_back("- " + yaml_scalar(Kind::String, Value(item)));
+    return set_value(yaml, key, v);
+}
 
 std::string yaml_scalar(Kind kind, const Value& value) {
     switch (kind) {
@@ -96,7 +117,9 @@ std::string yaml_scalar(Kind kind, const Value& value) {
     }
 }
 
-std::optional<std::string> set_yaml_scalar(std::string_view yaml, std::string_view key, const std::optional<std::string>& scalar) {
+namespace {
+
+std::optional<std::string> set_value(std::string_view yaml, std::string_view key, const std::optional<NewValue>& scalar) {
     const size_t dot = key.find('.');
     if (dot == std::string_view::npos || dot == 0 || dot + 1 >= key.size()) return std::nullopt;
     const std::string_view section = key.substr(0, dot), name = key.substr(dot + 1);
@@ -131,7 +154,8 @@ std::optional<std::string> set_yaml_scalar(std::string_view yaml, std::string_vi
         if (!scalar) return std::string(bom ? kBom : "") + std::string(yaml);
         while (!lines.empty() && blank(lines.back())) lines.pop_back();
         lines.push_back(std::string(section) + ":");
-        lines.push_back("  " + std::string(name) + ": " + *scalar);
+        lines.push_back("  " + std::string(name) + ":" + scalar->inline_part);
+        for (const auto& item : scalar->items) lines.push_back("    " + item);
     } else {
         // The block: indented lines (and blank or column-0 comment lines between them) up to the
         // next line at column 0.
@@ -160,13 +184,17 @@ std::optional<std::string> set_yaml_scalar(std::string_view yaml, std::string_vi
 
         if (k == lines.size()) {
             if (!scalar) return std::string(bom ? kBom : "") + std::string(yaml);
-            lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(last_child + 1), pad + std::string(name) + ": " + *scalar);
+            std::vector<std::string> add{pad + std::string(name) + ":" + scalar->inline_part};
+            for (const auto& item : scalar->items) add.push_back(pad + "  " + item);
+            lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(last_child + 1), add.begin(), add.end());
         } else {
             // Lines that belong to the old value (a block list or map below the key).
             size_t last = k;
             for (size_t j = k + 1; j <= last_child; ++j) {
                 if (blank(lines[j])) continue;
-                if (indent_of(lines[j]) > child_indent) last = j;
+                const size_t in = indent_of(lines[j]);
+                // Deeper lines, and "- item" lines at the key's own indent (valid YAML for a list).
+                if (in > child_indent || (in == child_indent && lines[j][in] == '-')) last = j;
                 else break;
             }
             if (scalar) {
@@ -178,10 +206,25 @@ std::optional<std::string> set_yaml_scalar(std::string_view yaml, std::string_vi
                     size_t gap = c;
                     while (gap > 0 && (rest[gap - 1] == ' ' || rest[gap - 1] == '\t')) --gap;
                     const std::string_view spaces = rest.substr(gap, c - gap);
-                    comment = std::string(gap == 0 ? std::string_view("  ") : spaces) + std::string(rest.substr(c));
+                    // After a value it keeps its gap; a key that had none gets two spaces after the new one.
+                    std::string_view sep = spaces;
+                    if (gap == 0) sep = scalar->inline_part.empty() ? (spaces.empty() ? std::string_view(" ") : spaces) : std::string_view("  ");
+                    comment = std::string(sep) + std::string(rest.substr(c));
                 }
-                lines[k] = head + " " + *scalar + comment;
+                // A list keeps the indent its items had ("  - a" or "    - a").
+                std::string item_pad = pad + "  ";
+                for (size_t j = k + 1; j <= last; ++j) {
+                    const size_t in = indent_of(lines[j]);
+                    if (in < lines[j].size() && lines[j][in] == '-') {
+                        item_pad.assign(in, ' ');
+                        break;
+                    }
+                }
+                lines[k] = head + scalar->inline_part + comment;
                 lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(k + 1), lines.begin() + static_cast<std::ptrdiff_t>(last + 1));
+                std::vector<std::string> add;
+                for (const auto& item : scalar->items) add.push_back(item_pad + item);
+                lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(k + 1), add.begin(), add.end());
             } else {
                 lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(k), lines.begin() + static_cast<std::ptrdiff_t>(last + 1));
                 // A section left without keys would read as null: drop its header too.
@@ -202,5 +245,7 @@ std::optional<std::string> set_yaml_scalar(std::string_view yaml, std::string_vi
     for (const auto& l : lines) out += l + nl;
     return out;
 }
+
+}  // namespace
 
 }  // namespace kamil

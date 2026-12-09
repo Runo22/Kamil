@@ -96,6 +96,7 @@ void LauncherWindow::enter_settings(SettingsPage page, const std::string& key) {
     }
     st_.editing = false;
     st_.capturing = false;
+    st_.list_open = false;
     st_.mouse_in = false;
     st_.pending.reset();
     mode_ = Mode::Settings;
@@ -147,6 +148,7 @@ void LauncherWindow::update_settings(SettingsPage page, const std::string& selec
         for (auto& r : st_.page.rows)
             if (r.key == st_.pending->key) r.number = st_.pending->number;
     settings_filter(key);
+    if (const SettingRow* now = settings_row(st_.selected)) st_.list_sel = std::min(st_.list_sel, now->items.size());
     if (!select.empty() && !edit_.text().empty()) {  // the search hides the setting that changed: show all
         const SettingRow* now = settings_row(st_.selected);
         if (!now || now->key != select) {
@@ -337,7 +339,7 @@ void LauncherWindow::settings_scroll_to(float y) {
 void LauncherWindow::settings_select(size_t index, bool scroll) {
     if (st_.rows.empty()) return;
     settings_flush();
-    if (index != st_.selected) st_.capturing = false;
+    if (index != st_.selected) st_.capturing = st_.list_open = false;
     index = std::min(index, st_.rows.size() - 1);
     if (index != st_.selected) st_.editing = false;
     st_.selected = index;
@@ -467,10 +469,44 @@ void LauncherWindow::settings_activate() {
             restart_caret();
             render();
             break;
+        case SettingRow::Control::List:
+            st_.list_open = !st_.list_open;
+            st_.list_sel = 0;
+            st_.list_follow = st_.list_open;
+            if (st_.list_open && row.items.empty()) settings_list_edit(0, {}, false);  // nothing to pick: type the first one
+            render();
+            break;
         case SettingRow::Control::File:
             if (cb_.setting_open) cb_.setting_open(row.key);
             break;
     }
+}
+
+// The items, then the "Add" line, then a little room.
+float LauncherWindow::settings_list_height(const SettingRow& row) const {
+    return static_cast<float>(row.items.size() + 1) * std::round(s(34.f)) + std::round(s(6.f));
+}
+
+void LauncherWindow::settings_list_edit(size_t item, std::wstring text, bool select_all) {
+    st_.list_open = true;
+    st_.list_sel = item;
+    st_.list_follow = true;
+    st_.editing = true;
+    st_.edit.set_text(std::move(text), select_all);
+    st_.edit_scroll = 0;
+    restart_caret();
+    render();
+}
+
+void LauncherWindow::settings_list_change(std::vector<std::wstring> items, size_t select) {
+    SettingRow* r = settings_row(st_.selected);
+    if (!r) return;
+    SettingRow row = *r;
+    row.error.clear();
+    row.items = std::move(items);
+    st_.list_sel = std::min(select, row.items.size());
+    st_.list_follow = true;
+    settings_send(std::move(row));
 }
 
 void LauncherWindow::settings_commit_edit() {
@@ -478,6 +514,36 @@ void LauncherWindow::settings_commit_edit() {
     if (!r || !st_.editing) return;
     SettingRow row = *r;
     const std::wstring text = st_.edit.text();
+    if (row.control == SettingRow::Control::List) {
+        const std::wstring t(trim(std::wstring_view(text)));
+        const size_t at = st_.list_sel;
+        if (t.empty() || (at < row.items.size() && row.items[at] == t)) {  // nothing typed or changed (Del removes)
+            st_.editing = false;
+            render();
+            return;
+        }
+        for (size_t i = 0; i < row.items.size(); ++i)
+            if (i != at && fold(row.items[i]) == fold(t)) {
+                r->error = loc(L"Already in the list", L"Bu öğe zaten listede");
+                render();
+                return;
+            }
+        std::vector<std::wstring> items = row.items;
+        if (at < items.size()) items[at] = t;
+        else items.push_back(t);
+        st_.editing = false;
+        const std::string key = row.key;
+        // A new item: the "Add" line again, ready for the next one.
+        settings_list_change(std::move(items), at < row.items.size() ? at : row.items.size() + 1);
+        if (const SettingRow* now = settings_row(st_.selected); now && now->key == key && !now->error.empty()) {
+            st_.editing = true;  // refused: the reason is under the title, the text stays
+            st_.list_sel = std::min(at, now->items.size());
+            st_.edit.set_text(text);
+            restart_caret();
+        }
+        render();
+        return;
+    }
     if (row.control == SettingRow::Control::Number) {
         wchar_t* end = nullptr;
         const long long v = std::wcstoll(text.c_str(), &end, 10);
@@ -515,6 +581,17 @@ bool LauncherWindow::settings_char(wchar_t ch) {
             if (SettingRow* r = settings_row(st_.selected)) r->error.clear();
             restart_caret();
             render();
+        }
+        return true;
+    }
+    if (st_.list_open) {  // typing in an open list adds an item; Space edits the one picked
+        const SettingRow* r = settings_row(st_.selected);
+        if (!r) return true;
+        if (ch == L' ') {
+            if (st_.list_sel < r->items.size()) settings_list_edit(st_.list_sel, r->items[st_.list_sel], true);
+            else settings_list_edit(r->items.size(), {}, false);
+        } else {
+            settings_list_edit(r->items.size(), std::wstring(1, ch), false);
         }
         return true;
     }
@@ -618,6 +695,69 @@ bool LauncherWindow::settings_key(WPARAM vk, bool alt, bool ctrl, bool shift) {
         restart_caret();
         render();
         return true;
+    }
+
+    if (st_.list_open) {
+        if (const SettingRow* r = settings_row(st_.selected); r && r->control == SettingRow::Control::List) {
+            const size_t count = r->items.size(), at = std::min(st_.list_sel, count);
+            auto pick = [&](size_t i) {
+                st_.list_sel = i;
+                st_.list_follow = true;
+                render();
+            };
+            switch (vk) {
+                case VK_ESCAPE:
+                    st_.list_open = false;
+                    if (!r->error.empty() && cb_.setting_error_seen) {
+                        const std::string key = r->key;
+                        cb_.setting_error_seen(key);
+                        if (SettingRow* rr = settings_row(st_.selected)) rr->error.clear();
+                    }
+                    render();
+                    return true;
+                case VK_UP:
+                    if (ctrl) {  // the item moves up
+                        if (at == 0 || at >= count) return true;
+                        std::vector<std::wstring> items = r->items;
+                        std::swap(items[at], items[at - 1]);
+                        settings_list_change(std::move(items), at - 1);
+                        return true;
+                    }
+                    if (at > 0) pick(at - 1);
+                    else break;  // past the first item: the setting above
+                    return true;
+                case VK_DOWN:
+                    if (ctrl) {
+                        if (at + 1 >= count) return true;
+                        std::vector<std::wstring> items = r->items;
+                        std::swap(items[at], items[at + 1]);
+                        settings_list_change(std::move(items), at + 1);
+                        return true;
+                    }
+                    if (at < count) pick(at + 1);
+                    else break;  // past "Add": the setting below
+                    return true;
+                case VK_HOME: pick(0); return true;
+                case VK_END: pick(count); return true;
+                case VK_RETURN:
+                    if (at < count) settings_list_edit(at, r->items[at], true);
+                    else settings_list_edit(count, {}, false);
+                    return true;
+                case VK_DELETE:
+                case VK_BACK:
+                    if (at < count) {
+                        std::vector<std::wstring> items = r->items;
+                        items.erase(items.begin() + static_cast<std::ptrdiff_t>(at));
+                        settings_list_change(std::move(items), at);
+                    }
+                    return true;
+                case VK_LEFT:
+                case VK_RIGHT: return true;
+                default: break;
+            }
+        } else {
+            st_.list_open = false;
+        }
     }
 
     const size_t n = st_.rows.size();
@@ -801,7 +941,9 @@ void LauncherWindow::settings_click(int x_px, int y_px) {
         }
     }
     if (st_.editing) {
-        if (h.index == st_.selected && h.part == Part::Value) return;  // already typing there
+        const bool same_item = h.index == st_.selected && st_.list_open &&
+                               ((h.part == Part::Item && h.value == st_.list_sel) || (h.part == Part::Add && h.value == st_.list_sel));
+        if (same_item || (h.index == st_.selected && h.part == Part::Value && !st_.list_open)) return;  // already typing there
         settings_commit_edit();  // clicking elsewhere keeps what was typed, as leaving a field does
         if (st_.editing) return;  // refused: the reason is under the title
     }
@@ -822,6 +964,23 @@ void LauncherWindow::settings_click(int x_px, int y_px) {
         case Part::Plus: settings_step(1, false); return;
         case Part::Value:
         case Part::Open: settings_activate(); return;
+        case Part::Item:
+            if (h.value >= row.items.size()) return;
+            if (st_.list_open && st_.list_sel == h.value) settings_list_edit(h.value, row.items[h.value], true);  // picked: now typed
+            else {
+                st_.list_open = true;
+                st_.list_sel = h.value;
+                render();
+            }
+            return;
+        case Part::Remove:
+            if (h.value < row.items.size()) {
+                std::vector<std::wstring> items = row.items;
+                items.erase(items.begin() + static_cast<std::ptrdiff_t>(h.value));
+                settings_list_change(std::move(items), h.value);
+            }
+            return;
+        case Part::Add: settings_list_edit(row.items.size(), {}, false); return;
         default: return;
     }
     settings_send(std::move(row));
@@ -844,6 +1003,14 @@ void LauncherWindow::settings_footer() {
         footer_.hints = {{L"Esc", loc(L"Cancel", L"İptal"), Do::Back}};
         return;
     }
+    if (st_.list_open && !st_.editing && r && r->control == SettingRow::Control::List) {
+        const bool on_add = st_.list_sel >= r->items.size();
+        footer_.left = on_add ? (r->items.empty() ? std::wstring(loc(L"Type to add", L"Eklemek için yazın"))
+                                                  : std::wstring(loc(L"Type to add  ·  ↑ the items", L"Eklemek için yazın  ·  ↑ öğeler")))
+                              : std::wstring(loc(L"Del: remove  ·  Ctrl+↑↓: move  ·  typing adds", L"Del: sil  ·  Ctrl+↑↓: taşı  ·  yazmak ekler"));
+        footer_.hints = {{L"Enter", on_add ? loc(L"Add", L"Ekle") : loc(L"Edit", L"Düzenle"), Do::Activate}, {L"Esc", loc(L"Close", L"Kapat"), Do::Back}};
+        return;
+    }
     if (st_.editing) {
         footer_.left = loc(L"Typing a new value", L"Yeni değer yazılıyor");
         footer_.hints = {{L"Enter", loc(L"Save", L"Kaydet"), Do::Activate}, {L"Esc", loc(L"Cancel", L"İptal"), Do::Back}};
@@ -860,6 +1027,7 @@ void LauncherWindow::settings_footer() {
             case SettingRow::Control::Color: label = loc(L"Next", L"Sonraki"); break;
             case SettingRow::Control::Number: label = loc(L"Type a value", L"Değer yaz"); break;
             case SettingRow::Control::Text: label = loc(L"Edit", L"Düzenle"); break;
+            case SettingRow::Control::List: label = loc(L"Show the items", L"Öğeleri göster"); break;
             case SettingRow::Control::File: label = loc(L"Open in settings.yaml", L"settings.yaml'da aç"); break;
         }
     }
@@ -1018,33 +1186,67 @@ void LauncherWindow::draw_settings(ID2D1DeviceContext* dc, float top, float bott
             brush->SetColor(pal_.text);
             dc->DrawTextLayout(D2D1::Point2F(title_x, ty), title.Get(), brush.Get());
         }
-        // Selected: the description wraps (at most five lines) and the row grows to hold it.
+        // Selected: the description wraps (at most five lines) and the row grows to hold it; an
+        // open list adds its items below.
         const bool is_sel = index == st_.selected;
         const bool shrinking = e.h > st_.row_h + 0.5f;  // left behind: stays wrapped while it closes
+        float desc_extra = 0;
         if ((is_sel || shrinking) && desc && dh > 0) {
             if (auto wrapped = layout_of(dw, sub, fmt_set_desc_.Get(), text_w, 5.f * dh + 1.f)) {
                 wrapped->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
                 DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_WORD, 0, 0};
                 ComPtr<IDWriteInlineObject> ellipsis;
                 if (SUCCEEDED(dw->CreateEllipsisTrimmingSign(fmt_set_desc_.Get(), &ellipsis))) wrapped->SetTrimming(&trim, ellipsis.Get());
-                const float extra = std::max(0.f, std::round(metrics_of(wrapped.Get()).height - dh));
-                auto [it, fresh] = st_.grow.try_emplace(row->key);
-                if (is_sel && it->second.to != extra) {
-                    it->second.go(extra, now, kGrowMs, anim);
-                    *moving = true;
-                    // Grown past the bottom: the list follows so the whole row shows.
-                    const size_t ei = st_.row_entry[st_.selected];
-                    const float top_y = st_.base_entries[ei].y, bottom_y = top_y + st_.row_h + extra;
-                    if (bottom_y > st_.scroll.to + st_.view_h) st_.scroll.go(std::min(top_y, bottom_y - st_.view_h), now, kScrollMs, anim);
-                }
+                desc_extra = std::max(0.f, std::round(metrics_of(wrapped.Get()).height - dh));
                 desc = wrapped;
+            }
+        }
+        const bool list_shown = row->control == SettingRow::Control::List && is_sel && st_.list_open;
+        const float list_h = list_shown ? settings_list_height(*row) : 0.f;
+        if (is_sel) {
+            const float extra = desc_extra + list_h;
+            auto [it, fresh] = st_.grow.try_emplace(row->key);
+            const size_t ei = st_.row_entry[st_.selected];
+            const float top_y = st_.base_entries[ei].y;
+            if (it->second.to != extra) {
+                it->second.go(extra, now, kGrowMs, anim);
+                *moving = true;
+                // Grown past the bottom: the list follows so the whole row shows (its top first).
+                const float bottom_y = top_y + st_.row_h + extra;
+                if (bottom_y > st_.scroll.to + st_.view_h) st_.scroll.go(std::min(top_y, bottom_y - st_.view_h), now, kScrollMs, anim);
+            }
+            if (list_shown && st_.list_follow) {  // the picked item stays in view
+                st_.list_follow = false;
+                const float ih = std::round(s(34.f));
+                const float iy = top_y + st_.row_h + desc_extra + static_cast<float>(std::min(st_.list_sel, row->items.size())) * ih;
+                float target = st_.scroll.to;
+                if (iy + ih + 8.f > target + st_.view_h) target = iy + ih + 8.f - st_.view_h;
+                if (iy - 8.f < target) target = std::max(0.f, iy - 8.f);
+                if (target != st_.scroll.to) {
+                    st_.scroll.go(target, now, kScrollMs, anim);
+                    *moving = true;
+                }
             }
         }
         if (desc && dh > 0) {
             brush->SetColor(!row->error.empty() ? pal_.red : is_sel ? pal_.text_secondary : pal_.text_tertiary);
-            dc->PushAxisAlignedClip(D2D1::RectF(rr.left, rr.top, rr.right, rr.bottom - 4.f), D2D1_ANTIALIAS_MODE_ALIASED);
+            dc->PushAxisAlignedClip(D2D1::RectF(rr.left, rr.top, rr.right, std::min(rr.bottom - 4.f, ey + st_.row_h + desc_extra)), D2D1_ANTIALIAS_MODE_ALIASED);
             dc->DrawTextLayout(D2D1::Point2F(title_x, ty + th + 2.f), desc.Get(), brush.Get());
             dc->PopAxisAlignedClip();
+        }
+        if (row->control == SettingRow::Control::List && (list_shown || (shrinking && e.h > st_.row_h + desc_extra + 0.5f))) {
+            // Revealed as the row grows (and hidden as it closes): drawn inside the row only.
+            const D2D1_RECT_F clip = D2D1::RectF(rr.left, std::max(rr.top, list_top - pad_), rr.right, std::min(rr.bottom, view_bottom + pad_));
+            if (clip.bottom > clip.top) {
+                const size_t hits_from = st_.hits.size();
+                draw_setting_list(dc, brush.Get(), index, *row, title_x - 10.f, list_r - 24.f, ey + st_.row_h + desc_extra - 4.f, clip);
+                for (size_t i = hits_from; i < st_.hits.size(); ++i) {  // clickable only where visible
+                    D2D1_RECT_F& hr = st_.hits[i].rect;
+                    hr.top = std::max({hr.top, list_top, clip.top});
+                    hr.bottom = std::min({hr.bottom, view_bottom, clip.bottom});
+                    if (hr.bottom <= hr.top || !list_shown) hr = {};
+                }
+            }
         }
     }
     dc->PopAxisAlignedClip();
@@ -1407,6 +1609,27 @@ float LauncherWindow::draw_setting_control(ID2D1DeviceContext* dc, ID2D1SolidCol
             st_.hits.push_back({box, Part::Value, index, 0});
             return box.left;
         }
+        case SettingRow::Control::List: {
+            // "3 entries  ⌄": the items open below the row.
+            const float h = std::round(s(30.f));
+            const bool open = selected && st_.list_open;
+            const float tw = width_of(row.text, fmt_set_value_.Get());
+            const float w = tw + 20.f + 24.f;
+            const D2D1_RECT_F box = D2D1::RectF(right - w, mid - h / 2.f, right, mid + h / 2.f);
+            brush->SetColor(pal_.fill);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(box, 6.f, 6.f), brush);
+            text_at(row.text, fmt_set_value_.Get(), box.left + 10.f, mid, open ? pal_.text : pal_.text_secondary, false);
+            // The chevron turns over as the list opens.
+            const float turn = knob(open ? 1.f : 0.f, kToggleMs);
+            const float cx = box.right - 17.f;
+            D2D1_MATRIX_3X2_F base_transform;
+            dc->GetTransform(&base_transform);
+            dc->SetTransform(D2D1::Matrix3x2F::Rotation(180.f * turn, D2D1::Point2F(cx, mid)) * base_transform);
+            text_at(L"\uE70D", fmt_rail_glyph_.Get(), cx, mid, pal_.text_secondary);
+            dc->SetTransform(base_transform);
+            st_.hits.push_back({box, Part::Value, index, 0});
+            return box.left;
+        }
         case SettingRow::Control::File: {
             // "3 entries  ↗": the list is edited in settings.yaml.
             const float h = std::round(s(30.f));
@@ -1423,6 +1646,83 @@ float LauncherWindow::draw_setting_control(ID2D1DeviceContext* dc, ID2D1SolidCol
         }
     }
     return right;
+}
+
+// The items of an open List row, one line each with a remove button, then the "Add" line. `top`
+// is where the first line starts; everything is clipped to `clip` (the row as it grows).
+void LauncherWindow::draw_setting_list(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, size_t index, const SettingRow& row, float left,
+                                       float right, float top, const D2D1_RECT_F& clip) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    using Part = SettingHit::Part;
+    const bool open = index == st_.selected && st_.list_open;
+    const float ih = std::round(s(34.f)), bh = std::round(s(30.f));
+    auto glyph = [&](const wchar_t* g, float cx, float cy, D2D1_COLOR_F c) {
+        if (!fmt_rail_glyph_) return;
+        brush->SetColor(c);
+        dc->DrawText(g, 1, fmt_rail_glyph_.Get(), D2D1::RectF(cx - 12.f, cy - 12.f, cx + 12.f, cy + 12.f), brush);
+    };
+    dc->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
+    for (size_t i = 0; i <= row.items.size(); ++i) {
+        const float y = top + static_cast<float>(i) * ih;
+        if (y > clip.bottom) break;
+        const D2D1_RECT_F box = D2D1::RectF(left, y + (ih - bh) / 2.f, right, y + (ih + bh) / 2.f);
+        const float cy = (box.top + box.bottom) / 2.f;
+        const bool add = i == row.items.size();
+        const bool picked = open && st_.list_sel == i;
+        const bool typing = picked && st_.editing;
+        if (typing) {  // the value being typed, as in a Text row
+            brush->SetColor(pal_.fill);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(box, 6.f, 6.f), brush);
+            brush->SetColor(row.error.empty() ? pal_.accent : pal_.red);
+            dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.left + 0.75f, box.top + 0.75f, box.right - 0.75f, box.bottom - 0.75f), 6.f, 6.f),
+                                     brush, 1.5f);
+            draw_line_edit(dc, brush, st_.edit, &st_.edit_scroll, fmt_set_value_.Get(), D2D1::RectF(box.left + 10.f, box.top, box.right - 10.f, box.bottom),
+                           add ? row.placeholder : std::wstring(), true);
+            st_.hits.push_back({box, add ? Part::Add : Part::Item, index, i});
+            continue;
+        }
+        if (add) {  // "+ Add": a quiet line, a box only when picked
+            if (picked) {
+                brush->SetColor(pal_.fill);
+                dc->FillRoundedRectangle(D2D1::RoundedRect(box, 6.f, 6.f), brush);
+                brush->SetColor(accent_fg());
+                dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.left + 0.5f, box.top + 0.5f, box.right - 0.5f, box.bottom - 0.5f), 6.f, 6.f), brush,
+                                         1.f);
+            }
+            const D2D1_COLOR_F c = picked ? pal_.text : pal_.text_secondary;
+            glyph(L"\uE710", box.left + 18.f, cy, c);
+            if (auto tl = layout_of(dw, loc(L"Add", L"Ekle"), fmt_set_value_.Get(), box.right - box.left - 40.f)) {
+                const DWRITE_TEXT_METRICS m = metrics_of(tl.Get());
+                brush->SetColor(c);
+                dc->DrawTextLayout(D2D1::Point2F(box.left + 34.f, cy - m.height / 2.f), tl.Get(), brush);
+            }
+            st_.hits.push_back({box, Part::Add, index, i});
+            continue;
+        }
+        brush->SetColor(pal_.fill);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(box, 6.f, 6.f), brush);
+        if (picked) {
+            brush->SetColor(accent_fg());
+            dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.left + 0.5f, box.top + 0.5f, box.right - 0.5f, box.bottom - 0.5f), 6.f, 6.f), brush,
+                                     1.f);
+        }
+        const float xw = std::round(s(28.f));  // the remove button at the right
+        const D2D1_RECT_F remove = D2D1::RectF(box.right - xw - 2.f, box.top + 2.f, box.right - 2.f, box.bottom - 2.f);
+        if (auto tl = layout_of(dw, row.items[i], fmt_set_value_.Get(), remove.left - box.left - 16.f)) {
+            const DWRITE_TEXT_METRICS m = metrics_of(tl.Get());
+            brush->SetColor(pal_.text);
+            dc->DrawTextLayout(D2D1::Point2F(box.left + 10.f, cy - m.height / 2.f), tl.Get(), brush);
+        }
+        st_.hits.push_back({box, Part::Item, index, i});
+        const bool over = st_.mouse_in && inside(remove, st_.mouse_x, st_.mouse_y);
+        if (over) {
+            brush->SetColor(pal_.hover);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(remove, 5.f, 5.f), brush);
+        }
+        glyph(L"\uE711", (remove.left + remove.right) / 2.f, cy, over ? pal_.text : picked ? pal_.text_secondary : pal_.text_tertiary);
+        st_.hits.push_back({remove, Part::Remove, index, i});
+    }
+    dc->PopAxisAlignedClip();
 }
 
 }  // namespace kamil

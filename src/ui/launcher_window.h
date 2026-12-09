@@ -127,7 +127,8 @@ struct SettingRow {
         Number,  // − value +
         Color,   // "auto" and colour swatches
         Text,    // a value typed in place: hotkeys, paths, commands
-        File,    // lists and objects: opened in settings.yaml
+        List,    // a list of texts (folders, patterns): opens below the row, items edited in place
+        File,    // lists of objects: opened in settings.yaml
     };
     std::string key;                    // "appearance.theme"
     size_t section = 0;                 // index into SettingsPage::sections
@@ -137,7 +138,8 @@ struct SettingRow {
     std::vector<std::wstring> choices;  // Choice: labels; Color: "auto" first, then "#rrggbb"
     size_t choice = 0;                  // Choice, Color
     int64_t number = 0, min = 0, max = 0, step = 1;  // Number
-    std::wstring text;                  // Text: the value as written; File: a summary ("3 entries")
+    std::wstring text;                  // Text: the value as written; List, File: a summary ("3 entries")
+    std::vector<std::wstring> items;    // List
     std::wstring placeholder;           // Text: shown dimmed when the value is empty ("found automatically")
     bool keycaps = false;               // Text: a hotkey, drawn as key caps ("Alt" "Space")
     std::wstring default_text;          // the default as shown ("Auto", "750", "Alt+Space")
@@ -483,11 +485,11 @@ private:
         void go(float target, double now, double ms, bool animate);  // starts from where it is now
     };
     struct SettingHit {  // a clickable part as last drawn (DIPs, window coordinates)
-        enum class Part { Rail, Row, Toggle, Segment, Prev, Next, Minus, Plus, Swatch, Value, Open, Reset };
+        enum class Part { Rail, Row, Toggle, Segment, Prev, Next, Minus, Plus, Swatch, Value, Open, Reset, Item, Remove, Add };
         D2D1_RECT_F rect{};
         Part part = Part::Row;
         size_t index = 0;  // Rail: section; others: index into st_.rows
-        size_t value = 0;  // Segment, Swatch: the choice
+        size_t value = 0;  // Segment, Swatch: the choice; Item, Remove: the list item
     };
     struct Roll {  // a value that changes rolls: the old text slides out, the new one in
         std::wstring shown, old_text;
@@ -513,6 +515,9 @@ private:
         float content_h = 0, view_h = 0, row_h = 52, heading_h = 34, rail_w = 180, strip_h = 72;
         bool editing = false;                // a Text / Number row's value is being typed
         bool capturing = false;              // a hotkey row waits for the keys to be pressed
+        bool list_open = false;              // the selected List row shows its items
+        size_t list_sel = 0;                 // the item in it (items.size(): the "Add" line); also what `editing` types
+        bool list_follow = false;            // scroll so the item shows (set by the keys, done by the drawing)
         double capture_start = 0;
         LineEdit edit;
         float edit_scroll = 0;
@@ -550,6 +555,12 @@ private:
     void settings_step(int delta, bool big);  // ← →: the selected control's value
     void settings_activate();                 // Enter / Space / click on the value
     void settings_commit_edit();
+    // List rows: the items open below the row.
+    float settings_list_height(const SettingRow& row) const;
+    void settings_list_edit(size_t item, std::wstring text, bool select_all);
+    void settings_list_change(std::vector<std::wstring> items, size_t select);
+    void draw_setting_list(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, size_t index, const SettingRow& row, float left, float right,
+                           float top, const D2D1_RECT_F& clip);
     void settings_send(SettingRow row);       // a changed row to App, with its animation started
     void settings_footer();
     SettingRow* settings_row(size_t index);   // index into st_.rows

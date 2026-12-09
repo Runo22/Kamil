@@ -2409,8 +2409,7 @@ void LauncherWindow::run_hint(const FooterHint& hint) {
     switch (hint.action) {
         case FooterHint::Do::Activate:
             if (mode_ == Mode::Settings) {
-                if (st_.editing) settings_commit_edit();
-                else settings_activate();
+                settings_key(VK_RETURN, false, false, false);  // as the key: saves a typed value, opens or edits a list item
             } else if (mode_ == Mode::Actions) activate(ap_.selected, LaunchMode::Normal);
             else if (selected_ < hits_.size() || mode_ == Mode::Input) activate(selected_, LaunchMode::Normal);
             break;
