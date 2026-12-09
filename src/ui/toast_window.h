@@ -5,7 +5,7 @@
 // coloured bar on the left (green success, red error, orange warning, accent info), a title, an
 // optional line of text, an optional monospaced box (the first build error) and up to two buttons.
 // Cards never take the focus (WS_EX_NOACTIVATE). They close after a few seconds, but not while the
-// mouse is over them.
+// mouse is over them. They slide in from the right and fade out (appearance.animations).
 
 #include <d2d1.h>
 #include <dwrite.h>
@@ -37,6 +37,7 @@ public:
     ~Toasts();
     bool create(HINSTANCE instance);
     void set_theme(bool dark, uint32_t accent_rgb);
+    void set_animations(bool on) { animations_ = on; }
     void show(ToastSpec spec);
     void close_all();
 
@@ -55,6 +56,11 @@ private:
         bool hover = false;
         int hot = -2;  // hit under the mouse: -2 none, -1 close, n button
         std::vector<Hit> hits;
+        // Motion: the window slides from `from` to `to` and fades from a_from to a_to.
+        bool placed = false, closing = false;
+        POINT pos{}, from{}, to{};
+        int alpha = 255, a_from = 255, a_to = 255;
+        double anim_start = 0, anim_ms = 0;
         ComPtr<ID2D1HwndRenderTarget> target;
         ComPtr<ID2D1SolidColorBrush> brush;
     };
@@ -65,6 +71,10 @@ private:
     void render(Card& c);
     void restack();
     void close(Card* c);
+    void destroy(Card* c);
+    void animate(Card& c, POINT to, int alpha, double ms);
+    void step(Card& c);  // one frame of the motion
+    bool motion() const;
     float text_height(const std::wstring& s, IDWriteTextFormat* f, float width, int max_lines) const;
     float text_width(const std::wstring& s, IDWriteTextFormat* f) const;
 
@@ -75,7 +85,9 @@ private:
     ComPtr<ID2D1Factory> factory_;
     ComPtr<IDWriteFactory> dwrite_;
     ComPtr<IDWriteTextFormat> fmt_title_, fmt_text_, fmt_code_, fmt_button_, fmt_glyph_, fmt_close_;
-    std::vector<std::unique_ptr<Card>> cards_;  // oldest first
+    bool animations_ = true;
+    std::vector<std::unique_ptr<Card>> cards_;    // oldest first
+    std::vector<std::unique_ptr<Card>> closing_;  // fading out; no longer in the stack
 };
 
 }  // namespace kamil

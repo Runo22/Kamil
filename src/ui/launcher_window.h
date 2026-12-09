@@ -237,7 +237,7 @@ private:
     void draw_row(ID2D1DeviceContext* dc, size_t index, float y);
     void draw_card(ID2D1DeviceContext* dc, size_t index, float y);
     void draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y);
-    void draw_panel(ID2D1DeviceContext* dc);
+    bool draw_panel(ID2D1DeviceContext* dc, double now);  // true: the selection still glides
     void draw_raised(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RECT_F rect);  // shadow, surface, border
     float draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
     void draw_type_menu(ID2D1DeviceContext* dc);
@@ -336,6 +336,21 @@ private:
         D2D1_RECT_F rect{};  // DIPs, window coordinates
     };
     ActionPanel ap_;
+
+    // The selection box glides to the newly selected row instead of jumping (appearance.animations).
+    // Positions are in list coordinates (before scrolling); a new list starts without a glide.
+    struct Glide {
+        bool valid = false;
+        size_t index = 0;
+        float from = 0, to = 0;
+        double start = 0;
+        // Where to draw the box for row `index` whose top is `target`; *moving: draw again soon.
+        float at(size_t index, float target, float row_h, bool animate, double now, bool* moving);
+    };
+    Glide sel_glide_, ap_glide_;
+    bool glide_drawn_ = false;        // render() drew the selection box; draw_row must not
+    double actions_opened_at_ = 0;    // the action panel fades and rises in
+    bool motion() const;              // appearance.animations and Windows' "Animation effects"
 
     std::vector<HelpBlock> help_blocks_;  // Mode::Help
     std::optional<Conversion> card_;      // drawn for the ItemKind::Conversion hit

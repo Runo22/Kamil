@@ -425,6 +425,7 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
     style.font_size = static_cast<int>(s.get_int(keys::kFontSize));
     style.position = static_cast<int>(s.get_int(keys::kPosition));
     style.animations = s.get_bool(keys::kAnimations);
+    toasts_.set_animations(style.animations);
     style.remember_query = s.get_bool(keys::kRememberQuery);
     style.hide_on_focus_loss = s.get_bool(keys::kHideOnFocusLoss);
     style.theme = s.get_string(keys::kTheme);

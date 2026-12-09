@@ -301,6 +301,10 @@ Kamil bildirimlerini kendi kartlarıyla gösterir: ekranın sağ altında, odağ
 Hata 10, uyarı 7, diğerleri 5 saniye kalır; fare üzerindeyken süre durur. Karta tıklamak (veya sağ tıklamak) onu kapatır.
 Windows'un kendi tray balonlarını istersen: `general.notifications: windows` (varsayılan `kamil`).
 
+Küçük hareketler: kartlar sağdan kayarak gelir ve solarak gider, seçim kutusu satırlar arasında kayar, `Ctrl+K` paneli
+hafifçe yükselerek açılırken arkadaki liste geri çekilir. Hepsi 100–220 ms; `appearance.animations: false` ya da Windows'ta
+*Erişilebilirlik → Görsel efektler → Animasyon efektleri* kapalıysa hiçbiri oynamaz.
+
 ## Özel komutlar
 
 Kendi komutlarını `settings.yaml` içindeki `commands:` listesine yazarsın. Komutlar **yalnızca Kamil açıkken** çalışır.

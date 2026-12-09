@@ -68,6 +68,8 @@ Renkler (koyu / açık): yüzey `#1F1F1F` / `#F9F9F9`; ikincil metin %62 / %64; 
 
 Bildirim kartı (`src/ui/toast_window.cpp`): 344 genişlik, sağ alt köşe, 12 kenar boşluğu, kartlar arası 8; solda 3 px durum şeridi, 24 px rozet (başarı yeşil, hata kırmızı, uyarı turuncu, bilgi vurgu); başlık 14 yarı kalın tek satır, metin 12,5 en fazla 3 satır, kod kutusu Cascadia Mono 12 en fazla 4 satır; düğme 28 yükseklik, köşe 5. Birincil düğme koyuda %24 vurgu dolgusu + vurgu kenarı, açıkta düz vurgu + beyaz yazı.
 
+Hareket (`appearance.animations` ve Windows'un *Animasyon efektleri* ayarı açıkken; hepsi ease-out kübik): pencere açılışı 90 ms solma + 6 DIP iniş; seçim kutusu 110 ms kayar (6 satırdan uzun atlamalarda, ör. başa sarma veya Page Down, kaymadan yerine geçer); `Ctrl+K` paneli 150 ms'de solarak 8 DIP yükselir, arkadaki liste yüzey renginin %45'i (açıkta %40) kadar örtülür; bildirim kartı 220 ms'de sağdan 24 DIP kayarak gelir, 140 ms'de doğrusal solup 12 DIP sağa kayarak gider, diğer kartlar 200 ms'de yeni yerine kayar.
+
 Pencere yüksekliği içerikle değişmeye devam eder; **eylem paneli veya tür menüsü açıkken pencere en az onları sığdıracak kadar uzar** (`panel_h_ = max(içerik, başlık + panel + alt çubuk)`). Prototipte ilk denemede kısa listede panel pencereden taşıyordu.
 
 ## Direct2D'ye aktarım planı

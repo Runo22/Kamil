@@ -5,6 +5,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace kamil {
@@ -14,6 +15,18 @@ namespace {
 constexpr wchar_t kToastClass[] = L"Kamil.Toast";
 constexpr UINT_PTR kTimerLife = 1;
 constexpr UINT kTickMs = 200;
+constexpr UINT_PTR kTimerMotion = 2;
+constexpr UINT kFrameMs = 10;  // rounded up to the system timer (~15 ms)
+// Motion, in ms: a new card slides in 24 DIP from the right, a closing one fades out and drifts
+// 12 DIP right, the others glide into their new place.
+constexpr double kInMs = 220, kOutMs = 140, kMoveMs = 200;
+constexpr float kSlideIn = 24.f, kSlideOut = 12.f;
+
+double now_ms() {
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+double ease_out(double t) { return 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t); }
 constexpr size_t kMaxCards = 4;
 
 // Sizes in DIPs (Stitch review, 2026-12-08): 344 wide, coloured bar 3, content from x 44.
@@ -123,9 +136,14 @@ void Toasts::show(ToastSpec spec) {
     card->owner = this;
     card->spec = std::move(spec);
     card->left_ms = static_cast<int>(lifetime_ms(card->spec.level));
-    card->hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, kToastClass, card->spec.title.c_str(), WS_POPUP, 0, 0, 10,
+    card->hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED, kToastClass, card->spec.title.c_str(), WS_POPUP, 0, 0, 10,
                                  10, nullptr, nullptr, instance_, card.get());
     if (!card->hwnd) return;
+    card->alpha = motion() ? 0 : 255;
+    SetLayeredWindowAttributes(card->hwnd, 0, static_cast<BYTE>(card->alpha), LWA_ALPHA);
+    // Our own motion only: no DWM show/hide transition on top (it left a fading ghost frame).
+    const BOOL no_transitions = TRUE;
+    DwmSetWindowAttribute(card->hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, &no_transitions, sizeof(no_transitions));
     const DWORD round = 2;  // DWMWCP_ROUND (Windows 11; ignored on Windows 10)
     DwmSetWindowAttribute(card->hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof(round));
     cards_.push_back(std::move(card));
@@ -135,19 +153,76 @@ void Toasts::show(ToastSpec spec) {
 }
 
 void Toasts::close_all() {
-    while (!cards_.empty()) close(cards_.front().get());
+    while (!cards_.empty()) destroy(cards_.front().get());
+    while (!closing_.empty()) destroy(closing_.front().get());
+}
+
+bool Toasts::motion() const {
+    BOOL client_animation = TRUE;  // Settings → Accessibility → Visual effects → Animation effects
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &client_animation, 0);
+    return animations_ && client_animation;
 }
 
 void Toasts::close(Card* c) {
     auto it = std::find_if(cards_.begin(), cards_.end(), [&](const auto& p) { return p.get() == c; });
     if (it == cards_.end()) return;
-    std::unique_ptr<Card> keep = std::move(*it);
+    if (!motion() || !c->placed) {
+        destroy(c);
+        return;
+    }
+    // Out of the stack at once (the others move up), the window fades out on its own.
+    c->closing = true;
+    c->hover = false;
+    KillTimer(c->hwnd, kTimerLife);
+    closing_.push_back(std::move(*it));
     cards_.erase(it);
+    const LONG dx = std::lround(kSlideOut * dpi_ / 96.f);
+    animate(*c, POINT{c->pos.x + dx, c->pos.y}, 0, kOutMs);
+    restack();
+}
+
+void Toasts::destroy(Card* c) {
+    std::unique_ptr<Card> keep;
+    for (auto* list : {&cards_, &closing_}) {
+        auto it = std::find_if(list->begin(), list->end(), [&](const auto& p) { return p.get() == c; });
+        if (it == list->end()) continue;
+        keep = std::move(*it);
+        list->erase(it);
+        break;
+    }
+    if (!keep) return;
+    const bool was_stacked = !keep->closing;
     if (keep->hwnd) {
         SetWindowLongPtrW(keep->hwnd, GWLP_USERDATA, 0);
         DestroyWindow(keep->hwnd);
     }
-    restack();
+    if (was_stacked) restack();
+}
+
+void Toasts::animate(Card& c, POINT to, int alpha, double ms) {
+    c.from = c.pos;
+    c.to = to;
+    c.a_from = c.alpha;
+    c.a_to = alpha;
+    c.anim_start = now_ms();
+    c.anim_ms = ms;
+    SetTimer(c.hwnd, kTimerMotion, kFrameMs, nullptr);
+    step(c);
+}
+
+void Toasts::step(Card& c) {
+    const double t = c.anim_ms > 0 ? std::clamp((now_ms() - c.anim_start) / c.anim_ms, 0.0, 1.0) : 1.0;
+    const double e = ease_out(t);
+    c.pos.x = c.from.x + static_cast<LONG>(std::lround((c.to.x - c.from.x) * e));
+    c.pos.y = c.from.y + static_cast<LONG>(std::lround((c.to.y - c.from.y) * e));
+    // Fading in follows the curve; fading out is linear, so the card does not linger half-visible.
+    const double ta = c.a_to < c.a_from ? t : e;
+    c.alpha = c.a_from + static_cast<int>(std::lround((c.a_to - c.a_from) * ta));
+    SetWindowPos(c.hwnd, nullptr, c.pos.x, c.pos.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    SetLayeredWindowAttributes(c.hwnd, 0, static_cast<BYTE>(c.alpha), LWA_ALPHA);
+    if (t < 1.0) return;
+    KillTimer(c.hwnd, kTimerMotion);
+    if (c.closing) destroy(&c);  // destroys the window: nothing after this
 }
 
 float Toasts::text_width(const std::wstring& s, IDWriteTextFormat* f) const {
@@ -199,8 +274,26 @@ void Toasts::restack() {
         const int x = work.right - static_cast<int>(std::lround(kMargin * s)) - w;
         bottom -= h;
         if (c.target) c.target->Resize(D2D1::SizeU(w, h));
-        SetWindowPos(c.hwnd, HWND_TOPMOST, x, bottom, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        const POINT target{x, bottom};
+        const bool moving = motion();
+        if (!c.placed) {  // new: starts a little to the right, transparent
+            c.pos = moving ? POINT{x + static_cast<LONG>(std::lround(kSlideIn * s)), bottom} : target;
+            c.to = c.pos;
+        }
+        SetWindowPos(c.hwnd, HWND_TOPMOST, c.pos.x, c.pos.y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         InvalidateRect(c.hwnd, nullptr, FALSE);
+        if (!moving) {
+            c.pos = c.to = target;
+            c.alpha = 255;
+            KillTimer(c.hwnd, kTimerMotion);
+            SetWindowPos(c.hwnd, nullptr, x, bottom, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            SetLayeredWindowAttributes(c.hwnd, 0, 255, LWA_ALPHA);
+        } else if (!c.placed) {
+            animate(c, target, 255, kInMs);
+        } else if (c.to.x != target.x || c.to.y != target.y) {
+            animate(c, target, 255, kMoveMs);
+        }
+        c.placed = true;
         bottom -= static_cast<int>(std::lround(kGap * s));
     }
 }
@@ -316,6 +409,7 @@ LRESULT Toasts::handle(Card& c, UINT msg, WPARAM wp, LPARAM lp) {
             if (px >= h.rect.left && px < h.rect.right && py >= h.rect.top && py < h.rect.bottom) return h.button;
         return -2;
     };
+    if (c.closing && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) return 0;  // fading out: clicks go nowhere
     switch (msg) {
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_PAINT: {
@@ -327,6 +421,10 @@ LRESULT Toasts::handle(Card& c, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_ERASEBKGND: return 1;
         case WM_TIMER:
+            if (wp == kTimerMotion) {
+                step(c);  // may destroy the window: nothing after this
+                return 0;
+            }
             if (wp == kTimerLife && !c.hover) {
                 c.left_ms -= static_cast<int>(kTickMs);
                 if (c.left_ms <= 0) {

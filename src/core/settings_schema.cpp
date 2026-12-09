@@ -81,7 +81,7 @@ Schema build() {
                   "Sonuç başlıklarının boyutu (%100 ölçekte piksel); diğer metinler orantılı"}));
     s.add(ranged(keys::kPosition, 22, 0, 70, {"Vertical position", "Dikey konum"},
                  {"Top edge of the window, in percent of the screen height", "Pencerenin üst kenarı, ekran yüksekliğinin yüzdesi olarak"}));
-    s.add(def(keys::kAnimations, Kind::Bool, true, {"Animations", "Animasyonlar"}, {"Short fade when opening", "Açılışta kısa solma efekti"}));
+    s.add(def(keys::kAnimations, Kind::Bool, true, {"Animations", "Animasyonlar"}, {"Short motion: the window fading in, the selection gliding between rows, the action panel and notifications sliding in", "Kısa hareketler: pencerenin açılışta belirmesi, seçimin satırlar arasında kayması, eylem paneli ve bildirimlerin kayarak gelmesi"}));
     s.add(def(keys::kFooter, Kind::Bool, true, {"Footer bar", "Alt bilgi çubuğu"},
               {"Context of the selected item (git branch, changes, path, running job) and key hints",
                "Seçili öğenin bağlamı (git dalı, değişiklikler, yol, çalışan iş) ve tuş ipuçları"}));

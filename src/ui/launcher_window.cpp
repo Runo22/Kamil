@@ -4,6 +4,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include "core/fuzzy.h"
@@ -23,6 +24,17 @@ constexpr UINT_PTR kCaretTimer = 1;
 // Alt hints appear only when Alt is held a moment: a quick Alt+B must not flash them.
 constexpr UINT_PTR kAltTimer = 2;
 constexpr UINT kAltDelayMs = 200;
+// Frames of the small animations (selection glide, action panel): rounded up to the system timer.
+constexpr UINT_PTR kMotionTimer = 3;
+constexpr UINT kFrameMs = 10;
+constexpr double kGlideMs = 110, kPanelInMs = 150;
+constexpr float kPanelRise = 8.f;
+
+double now_ms() {
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+double ease_out(double t) { return 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t); }
 
 D2D1_COLOR_F rgb(uint32_t rgb, float a = 1.f) {
     return D2D1::ColorF(static_cast<float>((rgb >> 16) & 0xFF) / 255.f, static_cast<float>((rgb >> 8) & 0xFF) / 255.f,
@@ -371,6 +383,7 @@ int entry_at(const std::vector<LauncherEntry>& entries, float content_y) {
 }  // namespace
 
 void LauncherWindow::layout() {
+    sel_glide_.valid = false;  // new rows: the selection box starts where it belongs
     margin_ = 18.f;
     panel_w_ = static_cast<float>(style_.width) + (preview_on_ ? 170.f : 0.f);  // 750 -> 920
     list_w_ = preview_on_ ? std::round(s(340.f)) : panel_w_;
@@ -536,8 +549,38 @@ void LauncherWindow::hide() {
     type_menu_open_ = false;
     KillTimer(hwnd_, kCaretTimer);
     KillTimer(hwnd_, kAltTimer);
+    KillTimer(hwnd_, kMotionTimer);
     if (IsWindowVisible(hwnd_)) hidden_at_ = GetTickCount64();
     ShowWindow(hwnd_, SW_HIDE);
+}
+
+bool LauncherWindow::motion() const {
+    BOOL client_animation = TRUE;  // Settings → Accessibility → Visual effects → Animation effects
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &client_animation, 0);
+    return style_.animations && client_animation;
+}
+
+float LauncherWindow::Glide::at(size_t idx, float target, float row_h, bool animate, double now, bool* moving) {
+    const double t0 = start > 0 ? std::clamp((now - start) / kGlideMs, 0.0, 1.0) : 1.0;
+    const float current = from + (to - from) * static_cast<float>(ease_out(t0));
+    // A jump of more than a few rows (wrapping around, Page Down) is not a glide: it would sweep
+    // across the whole list.
+    if (!valid || !animate || std::abs(target - current) > 6.f * row_h) {
+        valid = true;
+        index = idx;
+        from = to = target;
+        start = 0;
+        return target;
+    }
+    if (idx != index || target != to) {
+        from = current;
+        to = target;
+        index = idx;
+        start = now;
+    }
+    const double t = start > 0 ? std::clamp((now - start) / kGlideMs, 0.0, 1.0) : 1.0;
+    if (t < 1.0) *moving = true;
+    return from + (to - from) * static_cast<float>(ease_out(t));
 }
 
 void LauncherWindow::restart_caret() {
@@ -662,6 +705,7 @@ void LauncherWindow::enter_overlay() {
 void LauncherWindow::show_list(const Item& parent_ref, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections) {
     const Item parent = parent_ref;  // may point into a list replaced below
     for (auto& a : items) a.prepare();
+    if (mode_ != Mode::Actions) actions_opened_at_ = now_ms();  // a list replacing the panel does not rise again
     enter_overlay();
     if (mode_ == Mode::Input) edit_.set_text(saved_query_);  // a list opened from a prompt
     hits_ = backdrop_hits_;
@@ -750,6 +794,7 @@ void LauncherWindow::filter_actions() {
     if (matcher.empty()) ap_.hit_sections = ap_.sections;
     else ap_.hit_sections.clear();
     ap_.selected = 0;
+    ap_glide_.valid = false;
     ap_.scroll_y = 0;
     layout();
     if (visible()) place_window();
@@ -1067,6 +1112,10 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 caret_on_ = !caret_on_;
                 render();
             }
+            if (wp == kMotionTimer) {
+                KillTimer(hwnd_, kMotionTimer);
+                render();  // sets it again while something still moves
+            }
             return 0;
         case WM_MOUSEMOVE: {
             POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -1228,6 +1277,8 @@ void LauncherWindow::render() {
     ID2D1DeviceContext* dc = renderer_.begin_draw();
     if (!dc) return;
     const uint64_t gen = renderer_.generation();
+    const double frame_now = now_ms();
+    bool moving = false;  // something animates: draw the next frame soon
 
     dc->Clear(D2D1::ColorF(0, 0, 0, 0));
     dc->SetTransform(D2D1::Matrix3x2F::Identity());
@@ -1351,6 +1402,19 @@ void LauncherWindow::render() {
     }
     if (mode_ != Mode::Help && !entries_.empty()) {
         dc->PushAxisAlignedClip(D2D1::RectF(x0, list_top, x0 + list_w_, list_top + view_h_), D2D1_ANTIALIAS_MODE_ALIASED);
+        // The selection box, drawn under the rows so it can glide from the previous row.
+        glide_drawn_ = false;
+        if (selected_ < hits_.size() && selected_ < row_entry_.size() && row_entry_[selected_] < entries_.size()) {
+            const LauncherEntry& se = entries_[row_entry_[selected_]];
+            if (card_h_ > 0.f && se.hit == 0) {
+                sel_glide_.valid = false;  // the conversion card draws its own
+            } else {
+                const float gy = list_top + sel_glide_.at(selected_, se.y, row_h_, motion() && mode_ == Mode::Results, frame_now, &moving) - scroll_y_;
+                brush->SetColor(pal_.selection);
+                dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0 + 8.f, gy, x0 + list_w_ - 8.f, gy + row_h_), 8.f, 8.f), brush.Get());
+                glide_drawn_ = true;
+            }
+        }
         for (const auto& e : entries_) {
             const float ey = list_top + e.y - scroll_y_;
             if (ey + e.h <= list_top || ey >= list_top + view_h_) continue;
@@ -1378,12 +1442,40 @@ void LauncherWindow::render() {
         draw_preview(dc, y0 + input_h_ + 1.f, y0 + panel_h_ - footer_h_);
     }
     if (footer_h_ > 0) draw_footer(dc);
-    if (mode_ == Mode::Actions) draw_panel(dc);
+    if (mode_ == Mode::Actions) {
+        // The list behind the panel steps back; the panel fades in and rises 8 DIP.
+        float k = 1.f;
+        if (motion()) {
+            const double t = std::clamp((frame_now - actions_opened_at_) / kPanelInMs, 0.0, 1.0);
+            k = static_cast<float>(ease_out(t));
+            if (t < 1.0) moving = true;
+        }
+        const float dim_top = y0 + input_h_ + 1.f, dim_bottom = y0 + panel_h_ - footer_h_;
+        if (dim_bottom > dim_top) {
+            dc->PushAxisAlignedClip(D2D1::RectF(x0, dim_top, x0 + panel_w_, dim_bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+            brush->SetColor(with_alpha(pal_.surface, (dark_ ? 0.45f : 0.40f) * k));
+            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0 + 1.f, y0, x0 + panel_w_ - 1.f, y0 + panel_h_ - 1.f), radius, radius),
+                                     brush.Get());
+            dc->PopAxisAlignedClip();
+        }
+        if (k < 1.f) {
+            dc->SetTransform(D2D1::Matrix3x2F::Translation(0.f, kPanelRise * (1.f - k)));
+            dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), k),
+                          nullptr);
+        }
+        moving |= draw_panel(dc, frame_now);
+        if (k < 1.f) {
+            dc->PopLayer();
+            dc->SetTransform(D2D1::Matrix3x2F::Identity());
+        }
+    }
     if (type_menu_open_) draw_type_menu(dc);
 
     if (!renderer_.end_draw() || renderer_.generation() != gen) {
         // Device lost: everything device-dependent is gone; draw again with fresh resources.
         InvalidateRect(hwnd_, nullptr, FALSE);
+    } else if (moving) {
+        SetTimer(hwnd_, kMotionTimer, kFrameMs, nullptr);
     }
 }
 
@@ -1495,12 +1587,13 @@ void LauncherWindow::draw_line_edit(ID2D1DeviceContext* dc, ID2D1SolidColorBrush
     dc->PopAxisAlignedClip();
 }
 
-void LauncherWindow::draw_panel(ID2D1DeviceContext* dc) {
+bool LauncherWindow::draw_panel(ID2D1DeviceContext* dc, double now) {
     IDWriteFactory* dw = renderer_.dwrite();
     ComPtr<ID2D1SolidColorBrush> brush, accent;
     dc->CreateSolidColorBrush(pal_.text, &brush);
     dc->CreateSolidColorBrush(pal_.accent_text, &accent);
-    if (!brush || !accent || !dw || !fmt_action_ || !fmt_tag_) return;
+    if (!brush || !accent || !dw || !fmt_action_ || !fmt_tag_) return false;
+    bool moving = false;
     const D2D1_RECT_F r = ap_.rect;
     draw_raised(dc, brush.Get(), r);
 
@@ -1517,6 +1610,12 @@ void LauncherWindow::draw_panel(ID2D1DeviceContext* dc) {
         }
     }
     dc->PushAxisAlignedClip(D2D1::RectF(r.left, list_top, r.right, list_top + ap_.view_h), D2D1_ANTIALIAS_MODE_ALIASED);
+    if (ap_.selected < ap_.hits.size() && ap_.selected < ap_.row_entry.size() && ap_.row_entry[ap_.selected] < ap_.entries.size()) {
+        const LauncherEntry& se = ap_.entries[ap_.row_entry[ap_.selected]];
+        const float gy = list_top + ap_glide_.at(ap_.selected, se.y, se.h, motion(), now, &moving) - ap_.scroll_y;
+        brush->SetColor(pal_.selection);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 6.f, gy, r.right - 6.f, gy + se.h), 6.f, 6.f), brush.Get());
+    }
     for (const auto& e : ap_.entries) {
         const float ey = list_top + e.y - ap_.scroll_y;
         if (ey + e.h <= list_top || ey >= list_top + ap_.view_h) continue;
@@ -1541,10 +1640,6 @@ void LauncherWindow::draw_panel(ID2D1DeviceContext* dc) {
         const Hit& hit = ap_.hits[index];
         const Item& item = *hit.item;
         const float row_l = r.left + 6.f, row_r = r.right - 6.f, mid = ey + e.h / 2.f;
-        if (index == ap_.selected) {
-            brush->SetColor(pal_.selection);
-            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(row_l, ey, row_r, ey + e.h), 6.f, 6.f), brush.Get());
-        }
         const float icon = std::round(s(18.f));
         draw_icon(dc, brush.Get(), item, row_l + 8.f, std::round(mid - icon / 2.f), icon);
 
@@ -1601,6 +1696,7 @@ void LauncherWindow::draw_panel(ID2D1DeviceContext* dc) {
     dc->FillRectangle(D2D1::RectF(r.left + 1.f, ftop, r.right - 1.f, ftop + 1.f), brush.Get());
     draw_line_edit(dc, brush.Get(), ap_.edit, &ap_.edit_scroll, fmt_action_.Get(), D2D1::RectF(r.left + 14.f, ftop + 1.f, r.right - 14.f, r.bottom),
                    placeholder_, true);
+    return moving;
 }
 
 const wchar_t* type_filter_name(TypeFilter filter) {
@@ -2210,7 +2306,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
 
     // Row box: 8 DIP from the window edges, corner 8, neutral fill when selected.
     const float row_l = x0 + 8.f, row_r = x0 + list_w_ - 8.f;
-    if (selected) {
+    if (selected && !glide_drawn_) {  // otherwise render() drew it (gliding)
         brush->SetColor(pal_.selection);
         dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(row_l, y, row_r, y + row_h_), 8.f, 8.f), brush.Get());
     }
