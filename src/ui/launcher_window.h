@@ -208,6 +208,7 @@ public:
         // The user closed the edit box of a refused value: App forgets that error.
         std::function<void(const std::string& key)> setting_error_seen;
         std::function<void()> setting_undo;  // Ctrl+Z: the page's last change goes back
+        std::function<void(const std::wstring& id)> run_command;  // a command of the ⚙ menu ("settings-page", "quit")
     };
 
     bool create(HINSTANCE instance, Callbacks callbacks);
@@ -314,6 +315,15 @@ private:
     void draw_raised(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RECT_F rect);  // shadow, surface, border
     float draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
     void draw_type_menu(ID2D1DeviceContext* dc);
+    // The ⚙ button at the right of the search box and its menu: Kamil's own commands (what the
+    // tray menu used to hold), drawn like the type menu.
+    float draw_gear_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
+    void draw_app_menu(ID2D1DeviceContext* dc);
+    void set_app_menu(bool open);
+    void run_app_menu(int row);
+    float app_menu_height() const;
+    int app_menu_row_at(int x_px, int y_px) const;  // -1: not on a command
+    bool on_gear_button(int x_px, int y_px) const;
     void set_type_filter(TypeFilter filter);
     void cycle_type_filter(int delta);
     void set_type_menu(bool open);
@@ -438,6 +448,11 @@ private:
 
     TypeFilter type_filter_ = TypeFilter::All;
     TypeCounts type_counts_{};
+    bool app_menu_open_ = false;
+    int app_menu_sel_ = -1;      // highlighted command (keyboard or mouse); -1: none
+    bool gear_hover_ = false;
+    D2D1_RECT_F gear_button_{};  // DIPs, as last drawn (empty when hidden)
+    D2D1_RECT_F app_menu_{};     // DIPs, computed by layout()
     bool type_menu_open_ = false;
     int type_menu_hover_ = -1;
     bool type_button_hover_ = false;

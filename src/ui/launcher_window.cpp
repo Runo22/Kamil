@@ -20,6 +20,35 @@
 
 namespace kamil {
 
+// The ⚙ menu: Kamil's own commands. An empty id is a divider; "@shortcuts" opens the F1 page.
+namespace {
+
+struct AppMenuEntry {
+    const wchar_t* id;
+    const wchar_t* en;
+    const wchar_t* tr;
+    std::vector<std::wstring> keys;
+};
+
+const std::vector<AppMenuEntry>& app_menu_entries() {
+    static const std::vector<AppMenuEntry> entries = {
+        {L"settings-page", L"Settings", L"Ayarlar", {L"Ctrl", L","}},
+        {L"settings", L"Edit settings.yaml", L"settings.yaml'ı düzenle", {}},
+        {L"", L"", L"", {}},
+        {L"@shortcuts", L"Shortcuts", L"Kısayollar", {L"F1"}},
+        {L"help", L"Help page", L"Yardım sayfası", {}},
+        {L"", L"", L"", {}},
+        {L"console", L"Console", L"Konsol", {}},
+        {L"log", L"Log", L"Günlük", {}},
+        {L"rescan", L"Rescan", L"Yeniden tara", {}},
+        {L"", L"", L"", {}},
+        {L"quit", L"Quit Kamil", L"Kamil'den çık", {}},
+    };
+    return entries;
+}
+
+}  // namespace
+
 using namespace lw;
 
 namespace {
@@ -322,8 +351,15 @@ void LauncherWindow::layout() {
     const float menu_h = 12.f + static_cast<float>(kTypeFilters) * std::round(s(32.f)) + std::round(s(34.f));
     if (type_menu_open_) {
         panel_h_ = std::max(panel_h_, input_h_ - 6.f + menu_h + 10.f + footer_h_);
-        const float right = margin_ + panel_w_ - 12.f;
+        // Under its button, which stands left of the ⚙ button.
+        const float right = margin_ + panel_w_ - 12.f - std::round(s(30.f)) - 6.f;
         type_menu_ = D2D1::RectF(right - std::round(s(220.f)), margin_ + input_h_ - 6.f, right, margin_ + input_h_ - 6.f + menu_h);
+    }
+    const float app_menu_h = app_menu_height();
+    if (app_menu_open_) {
+        panel_h_ = std::max(panel_h_, input_h_ - 6.f + app_menu_h + 10.f + footer_h_);
+        const float right = margin_ + panel_w_ - 12.f;
+        app_menu_ = D2D1::RectF(right - std::round(s(250.f)), margin_ + input_h_ - 6.f, right, margin_ + input_h_ - 6.f + app_menu_h);
     }
 
     // Swap chain sized for the largest window, so result changes never reallocate buffers.
@@ -331,7 +367,7 @@ void LauncherWindow::layout() {
     const float help_max = help_height(help_blocks_.empty() ? no_blocks : help_blocks_, 8) +
                            (help_blocks_.empty() ? help_height(const_cast<LauncherWindow*>(this)->build_help(nullptr)) : 0.f);
     const float max_h =
-        std::max({input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max, input_h_ + 4.f + menu_h, input_h_ + 1.f + help_max,
+        std::max({input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max, input_h_ + 4.f + menu_h, input_h_ + 4.f + app_menu_h, input_h_ + 1.f + help_max,
                   mode_ == Mode::Settings ? panel_h_ - footer_h_ : 0.f, input_h_ + 1.f + 2.f * pad_ + 7.f * std::round(s(54.f)) + 1.5f * std::round(s(36.f)) + std::round(s(72.f))}) +
         footer_h_;
     renderer_.ensure_size(static_cast<UINT>(std::ceil(px(static_cast<float>(style_.width) + 170.f + 2 * margin_))),
@@ -377,6 +413,7 @@ void LauncherWindow::show() {
         help_blocks_.clear();
     }
     type_menu_open_ = false;
+    app_menu_open_ = false;
     if (mode_ != Mode::Results) {  // never reopen inside the action panel
         mode_ = Mode::Results;
         ap_ = ActionPanel{};
@@ -434,6 +471,7 @@ void LauncherWindow::hide() {
     st_.mouse_in = false;
     alt_held_ = false;
     type_menu_open_ = false;
+    app_menu_open_ = false;
     KillTimer(hwnd_, kCaretTimer);
     KillTimer(hwnd_, kAltTimer);
     KillTimer(hwnd_, kMotionTimer);
@@ -784,6 +822,31 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
         return false;
     }
 
+    if (app_menu_open_) {  // the ⚙ menu takes the arrows, Enter and Esc; other keys close it
+        const auto& entries = app_menu_entries();
+        const int n = static_cast<int>(entries.size());
+        switch (vk) {
+            case VK_UP:
+            case VK_DOWN: {
+                const int step = vk == VK_UP ? -1 : 1;
+                int i = app_menu_sel_ < 0 ? (step > 0 ? -1 : n) : app_menu_sel_;
+                do i = (i + step + n) % n;
+                while (!*entries[static_cast<size_t>(i)].id);
+                app_menu_sel_ = i;
+                render();
+                return true;
+            }
+            case VK_RETURN:
+                if (app_menu_sel_ >= 0) run_app_menu(app_menu_sel_);
+                return true;
+            case VK_ESCAPE:
+                set_app_menu(false);
+                return true;
+            default:
+                set_app_menu(false);
+                break;
+        }
+    }
     if (type_menu_open_) {  // the menu takes the arrows, Enter and Esc; other keys close it
         switch (vk) {
             case VK_UP:
@@ -1039,12 +1102,17 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             const bool on_button = on_type_button(p.x, p.y);
             const int menu_row = type_menu_row_at(p.x, p.y);
-            if (on_button != type_button_hover_ || menu_row != type_menu_hover_) {
+            const bool on_gear = on_gear_button(p.x, p.y);
+            const int app_row = app_menu_row_at(p.x, p.y);
+            if (on_button != type_button_hover_ || menu_row != type_menu_hover_ || on_gear != gear_hover_ ||
+                (app_menu_open_ && app_row >= 0 && app_row != app_menu_sel_)) {
                 type_button_hover_ = on_button;
                 type_menu_hover_ = menu_row;
+                gear_hover_ = on_gear;
+                if (app_row >= 0) app_menu_sel_ = app_row;  // the mouse and the arrows share one highlight
                 render();
             }
-            if (type_menu_open_) return 0;  // the list under the menu keeps its selection
+            if (type_menu_open_ || app_menu_open_) return 0;  // the list under the menu keeps its selection
             const int hint = hint_at(p.x, p.y);
             if (hint != hover_hint_) {
                 hover_hint_ = hint;
@@ -1066,7 +1134,8 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_SETCURSOR:
-            if (LOWORD(lp) == HTCLIENT && (hover_hint_ >= 0 || type_button_hover_ || type_menu_hover_ >= 0 || (mode_ == Mode::Settings && st_.hand))) {
+            if (LOWORD(lp) == HTCLIENT && (hover_hint_ >= 0 || type_button_hover_ || type_menu_hover_ >= 0 || gear_hover_ ||
+                                           (app_menu_open_ && app_menu_sel_ >= 0) || (mode_ == Mode::Settings && st_.hand))) {
                 SetCursor(LoadCursorW(nullptr, IDC_HAND));
                 return TRUE;
             }
@@ -1078,8 +1147,20 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_LBUTTONUP: {
+            if (on_gear_button(GET_X_LPARAM(lp), GET_Y_LPARAM(lp))) {
+                if (mode_ == Mode::Actions) close_actions();
+                set_app_menu(!app_menu_open_);
+                return 0;
+            }
+            if (app_menu_open_) {  // a command, or anywhere else: the menu closes
+                const int row = app_menu_row_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+                if (row >= 0) run_app_menu(row);
+                else set_app_menu(false);
+                return 0;
+            }
             if (on_type_button(GET_X_LPARAM(lp), GET_Y_LPARAM(lp))) {
                 if (mode_ == Mode::Actions) close_actions();
+                app_menu_open_ = false;
                 set_type_menu(!type_menu_open_);
                 return 0;
             }
@@ -1257,8 +1338,13 @@ void LauncherWindow::render() {
     }
     const float text_x = x0 + 52.f;
     float header_right = x0 + panel_w_ - 12.f;  // right end of the header's own controls
-    if (mode_ != Mode::Input && mode_ != Mode::Help && mode_ != Mode::Settings) header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
-    else type_button_ = {};
+    if (mode_ != Mode::Input && mode_ != Mode::Help && mode_ != Mode::Settings) {
+        header_right = draw_gear_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 6.f;
+        header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
+    } else {
+        type_button_ = {};
+        gear_button_ = {};
+    }
     // Context hint at the right: "Complete [Tab]" / "Browse [\]".
     std::vector<std::wstring> hint_keys;
     if (const std::wstring hint = header_hint(&hint_keys); !hint.empty() && dw && fmt_kind_) {
@@ -1401,6 +1487,7 @@ void LauncherWindow::render() {
         }
     }
     if (type_menu_open_) draw_type_menu(dc);
+    if (app_menu_open_) draw_app_menu(dc);
 
     if (!renderer_.end_draw() || renderer_.generation() != gen) {
         // Device lost: everything device-dependent is gone; draw again with fresh resources.
@@ -1745,6 +1832,121 @@ float LauncherWindow::draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBr
     dc->DrawLine(D2D1::Point2F(cx - 3.f, mid - 1.5f), D2D1::Point2F(cx, mid + 1.5f), brush, 1.4f, round_cap());
     dc->DrawLine(D2D1::Point2F(cx, mid + 1.5f), D2D1::Point2F(cx + 3.f, mid - 1.5f), brush, 1.4f, round_cap());
     return r.left;
+}
+
+// ---------------------------------------------------------------------------------------------
+// ⚙ button and its menu
+
+float LauncherWindow::app_menu_height() const {
+    float h = 12.f;
+    for (const auto& e : app_menu_entries()) h += *e.id ? std::round(s(32.f)) : 9.f;
+    return h;
+}
+
+float LauncherWindow::draw_gear_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid) {
+    // Outlined like the type button beside it; filled while hovered or open.
+    const float h = std::round(s(30.f));
+    const D2D1_RECT_F r = D2D1::RectF(right - h, std::round(mid - h / 2.f), right, std::round(mid - h / 2.f) + h);
+    gear_button_ = r;
+    if (gear_hover_ || app_menu_open_) {
+        brush->SetColor(pal_.hover);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(r, 8.f, 8.f), brush);
+    }
+    brush->SetColor(pal_.divider);
+    dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 8.f, 8.f), brush, 1.f);
+    if (fmt_rail_glyph_) {
+        brush->SetColor(app_menu_open_ || gear_hover_ ? pal_.text : pal_.text_secondary);
+        const float cx = (r.left + r.right) / 2.f;
+        dc->DrawText(L"\uE713", 1, fmt_rail_glyph_.Get(), D2D1::RectF(cx - 12.f, mid - 12.f, cx + 12.f, mid + 12.f), brush);
+    }
+    return r.left;
+}
+
+void LauncherWindow::set_app_menu(bool open) {
+    if (open == app_menu_open_) return;
+    app_menu_open_ = open;
+    app_menu_sel_ = -1;
+    if (open) type_menu_open_ = false;
+    layout();
+    if (visible()) {
+        place_window();
+        render();
+    }
+}
+
+void LauncherWindow::run_app_menu(int row) {
+    const auto& entries = app_menu_entries();
+    if (row < 0 || static_cast<size_t>(row) >= entries.size() || !*entries[static_cast<size_t>(row)].id) return;
+    const std::wstring id = entries[static_cast<size_t>(row)].id;
+    set_app_menu(false);
+    if (id == L"@shortcuts") enter_help();
+    else if (cb_.run_command) cb_.run_command(id);
+}
+
+bool LauncherWindow::on_gear_button(int x_px, int y_px) const {
+    const float x = static_cast<float>(x_px) * 96.f / dpi_;
+    const float y = static_cast<float>(y_px) * 96.f / dpi_;
+    const D2D1_RECT_F& r = gear_button_;
+    return r.right > r.left && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+int LauncherWindow::app_menu_row_at(int x_px, int y_px) const {
+    if (!app_menu_open_) return -1;
+    const float x = static_cast<float>(x_px) * 96.f / dpi_;
+    const float y = static_cast<float>(y_px) * 96.f / dpi_;
+    const D2D1_RECT_F& r = app_menu_;
+    if (x < r.left + 6.f || x > r.right - 6.f) return -1;
+    float top = r.top + 6.f;
+    const auto& entries = app_menu_entries();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const float h = *entries[i].id ? std::round(s(32.f)) : 9.f;
+        if (y >= top && y < top + h) return *entries[i].id ? static_cast<int>(i) : -1;
+        top += h;
+    }
+    return -1;
+}
+
+void LauncherWindow::draw_app_menu(ID2D1DeviceContext* dc) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->CreateSolidColorBrush(pal_.text, &brush);
+    if (!brush || !dw || !fmt_action_) return;
+    const D2D1_RECT_F r = app_menu_;
+    draw_raised(dc, brush.Get(), r);
+    const float row_h = std::round(s(32.f));
+    float y = r.top + 6.f;
+    const auto& entries = app_menu_entries();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const AppMenuEntry& e = entries[i];
+        if (!*e.id) {  // divider
+            brush->SetColor(pal_.divider);
+            dc->FillRectangle(D2D1::RectF(r.left + 12.f, y + 4.f, r.right - 12.f, y + 5.f), brush.Get());
+            y += 9.f;
+            continue;
+        }
+        const D2D1_RECT_F row = D2D1::RectF(r.left + 6.f, y, r.right - 6.f, y + row_h);
+        if (app_menu_sel_ == static_cast<int>(i)) {
+            brush->SetColor(pal_.selection);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(row, 6.f, 6.f), brush.Get());
+        }
+        const float mid = y + row_h / 2.f;
+        float right = row.right - 10.f;
+        if (!e.keys.empty()) {
+            const float kw = keys_width(e.keys);
+            draw_keys(dc, brush.Get(), e.keys, right - kw, mid, false);
+            right -= kw + 10.f;
+        }
+        const std::wstring label = loc(e.en, e.tr);
+        ComPtr<IDWriteTextLayout> tl;
+        dw->CreateTextLayout(label.c_str(), static_cast<UINT32>(label.size()), fmt_action_.Get(), std::max(1.f, right - row.left - 10.f), row_h, &tl);
+        if (tl) {
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            brush->SetColor(pal_.text);
+            dc->DrawTextLayout(D2D1::Point2F(row.left + 10.f, mid - m.height / 2.f), tl.Get(), brush.Get());
+        }
+        y += row_h;
+    }
 }
 
 void LauncherWindow::draw_type_menu(ID2D1DeviceContext* dc) {
@@ -2112,6 +2314,7 @@ void LauncherWindow::enter_help() {
     help_from_actions_ = mode_ == Mode::Actions;
     if (mode_ == Mode::Actions) close_actions();
     type_menu_open_ = false;
+    app_menu_open_ = false;
     const Item* item = selected_ < hits_.size() ? hits_[selected_].item : nullptr;
     help_blocks_ = build_help(item);
     help_item_title_ = item ? item->title : std::wstring();

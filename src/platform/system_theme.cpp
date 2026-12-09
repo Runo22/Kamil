@@ -13,6 +13,21 @@ bool read_dword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD* out)
 }
 }  // namespace
 
+void use_dark_menus(HWND owner, bool dark) {
+    static HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!ux) return;
+    using SetMode = int(WINAPI*)(int);         // 135: 0 default, 1 allow dark, 2 force dark, 3 force light
+    using AllowWindow = BOOL(WINAPI*)(HWND, BOOL);  // 133
+    using Flush = void(WINAPI*)();             // 136
+    static const auto set_mode = reinterpret_cast<SetMode>(reinterpret_cast<void*>(GetProcAddress(ux, MAKEINTRESOURCEA(135))));
+    static const auto allow = reinterpret_cast<AllowWindow>(reinterpret_cast<void*>(GetProcAddress(ux, MAKEINTRESOURCEA(133))));
+    static const auto flush = reinterpret_cast<Flush>(reinterpret_cast<void*>(GetProcAddress(ux, MAKEINTRESOURCEA(136))));
+    if (!set_mode || !flush) return;
+    set_mode(dark ? 2 : 3);
+    if (allow && owner) allow(owner, dark ? TRUE : FALSE);
+    flush();
+}
+
 SystemTheme read_system_theme() {
     SystemTheme t;
     DWORD light = 0;

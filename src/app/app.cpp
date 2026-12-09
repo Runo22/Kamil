@@ -42,18 +42,11 @@ constexpr UINT kRescanIntervalMs = 30 * 60 * 1000;
 
 enum MenuId : UINT {
     IDM_SHOW = 100,
-    IDM_SETTINGS,
     IDM_SETTINGS_PAGE,
-    IDM_CONFIG_DIR,
-    IDM_RELOAD,
     IDM_ISSUES,
-    IDM_RESCAN,
     IDM_JOBS,
-    IDM_CONSOLE,
     IDM_CANCEL_JOBS,
-    IDM_LOG,
     IDM_EXIT,
-    IDM_HELP,
 };
 
 // Built-in commands appear in the result list like any other item. Both languages' titles are
@@ -213,6 +206,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
         settings_undo_.clear();
     };
     cb.setting_undo = [this] { undo_setting(); };
+    cb.run_command = [this](const std::wstring& id) { run_command(id); };
     if (!launcher_.create(instance_, std::move(cb))) {
         MessageBoxW(nullptr, loc(L"The search window could not be created (Direct2D/DirectComposition).",
                                  L"Arama penceresi oluşturulamadı (Direct2D/DirectComposition)."),
@@ -1448,23 +1442,19 @@ void App::show_tray_menu(POINT at) {
         AppendMenuW(menu, MF_STRING, IDM_CANCEL_JOBS, loc(L"Cancel all VS jobs", L"Tüm VS işlerini iptal et"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     }
+    // The rest (settings.yaml, console, log, help, rescan) is in the launcher's ⚙ menu: the tray
+    // keeps what is needed when the launcher cannot be reached.
     AppendMenuW(menu, MF_STRING, IDM_SETTINGS_PAGE, loc(L"Settings…", L"Ayarlar…"));
-    AppendMenuW(menu, MF_STRING, IDM_SETTINGS, loc(L"Edit settings.yaml", L"settings.yaml'ı düzenle"));
-    AppendMenuW(menu, MF_STRING, IDM_CONFIG_DIR, loc(L"Open settings folder", L"Ayar klasörünü aç"));
-    AppendMenuW(menu, MF_STRING, IDM_RELOAD, loc(L"Reload settings", L"Ayarları yeniden yükle"));
     std::wstring issues;
     if (!diagnostics_.empty()) {
         issues = fmt(loc(L"Settings problems: {} (first: line {})", L"Ayar sorunları: {} (ilki: satır {})"), std::to_wstring(diagnostics_.size()),
                      std::to_wstring(diagnostics_.front().line));
         AppendMenuW(menu, MF_STRING, IDM_ISSUES, issues.c_str());
     }
-    AppendMenuW(menu, MF_STRING, IDM_RESCAN, loc(L"Rescan apps and files", L"Uygulamaları ve dosyaları yeniden tara"));
-    AppendMenuW(menu, MF_STRING, IDM_CONSOLE, loc(L"Console", L"Konsol"));
-    AppendMenuW(menu, MF_STRING, IDM_HELP, loc(L"Help and settings examples", L"Yardım ve ayar örnekleri"));
-    AppendMenuW(menu, MF_STRING, IDM_LOG, loc(L"Open log", L"Günlüğü aç"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, IDM_EXIT, loc(L"Quit", L"Çıkış"));
 
+    use_dark_menus(hwnd_, read_system_theme().taskbar_dark);  // as the taskbar's own menus
     SetForegroundWindow(hwnd_);  // required for the menu to close when clicking elsewhere
     const UINT cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, at.x, at.y, hwnd_, nullptr);
     PostMessageW(hwnd_, WM_NULL, 0, 0);
@@ -1473,20 +1463,13 @@ void App::show_tray_menu(POINT at) {
     switch (cmd) {
         case IDM_SHOW: launcher_.show(); break;
         case IDM_SETTINGS_PAGE: open_settings(); break;
-        case IDM_SETTINGS:
         case IDM_ISSUES: run_command(L"settings"); break;
-        case IDM_CONFIG_DIR: run_command(L"config-dir"); break;
-        case IDM_RELOAD: run_command(L"reload"); break;
-        case IDM_RESCAN: run_command(L"rescan"); break;
         case IDM_JOBS: show_jobs(); break;
         case IDM_CANCEL_JOBS: {
             Item none;
             run_job_action(none, L"cancel-all-jobs");
             break;
         }
-        case IDM_LOG: run_command(L"log"); break;
-        case IDM_HELP: run_command(L"help"); break;
-        case IDM_CONSOLE: run_command(L"console"); break;
         case IDM_EXIT: run_command(L"quit"); break;
         default: break;
     }

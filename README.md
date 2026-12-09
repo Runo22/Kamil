@@ -35,7 +35,7 @@ Tasarım ve yol haritası: [`docs/TASARIM.md`](docs/TASARIM.md)
    `%LOCALAPPDATA%\Programs\Kamil` klasörüne kopyalar ve oradan başlatır (bkz.
    [Sürümler ve kurulum](#sürümler-ve-kurulum)).
 2. Saatin yanında Kamil simgesi belirir ve bir balon açma kısayolunu söyler (varsayılan **`Alt+Space`**).
-3. Ayarlar launcher'ın içinde açılır: `Ctrl+,`, *Kamil: Ayarlar* ya da tray menüsü → **Ayarlar…** (bkz.
+3. Ayarlar launcher'ın içinde açılır: arama kutusunun sağındaki **⚙** → **Ayarlar**, `Ctrl+,`, *Kamil: Ayarlar* ya da tray menüsü → **Ayarlar…** (bkz.
    [Ayarlar sayfası](#ayarlar-sayfası)). İlk çalıştırmada açıklamalı bir `settings.yaml` da oluşturulur; elle
    düzenlersen kaydettiğin anda uygulanır.
 4. Projelerinin bulunması için `dev.project_roots`, dosya/script araması için `search.folders` ayarlarını kendi
@@ -485,7 +485,7 @@ kısayolunu tanımla.
 ## Kamil Console
 
 `Alt+R` ile çalıştırılan programların çıktısı, Visual Studio build'lerinin **Build** bölmesi ve `console: hidden`
-komutlar **Kamil Console** penceresinde sekme sekme toplanır. Açmak için: *Kamil: Console* veya tray menüsü → *Console*.
+komutlar **Kamil Console** penceresinde sekme sekme toplanır. Açmak için: *Kamil: Console* veya **⚙** → *Konsol*.
 
 - Her preset/hedef kendi sekmesinde (`SensorUI [x64-debug]` ve `SensorUI [x64-release]` yan yana). Aynı iş tekrar
   çalışınca biten sekmesi yeniden kullanılır.
@@ -590,8 +590,11 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Kamil: Open log / *Günlüğü aç* | `kamil.log` |
 | Kamil: Quit / *Çıkış* | Kamil'i kapatır |
 
-**Tray menüsü** (simgeye sağ tık): Kamil'i aç · VS işleri ve tümünü iptal (iş varsa) · Ayarlar… · Edit settings.yaml · Open settings
-folder · Reload settings · ayar sorunları (varsa) · Rescan · Console · Help (Yardım ve ayar örnekleri) · Open log · Quit.
+**⚙ menüsü** (arama kutusunun sağında; `↑` `↓` `Enter`, `Esc` kapatır): Ayarlar (`Ctrl+,`) · settings.yaml'ı düzenle ·
+Kısayollar (`F1`) · Yardım sayfası · Konsol · Günlük · Yeniden tara · Kamil'den çık.
+
+**Tray menüsü** (simgeye sağ tık) yalnız launcher'a ulaşılamadığında gerekenleri tutar: Kamil'i aç · VS işleri ve tümünü
+iptal (iş varsa) · Ayarlar… · ayar sorunları (varsa) · Çıkış. Görev çubuğunun koyu/açık rengine uyar.
 
 ## Ayarlar
 
@@ -609,7 +612,7 @@ tırnakla** yaz: `'D:\src'`.
 
 ### Ayarlar sayfası
 
-`Ctrl+,` (launcher açıkken), *Kamil: Ayarlar* ya da tray menüsü → **Ayarlar…** ile launcher'ın içinde açılır. Solda
+**⚙** → **Ayarlar**, `Ctrl+,` (launcher açıkken), *Kamil: Ayarlar* ya da tray menüsü → **Ayarlar…** ile launcher'ın içinde açılır. Solda
 bölümler, sağda ayarlar, üstte arama: "renk", "terminal", "kısayol" yazınca ilgili ayarlar kalır (Türkçe ek
 yumuşaması da bulunur: "renk" → "Vurgu rengi"). Varsayılandan farklı ayarların yanında mavi bir nokta durur. Seçili ayarın açıklaması sığmıyorsa satır uzar ve
 açıklamanın tamamı alt satırlarda görünür.

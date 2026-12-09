@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+struct HWND__;  // windows.h's HWND, without including it here
+
 namespace kamil {
 
 struct SystemTheme {
@@ -12,5 +14,10 @@ struct SystemTheme {
 
 SystemTheme read_system_theme();
 bool is_windows11();
+
+// Popup menus (TrackPopupMenu) owned by `owner` drawn dark or light. Uses uxtheme's unnamed
+// exports (SetPreferredAppMode, AllowDarkModeForWindow, FlushMenuThemes) as Explorer does; does
+// nothing where they are missing.
+void use_dark_menus(::HWND__* owner, bool dark);
 
 }  // namespace kamil
