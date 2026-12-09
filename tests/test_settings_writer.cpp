@@ -1,0 +1,113 @@
+#include <string>
+
+#include "core/settings.h"
+#include "core/settings_schema.h"
+#include "core/settings_writer.h"
+#include "test.h"
+
+using namespace kamil;
+
+static std::string set(const std::string& yaml, const char* key, const char* scalar) {
+    return set_yaml_scalar(yaml, key, std::string(scalar)).value_or("<nullopt>");
+}
+static std::string reset(const std::string& yaml, const char* key) { return set_yaml_scalar(yaml, key, std::nullopt).value_or("<nullopt>"); }
+
+TEST(writer_scalar_formatting) {
+    CHECK_EQ(yaml_scalar(Kind::Bool, Value(true)), std::string("true"));
+    CHECK_EQ(yaml_scalar(Kind::Int, Value(int64_t{12})), std::string("12"));
+    CHECK_EQ(yaml_scalar(Kind::Enum, Value("dark")), std::string("dark"));
+    CHECK_EQ(yaml_scalar(Kind::Hotkey, Value("Alt+Space")), std::string("Alt+Space"));
+    CHECK_EQ(yaml_scalar(Kind::Color, Value("#0078D4")), std::string("'#0078D4'"));
+    CHECK_EQ(yaml_scalar(Kind::Path, Value("C:\\Tools\\python.exe")), std::string("C:\\Tools\\python.exe"));
+    CHECK_EQ(yaml_scalar(Kind::String, Value("")), std::string("''"));
+    CHECK_EQ(yaml_scalar(Kind::String, Value("yes")), std::string("'yes'"));
+    CHECK_EQ(yaml_scalar(Kind::String, Value("007")), std::string("'007'"));
+    CHECK_EQ(yaml_scalar(Kind::String, Value("a: b")), std::string("'a: b'"));
+    CHECK_EQ(yaml_scalar(Kind::String, Value("it's")), std::string("it's"));
+    CHECK_EQ(yaml_scalar(Kind::String, Value("'x'")), std::string("'''x'''"));
+    CHECK_EQ(yaml_scalar(Kind::Duration, Value(int64_t{14} * 86'400'000)), std::string("14d"));
+}
+
+TEST(writer_replaces_value_keeps_comments) {
+    const std::string yaml =
+        "# my settings\n"
+        "general:\n"
+        "  language: tr   # Türkçe\n"
+        "  hide_on_focus_loss: false\n"
+        "\n"
+        "appearance:\n"
+        "  theme: dark\n";
+    CHECK_EQ(set(yaml, "general.language", "en"),
+             std::string("# my settings\ngeneral:\n  language: en   # Türkçe\n  hide_on_focus_loss: false\n\nappearance:\n  theme: dark\n"));
+    CHECK_EQ(set(yaml, "appearance.theme", "light"),
+             std::string("# my settings\ngeneral:\n  language: tr   # Türkçe\n  hide_on_focus_loss: false\n\nappearance:\n  theme: light\n"));
+}
+
+TEST(writer_adds_missing_key_and_section) {
+    const std::string yaml = "general:\n  language: tr\n\n# dev settings\ndev:\n  scan_depth: 3\n";
+    // Inserted after the section's last key, before the blank line and the next section's comment.
+    CHECK_EQ(set(yaml, "general.start_with_windows", "true"),
+             std::string("general:\n  language: tr\n  start_with_windows: true\n\n# dev settings\ndev:\n  scan_depth: 3\n"));
+    CHECK_EQ(set(yaml, "appearance.width", "900"), yaml + "appearance:\n  width: 900\n");
+    // A file without a final newline gets one.
+    CHECK_EQ(set("general:\n  language: tr", "appearance.theme", "dark"), std::string("general:\n  language: tr\nappearance:\n  theme: dark\n"));
+    CHECK_EQ(set("", "general.language", "en"), std::string("general:\n  language: en\n"));
+}
+
+TEST(writer_follows_indentation) {
+    const std::string yaml = "search:\n    max_results: 50\n    learning: true\n";
+    CHECK_EQ(set(yaml, "search.max_files", "1000"), std::string("search:\n    max_results: 50\n    learning: true\n    max_files: 1000\n"));
+}
+
+TEST(writer_replaces_block_value) {
+    // A scalar written over a nested value removes the old block lines.
+    const std::string yaml = "dev:\n  python:\n    - a\n    - b\n  scan_depth: 3\n";
+    CHECK_EQ(set(yaml, "dev.python", "py.exe"), std::string("dev:\n  python: py.exe\n  scan_depth: 3\n"));
+}
+
+TEST(writer_reset_removes_line) {
+    const std::string yaml = "general:\n  language: tr\n  hide_on_focus_loss: false\nappearance:\n  theme: dark\n";
+    CHECK_EQ(reset(yaml, "general.language"), std::string("general:\n  hide_on_focus_loss: false\nappearance:\n  theme: dark\n"));
+    // The last key of a section takes the header with it (an empty section reads as null).
+    CHECK_EQ(reset(yaml, "appearance.theme"), std::string("general:\n  language: tr\n  hide_on_focus_loss: false\n"));
+    // Not in the file: nothing changes.
+    CHECK_EQ(reset(yaml, "search.learning"), yaml);
+    CHECK_EQ(reset(yaml, "general.start_with_windows"), yaml);
+}
+
+TEST(writer_keeps_crlf_and_bom) {
+    const std::string yaml = "\xEF\xBB\xBFgeneral:\r\n  language: tr\r\n";
+    CHECK_EQ(set(yaml, "general.language", "en"), std::string("\xEF\xBB\xBFgeneral:\r\n  language: en\r\n"));
+    CHECK_EQ(set(yaml, "general.hotkey", "Ctrl+Space"), std::string("\xEF\xBB\xBFgeneral:\r\n  language: tr\r\n  hotkey: Ctrl+Space\r\n"));
+}
+
+TEST(writer_refuses_flow_sections) {
+    CHECK(!set_yaml_scalar("general: {language: tr}\n", "general.language", std::string("en")).has_value());
+    CHECK(!set_yaml_scalar("general:\n", "nodot", std::string("x")).has_value());
+}
+
+TEST(writer_does_not_match_prefixes) {
+    // "lan" must not match "language", "dev" must not match "devices".
+    const std::string yaml = "general:\n  language: tr\ndevices:\n  x: 1\n";
+    CHECK_EQ(set(yaml, "general.lan", "1"), std::string("general:\n  language: tr\n  lan: 1\ndevices:\n  x: 1\n"));
+    CHECK_EQ(set(yaml, "dev.scan_depth", "2"), yaml + "dev:\n  scan_depth: 2\n");
+}
+
+TEST(writer_output_loads_back) {
+    // Round trip through the real loader: the written value is what the settings read.
+    std::string yaml = "general:\n  language: tr  # comment\nappearance:\n  theme: dark\n";
+    const Schema& schema = builtin_schema();
+    yaml = set(yaml, keys::kAccent, yaml_scalar(Kind::Color, Value("#FF8800")).c_str());
+    yaml = set(yaml, keys::kMaxRows, "12");
+    yaml = set(yaml, keys::kStartWithWindows, "true");
+    LoadResult r = load_settings_text(schema, yaml);
+    CHECK(r.diagnostics.empty());
+    CHECK_EQ(r.settings->get_string(keys::kAccent), std::string("#ff8800"));  // colours read back in lower case
+    CHECK_EQ(r.settings->get_int(keys::kMaxRows), 12);
+    CHECK(r.settings->get_bool(keys::kStartWithWindows));
+    CHECK_EQ(r.settings->get_string(keys::kLanguage), std::string("tr"));
+    yaml = reset(yaml, keys::kTheme);
+    r = load_settings_text(schema, yaml);
+    CHECK(r.diagnostics.empty());
+    CHECK_EQ(r.settings->get_string(keys::kTheme), std::string("auto"));
+}

@@ -60,6 +60,7 @@ add_library(kamil_core STATIC
     src/core/svg_path.cpp
     src/core/settings.cpp
     src/core/settings_schema.cpp
+    src/core/settings_writer.cpp
     src/core/spell.cpp
     src/core/text.cpp
     src/core/units.cpp
@@ -139,7 +140,7 @@ endif()
 
 if(KAMIL_BUILD_TESTS)
     enable_testing()
-    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_copy_gesture.cpp tests/test_core.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_path_input.cpp tests/test_settings.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_workspaces.cpp tests/test_remote.cpp)
+    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_copy_gesture.cpp tests/test_core.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_path_input.cpp tests/test_settings.cpp tests/test_settings_writer.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_workspaces.cpp tests/test_remote.cpp)
     target_link_libraries(kamil_tests PRIVATE kamil_core)
     target_compile_options(kamil_tests PRIVATE ${KAMIL_WARNINGS})
     if(MINGW)
