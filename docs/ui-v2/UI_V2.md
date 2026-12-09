@@ -57,8 +57,8 @@ Tür filtresi pencere her açıldığında **Tümü**'ne döner (aksi halde "ned
 | Pencere köşesi | 10 (Win11'de DWM köşesi) |
 | Başlık (arama) | 60 yükseklik, yazı 20, sol ikon 22 |
 | Bölüm başlığı | 32 yükseklik, yazı 12.5 normal kalınlık, ikincil renk |
-| Satır | 44 yükseklik, yanlardan 8 boşluk, köşe 8, ikon 24, başlık 14, alt başlık 13 |
-| Etiket / takma ad çipi | 20 yükseklik, köşe 4–5, yazı 12 |
+| Satır | 44 yükseklik, yanlardan 8 boşluk, köşe 8, ikon 24, başlık 14 yarı kalın, yol 12,5 (%50 koyu / %55 açık); etiket veya takma ad varsa tür yazısı (Proje, Dosya…) gösterilmez |
+| Etiket / takma ad çipi | 20 yükseklik, köşe 4–5, yazı 12; etiket çerçevesiz, %6 (açıkta %5) dolgu |
 | Tuş kutusu | 20 yükseklik, en az 20 genişlik, köşe 4, kenar %20 ön plan, yazı 11 yarı kalın |
 | Alt çubuk | 44 yükseklik; hap: iç boşluk 2, düğme 30 yükseklik, köşe 7–9 |
 | Eylem paneli | 360 genişlik, satır 34, ikon 18, en fazla 340 liste yüksekliği + 42 arama alanı |

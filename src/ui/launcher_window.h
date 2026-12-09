@@ -189,7 +189,7 @@ public:
 
 private:
     struct Palette {
-        D2D1_COLOR_F surface, raised, border, accent_tint, text, text_secondary, text_tertiary, divider, selection, hover, fill, accent_text, caret,
+        D2D1_COLOR_F surface, raised, border, accent_tint, text, text_secondary, text_tertiary, text_path, divider, selection, hover, fill, accent_text, caret,
             text_selection, green, orange;
         float shadow_alpha;
     };

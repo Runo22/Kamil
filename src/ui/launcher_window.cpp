@@ -213,6 +213,8 @@ void LauncherWindow::update_palette() {
         pal_.orange = rgb(0x9D5D00);
         pal_.shadow_alpha = 0.035f;
     }
+    // The path after a row title: a step quieter than other secondary text, so the title leads.
+    pal_.text_path = with_alpha(pal_.text, dark_ ? 0.50f : 0.55f);
     pal_.divider = with_alpha(pal_.text, 0.10f);
     pal_.selection = with_alpha(pal_.text, 0.10f);
     pal_.hover = with_alpha(pal_.text, 0.05f);
@@ -2320,9 +2322,13 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     draw_icon(dc, brush.Get(), item, ix, iy, icon);
     if (!dw || !fmt_title_ || !fmt_subtitle_) return;
 
-    // Right side, drawn from the right edge leftwards: item kind, tags, alias chip.
+    // Right side, drawn from the right edge leftwards: item kind, tags, alias chip. The icon
+    // already tells the kind: with tags or an alias the kind label is left out.
     const float mid = y + row_h_ / 2.f;
     float right = row_r - 10.f;
+    RowInfo info;
+    if (cb_.row_info && !preview_on_) info = cb_.row_info(item);  // beside the preview: icon and title only
+    const bool chips = !info.tags.empty() || !info.alias.empty();
     // While Alt is held: Alt+n of the visible rows in place of the kind.
     const size_t first = first_numbered_row();
     if (alt_held_ && mode_ == Mode::Results && index >= first && index - first < 9) {
@@ -2330,7 +2336,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
         const float kw = keys_width(keys);
         draw_keys(dc, brush.Get(), keys, right - kw, mid, false);
         right -= std::max(kw, 64.f) + 8.f;
-    } else if (const wchar_t* kind = kind_label(item.kind); *kind && fmt_kind_ && !preview_on_) {
+    } else if (const wchar_t* kind = kind_label(item.kind); *kind && fmt_kind_ && !preview_on_ && !chips) {
         ComPtr<IDWriteTextLayout> tl;
         dw->CreateTextLayout(kind, static_cast<UINT32>(wcslen(kind)), fmt_kind_.Get(), 300.f, row_h_, &tl);
         if (tl) {
@@ -2342,13 +2348,14 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
             right -= w + 8.f;
         }
     }
-    if (cb_.row_info && fmt_tag_ && !preview_on_) {  // beside the preview: icon and title only
-        const RowInfo info = cb_.row_info(item);
+    if (chips && fmt_tag_) {
+        // Tags: no border, a faint fill; they support the title rather than compete with it.
+        const D2D1_COLOR_F tag_fill = with_alpha(pal_.text, dark_ ? 0.06f : 0.05f);
         for (auto it = info.tags.rbegin(); it != info.tags.rend(); ++it) {
             const D2D1_COLOR_F color = it->tone == RowTag::Tone::Green    ? pal_.green
                                        : it->tone == RowTag::Tone::Orange ? pal_.orange
                                                                           : pal_.text_secondary;
-            right = draw_chip(dc, brush.Get(), it->text, fmt_tag_.Get(), right, mid, pal_.fill, color, 6.f, 4.f, s(160.f)) - 8.f;
+            right = draw_chip(dc, brush.Get(), it->text, fmt_tag_.Get(), right, mid, tag_fill, color, 6.f, 4.f, s(160.f)) - 8.f;
         }
         if (!info.alias.empty())
             right = draw_chip(dc, brush.Get(), info.alias, fmt_alias_ ? fmt_alias_.Get() : fmt_tag_.Get(), right, mid, pal_.selection, pal_.text,
@@ -2362,6 +2369,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     ComPtr<IDWriteTextLayout> title, sub;
     dw->CreateTextLayout(item.title.c_str(), static_cast<UINT32>(item.title.size()), fmt_title_.Get(), avail, row_h_, &title);
     if (!title) return;
+    title->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_RANGE{0, static_cast<UINT32>(item.title.size())});
     // Highlight matched characters: consecutive positions become one range.
     for (size_t i = 0; i < hit.positions.size();) {
         size_t j = i + 1;
@@ -2385,6 +2393,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
                 if (slash != std::wstring::npos && slash + 1 < text.size()) text = text.substr(slash + 1);
             }
             dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt_subtitle_.Get(), sub_w, row_h_, &sub);
+            if (sub) sub->SetFontSize(static_cast<float>(style_.font_size) * 12.5f / 14.f, DWRITE_TEXT_RANGE{0, static_cast<UINT32>(text.size())});
         } else {
             title_w = avail;
         }
@@ -2397,7 +2406,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     dc->DrawTextLayout(D2D1::Point2F(tx, ty), title.Get(), brush.Get());
     if (sub) {
         const float sy = ty + baseline_of(title.Get()) - baseline_of(sub.Get());
-        brush->SetColor(pal_.text_secondary);
+        brush->SetColor(pal_.text_path);
         dc->DrawTextLayout(D2D1::Point2F(tx + std::min(title_w, text_width(title.Get())) + sub_gap, sy), sub.Get(), brush.Get());
     }
 }
