@@ -119,6 +119,18 @@ private:
     void reload_settings(bool initial);
     void apply_settings(const Settings& s, const std::vector<std::string>& changed, bool initial);
     void report(const LoadResult& r);
+
+    // Settings page (app_settings.cpp)
+    SettingsPage settings_page() const;
+    void open_settings(const std::string& key = {});
+    void change_setting(const SettingRow& row);
+    void write_setting(const std::string& key, const std::optional<std::string>& scalar);
+    void open_setting_in_file(const std::string& key);
+    void refresh_settings_page();  // the page shows App's values again (and any error)
+    std::string settings_text_;        // settings.yaml as last read or written; the page patches this text
+    bool settings_backed_up_ = false;  // settings.yaml.bak is written before the page's first change of a run
+    std::shared_ptr<std::atomic<int>> settings_writes_ = std::make_shared<std::atomic<int>>(0);  // writes on the executor
+    std::unordered_map<std::string, std::wstring> setting_errors_;  // key -> why the typed value was refused
     void register_hotkey(const std::string& text);
     void register_spell_hotkey(const std::string& text);  // spell.hotkey
 

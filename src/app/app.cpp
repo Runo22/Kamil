@@ -43,6 +43,7 @@ constexpr UINT kRescanIntervalMs = 30 * 60 * 1000;
 enum MenuId : UINT {
     IDM_SHOW = 100,
     IDM_SETTINGS,
+    IDM_SETTINGS_PAGE,
     IDM_CONFIG_DIR,
     IDM_RELOAD,
     IDM_ISSUES,
@@ -66,7 +67,9 @@ struct BuiltinCommand {
 };
 
 constexpr BuiltinCommand kCommands[] = {
-    {L"settings", L"Kamil: Edit settings", L"Kamil: Ayarları düzenle", L"Opens settings.yaml in the editor", L"settings.yaml dosyasını düzenleyicide açar"},
+    {L"settings-page", L"Kamil: Settings", L"Kamil: Ayarlar", L"Every setting with a switch or a choice; Ctrl+, opens it too",
+     L"Her ayar bir anahtar ya da seçimle; Ctrl+, ile de açılır"},
+    {L"settings", L"Kamil: Edit settings.yaml", L"Kamil: settings.yaml'ı düzenle", L"Opens settings.yaml in the editor", L"settings.yaml dosyasını düzenleyicide açar"},
     {L"config-dir", L"Kamil: Open settings folder", L"Kamil: Ayar klasörünü aç", L"Settings, learning data and cache files",
      L"Ayar, öğrenme ve önbellek dosyalarının bulunduğu klasör"},
     {L"reload", L"Kamil: Reload settings", L"Kamil: Ayarları yeniden yükle", L"Reads settings.yaml again", L"settings.yaml dosyasını yeniden okur"},
@@ -200,6 +203,12 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
     cb.action_keys = [this](const Item& parent, const Item& action) { return action_keys(parent, action); };
     cb.preview = [this](const Item& item) { return preview_for(item); };
     cb.preview_toggled = [this](bool on) { save_ui_state(on); };
+    cb.setting_changed = [this](const SettingRow& row) { change_setting(row); };
+    cb.setting_reset = [this](const std::string& key) { write_setting(key, std::nullopt); };
+    cb.setting_open = [this](const std::string& key) { open_setting_in_file(key); };
+    cb.open_settings = [this] { open_settings(); };
+    cb.setting_error_seen = [this](const std::string& key) { setting_errors_.erase(key); };
+    cb.settings_closed = [this] { setting_errors_.clear(); };
     if (!launcher_.create(instance_, std::move(cb))) {
         MessageBoxW(nullptr, loc(L"The search window could not be created (Direct2D/DirectComposition).",
                                  L"Arama penceresi oluşturulamadı (Direct2D/DirectComposition)."),
@@ -376,13 +385,35 @@ void App::write_ui_state() {
 }
 
 void App::reload_settings(bool initial) {
+    // The settings page writes the file itself: while that write is on its way, its change
+    // notification will bring us back here; a file that equals what was written is no news.
+    if (!initial && settings_writes_->load() > 0) {  // look again once it is written
+        SetTimer(hwnd_, kTimerReloadSettings, 200, nullptr);
+        return;
+    }
+    std::string text;
+    {
+        std::ifstream in(paths_.settings_file(), std::ios::binary);
+        if (in) {
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            text = ss.str();
+        }
+    }
+    if (!initial && text == settings_text_) return;
+    settings_text_ = text;
+    std::string_view body = text;
+    if (body.substr(0, 3) == "\xEF\xBB\xBF") body.remove_prefix(3);  // UTF-8 BOM (Notepad)
     const auto before = store_.current();
-    LoadResult r = store_.reload(paths_.settings_file());
+    LoadResult r = load_settings_text(store_.schema(), body, "settings.yaml");
+    if (!r.parse_failed) store_.replace(r.settings);
+    else r.settings = store_.current();
     diagnostics_ = r.diagnostics;
     const auto now = store_.current();
     std::vector<std::string> changed = initial ? std::vector<std::string>{} : now->diff(*before);
     if (initial || !changed.empty()) apply_settings(*now, changed, initial);
     report(r);
+    if (launcher_.in_settings()) launcher_.update_settings(settings_page());
 }
 
 void App::report(const LoadResult& r) {
@@ -556,8 +587,8 @@ void App::register_hotkey(const std::string& text) {
     log_line("[app] hotkey " + text + " is taken");
     tray_.set_tooltip(loc(L"Kamil — hotkey unavailable", L"Kamil — kısayol kullanılamıyor"));
     notify(loc(L"Hotkey could not be registered", L"Kısayol kaydedilemedi"),
-           fmt(loc(L"{} is used by another application (e.g. PowerToys Run).\nChange it with Edit settings → general.hotkey in the tray menu.",
-                   L"{} başka bir uygulama tarafından kullanılıyor (ör. PowerToys Run).\nTray menüsünden Ayarları düzenle → general.hotkey ile değiştirin."),
+           fmt(loc(L"{} is used by another application (e.g. PowerToys Run).\nChange it in the tray menu: Settings… → Hotkey.",
+                   L"{} başka bir uygulama tarafından kullanılıyor (ör. PowerToys Run).\nTray menüsünden değiştirin: Ayarlar… → Ana kısayol."),
                hotkey_display(text)),
            Tray::Balloon::Error);
 }
@@ -796,6 +827,10 @@ void App::on_activate(const Item& item, LaunchMode mode) {
             show_jobs();
             return;
         }
+        if (item.target == L"settings-page") {  // a page inside the launcher
+            open_settings();
+            return;
+        }
         if (item.target.rfind(L"user:", 0) == 0) {  // may ask for {input} in the launcher
             run_user_command(std::wcstoul(item.target.c_str() + 5, nullptr, 10));
             return;
@@ -889,6 +924,8 @@ void App::run_command(const std::wstring& id) {
         vs_->submit(std::move(job));
         notify(loc(L"Testing the VS connection", L"VS bağlantısı test ediliyor"),
                loc(L"The report opens in a few seconds.", L"Rapor birkaç saniye içinde açılacak."), Tray::Balloon::Info);
+    } else if (id == L"settings-page") {
+        open_settings();
     } else if (id == L"jobs") {
         show_jobs();
     } else if (id == L"console") {
@@ -1406,7 +1443,8 @@ void App::show_tray_menu(POINT at) {
         AppendMenuW(menu, MF_STRING, IDM_CANCEL_JOBS, loc(L"Cancel all VS jobs", L"Tüm VS işlerini iptal et"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     }
-    AppendMenuW(menu, MF_STRING, IDM_SETTINGS, loc(L"Edit settings (settings.yaml)", L"Ayarları düzenle (settings.yaml)"));
+    AppendMenuW(menu, MF_STRING, IDM_SETTINGS_PAGE, loc(L"Settings…", L"Ayarlar…"));
+    AppendMenuW(menu, MF_STRING, IDM_SETTINGS, loc(L"Edit settings.yaml", L"settings.yaml'ı düzenle"));
     AppendMenuW(menu, MF_STRING, IDM_CONFIG_DIR, loc(L"Open settings folder", L"Ayar klasörünü aç"));
     AppendMenuW(menu, MF_STRING, IDM_RELOAD, loc(L"Reload settings", L"Ayarları yeniden yükle"));
     std::wstring issues;
@@ -1429,6 +1467,7 @@ void App::show_tray_menu(POINT at) {
 
     switch (cmd) {
         case IDM_SHOW: launcher_.show(); break;
+        case IDM_SETTINGS_PAGE: open_settings(); break;
         case IDM_SETTINGS:
         case IDM_ISSUES: run_command(L"settings"); break;
         case IDM_CONFIG_DIR: run_command(L"config-dir"); break;

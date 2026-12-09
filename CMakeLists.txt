@@ -93,6 +93,7 @@ if(WIN32)
         src/app/app_console.cpp
         src/app/app_workspaces.cpp
         src/app/app_remote.cpp
+        src/app/app_settings.cpp
         src/app/paths.cpp
         src/platform/child_process.cpp
         src/platform/com_ports.cpp

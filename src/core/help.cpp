@@ -280,6 +280,7 @@ constexpr Shortcut kShortcuts[] = {
     {2, "Preview", "Önizleme", "Ctrl I"},
     {2, "Type filter", "Tür filtresi", "Ctrl P"},
     {2, "Previous type", "Önceki tür", "Ctrl Shift P"},
+    {2, "Settings", "Ayarlar", "Ctrl ,"},
     {2, "Show the Alt keys (hold)", "Alt tuşlarını göster (basılı tut)", "Alt"},
     {2, "This page", "Bu sayfa", "F1"},
 };

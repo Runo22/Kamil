@@ -12,10 +12,10 @@ build/debug planlarını tek kısayoldan (`Alt+Space`) yöneten, sürekli arka p
 |---|---|
 | İşletim sistemi | Windows 10 22H2 birincil hedef; Win11'de Acrylic + sistem yuvarlak köşeleri otomatik |
 | Dil / derleme | C++23, **VS2026** (MSVC v145) hedef; CMake + Ninja, Open Folder. VS2022 ile derlenmesi garanti değil, en iyi çaba |
-| Ayar biçimi | **YAML** (rapidyaml), şema tabanlı ayar altyapısı (§9); Ayarlar penceresi **ertelendi** (istenince) |
+| Ayar biçimi | **YAML** (rapidyaml), şema tabanlı ayar altyapısı (§9); ayarlar sayfası launcher'ın içinde (§9.3) |
 | Dosya arama | Kendi indeksimiz birincil; **Everything opsiyonel** (kuruluysa ve açıksa kullanılır); yönetici yetkisi olduğu için **MFT/USN indeksleyici** de seçenek |
 | Hariç tutma | Aranmayacak klasör/desenler ayarlardan girilir; her sonuçta "Aramadan çıkar" eylemi |
-| Ayarlar | Şimdilik `settings.yaml` (açıklamalı, JSON Schema ile editörde tamamlama); ayrı pencere **kullanıcı tekrar isteyene kadar ertelendi** |
+| Ayarlar | `settings.yaml` (açıklamalı, JSON Schema ile editörde tamamlama) + launcher'ın içinde **Ayarlar sayfası** (§9.3); ayrı pencere yok |
 | Arayüz dili | **İngilizce + Türkçe**; varsayılan Windows görüntü dilini izler (`general.language: auto | en | tr`) |
 | Projeler | CMake + **Ninja** (tek-config, preset başına bir konfigürasyon); `CMakePresets.json` + CMake File API |
 | VS'te açma | **Open Folder** |
@@ -737,10 +737,16 @@ inline const SettingDef kSettings[] = {
 | **İçe/dışa aktarma** | Tüm ayarları tek `.zip` veya tek birleşik `.yaml` olarak; başka PC'ye taşıma |
 | **JSON Schema** | Şemadan otomatik üretilir; VS Code'da (YAML eklentisiyle) otomatik tamamlama ve hata gösterimi |
 
-### 9.3 Ayarlar penceresi (ertelendi)
+### 9.3 Ayarlar sayfası
 
-> **Ertelendi:** kullanıcı tekrar isteyene kadar yapılmayacak. Aşağıdaki tasarım o zamana kadar referans olarak kalır;
-> şimdilik açıklamalı `settings.yaml` + JSON Schema (VS Code'da tamamlama ve hata gösterimi) kullanılır.
+> **Yapıldı (launcher'ın içinde):** ayrı bir pencere yerine launcher'ın bir modu (`src/ui/launcher_settings.cpp`,
+> `src/app/app_settings.cpp`). Şemadan üretilir: açık/kapalı → anahtar, seçenek → kayan hap (sığmazsa `‹ ad ›`
+> döndürücü), sayı → `− değer +`, renk → "Oto" + renk örnekleri, metin/yol/kısayol/süre → satır içi yazma kutusu,
+> liste ve nesneler → "N öğe" (`settings.yaml`'da o satırda açılır). Değişiklik `settings_writer.cpp` ile yalnız ilgili
+> satıra yazılır (yorumlar ve düzen korunur), `load_settings_text` ile doğrulanır, bellekte hemen uygulanır; dosya
+> executor iş parçacığında geçici dosya + `MoveFileEx` ile yazılır, oturumdaki ilk yazımdan önce `settings.yaml.bak`.
+> Aşağıdaki sekme tablosu ilk tasarımdır; yapılmayanlar (KamilIndexer, Öğrenme, Tanılama sekmeleri, komut formu)
+> `settings.yaml` ve ilgili komutlarla kalır.
 
 Tray menüsü, `Ctrl+,` veya `ayarlar` yazarak açılır. Solda sekmeler, üstte **tüm ayarlarda arama**
 (VS Code ayarları gibi: "kısayol" yazınca ilgili tüm ayarlar listelenir), sağda şemadan üretilen form.

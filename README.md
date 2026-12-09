@@ -35,8 +35,9 @@ Tasarım ve yol haritası: [`docs/TASARIM.md`](docs/TASARIM.md)
    `%LOCALAPPDATA%\Programs\Kamil` klasörüne kopyalar ve oradan başlatır (bkz.
    [Sürümler ve kurulum](#sürümler-ve-kurulum)).
 2. Saatin yanında Kamil simgesi belirir ve bir balon açma kısayolunu söyler (varsayılan **`Alt+Space`**).
-3. İlk çalıştırmada açıklamalı bir `settings.yaml` oluşturulur: tray menüsü → **Edit settings**. Dosya kaydedildiği
-   anda uygulanır.
+3. Ayarlar launcher'ın içinde açılır: `Ctrl+,`, *Kamil: Ayarlar* ya da tray menüsü → **Ayarlar…** (bkz.
+   [Ayarlar sayfası](#ayarlar-sayfası)). İlk çalıştırmada açıklamalı bir `settings.yaml` da oluşturulur; elle
+   düzenlersen kaydettiğin anda uygulanır.
 4. Projelerinin bulunması için `dev.project_roots`, dosya/script araması için `search.folders` ayarlarını kendi
    klasörlerine göre düzenle (bkz. [Ayarlar](#ayarlar)).
 5. Oturum açılınca kendiliğinden başlasın istersen: `general.start_with_windows: true`.
@@ -573,7 +574,8 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 
 | Komut | İşlev |
 |---|---|
-| Kamil: Edit settings / *Ayarları düzenle* | `settings.yaml`'ı düzenleyicide açar |
+| Kamil: Settings / *Ayarlar* | Launcher'ın içinde ayarlar sayfası; launcher'dayken `Ctrl+,` (bkz. [Ayarlar sayfası](#ayarlar-sayfası)) |
+| Kamil: Edit settings.yaml / *settings.yaml'ı düzenle* | `settings.yaml`'ı düzenleyicide açar |
 | Kamil: Open settings folder / *Ayar klasörünü aç* | Ayar, öğrenme ve önbellek dosyalarının klasörü |
 | Kamil: Reload settings / *Ayarları yeniden yükle* | `settings.yaml`'ı yeniden okur (normalde kaydedince otomatik) |
 | Kamil: Rescan / *Yeniden tara* | Uygulamaları, projeleri ve dosyaları yeniden tarar |
@@ -588,7 +590,7 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Kamil: Open log / *Günlüğü aç* | `kamil.log` |
 | Kamil: Quit / *Çıkış* | Kamil'i kapatır |
 
-**Tray menüsü** (simgeye sağ tık): Kamil'i aç · VS işleri ve tümünü iptal (iş varsa) · Edit settings · Open settings
+**Tray menüsü** (simgeye sağ tık): Kamil'i aç · VS işleri ve tümünü iptal (iş varsa) · Ayarlar… · Edit settings.yaml · Open settings
 folder · Reload settings · ayar sorunları (varsa) · Rescan · Console · Help (Yardım ve ayar örnekleri) · Open log · Quit.
 
 ## Ayarlar
@@ -598,12 +600,38 @@ folder · Reload settings · ayar sorunları (varsa) · Rescan · Console · Hel
 | Normal | `%APPDATA%\Kamil\settings.yaml` (önbellek ve günlük: `%LOCALAPPDATA%\Kamil\cache`) |
 | Taşınabilir | `Kamil.exe` yanında `data\` klasörü veya `portable.txt` dosyası varsa her şey `data\` altında |
 
-Dosya kaydedildiği anda uygulanır. Kendi `settings.yaml`'ın hiç yeniden yazılmaz; bu yüzden yeni sürümlerle gelen ayarlar ona
-eklenmez: hepsi açıklamalarıyla `settings.example.yaml`'da (*Kamil: Ayar örnekleri*), özellik başına örnekler *Kamil: Yardım*'da.
+Dosya kaydedildiği anda uygulanır. Kendi `settings.yaml`'ın hiçbir zaman baştan yazılmaz (ayarlar sayfası yalnız değiştirdiğin
+satıra dokunur); bu yüzden yeni sürümlerle gelen ayarlar ona kendiliğinden eklenmez: hepsi açıklamalarıyla `settings.example.yaml`'da (*Kamil: Ayar örnekleri*), özellik başına örnekler *Kamil: Yardım*'da.
 Yeni bir sürüm ilk açıldığında bunu bir balon hatırlatır. Hatalı değer varsayılanına döner ve tray balonunda satır numarasıyla bildirilir;
 YAML sözdizimi bozuksa önceki ayarlar korunur. Her ayarın açıklaması dosyanın içinde yazar. VS Code + YAML eklentisiyle
 açarsan `schema\settings.json` sayesinde otomatik tamamlama ve hata gösterimi çalışır. Windows yollarını **tek
 tırnakla** yaz: `'D:\src'`.
+
+### Ayarlar sayfası
+
+`Ctrl+,` (launcher açıkken), *Kamil: Ayarlar* ya da tray menüsü → **Ayarlar…** ile launcher'ın içinde açılır. Solda
+bölümler, sağda ayarlar, üstte arama: "renk", "terminal", "kısayol" yazınca ilgili ayarlar kalır (Türkçe ek
+yumuşaması da bulunur: "renk" → "Vurgu rengi"). Varsayılandan farklı ayarların yanında mavi bir nokta durur. Seçili ayarın açıklaması sığmıyorsa satır uzar ve
+açıklamanın tamamı alt satırlarda görünür.
+
+| Tuş | İşlev |
+|---|---|
+| `↑` `↓`, `PgUp` `PgDn`, tekerlek | Ayarlarda gezin |
+| `Tab` / `Shift+Tab` | Sonraki / önceki bölüm |
+| `←` `→` | Seçili ayarı değiştir: aç/kapa, önceki/sonraki seçenek, sayıyı azalt/artır (`Shift` ile 10 adım) |
+| `Enter` (arama boşken `Space` de) | Aç/kapa ya da sıradaki seçenek; sayı ve metinlerde değer yazma kutusu (`Enter` kaydeder, `Esc` vazgeçer) |
+| `Del` (arama boşken) | Seçili ayarı varsayılanına döndür (satır dosyadan silinir) |
+| `Ctrl+O` | Seçili ayarı `settings.yaml`'da o satırda aç |
+| `Esc` | Aramayı temizle; arama boşsa sonuçlara geri dön |
+
+Fareyle de çalışır: anahtara, seçeneğe, `−` `+` düğmelerine ya da renge tıkla. Liste ve nesne ayarları (komutlar,
+çalışma alanları, klasör listeleri) sayfada "N öğe" olarak görünür; `Enter` onları `settings.yaml`'da açar.
+
+Değişiklik anında uygulanır ve `settings.yaml`'a hemen yazılır: yalnız o ayarın satırı değişir (yoksa bölümünün
+altına eklenir), yorumların ve düzenin korunur. Geçersiz bir değer (ör. tanınmayan kısayol) yazılmaz, satırın
+altında kırmızıyla nedeni görünür. Sayfanın bir oturumdaki ilk değişikliğinden önce dosyanın kopyası
+`settings.yaml.bak` olarak alınır. Tek satırda süslü parantezle yazılmış bir bölümü (`general: {hotkey: ...}`)
+sayfa değiştirmez; o zaman dosyada düzenlemen söylenir.
 
 En çok kullanılanlar:
 

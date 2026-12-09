@@ -45,6 +45,7 @@ Mevcut kısayolların hiçbiri değişmez. Eklenenler (hepsi Kamil'de boşta):
 | `Ctrl+I` | Önizlemeyi aç/kapa | "info"; tercih kalıcı (`appearance.preview`) |
 | `Ctrl+P` / `Ctrl+Shift+P` | Tür filtresi: sıradaki / önceki | Raycast'te açılır seçicinin tuşu da `⌘P`. `Ctrl+T` tarayıcıda denenemediği için prototipte bu seçildi |
 | `F1` | Kısayol sayfası | `Esc` ile geri |
+| `Ctrl+,` | Ayarlar sayfası | VS Code ve çoğu uygulamadaki tuş; `Esc` ile geri |
 | `Alt` (basılı) | Satır numaraları + öğenin Alt harfleri | bırakınca kaybolur |
 
 Tür filtresi pencere her açıldığında **Tümü**'ne döner (aksi halde "neden bulamıyorum" durumu olur). Kullanıcının `commands:` altında aynı tuşa bağladığı bir komut varsa, bugün olduğu gibi o önce çalışır.
@@ -71,6 +72,8 @@ Uygulama ikonu (`res/kamil-icon.png`, `res/kamil-icon-light.png`; `.ico`'ları `
 Bildirim kartı (`src/ui/toast_window.cpp`): 344 genişlik, sağ alt köşe, 12 kenar boşluğu, kartlar arası 8; solda 3 px durum şeridi, 24 px rozet (başarı yeşil, hata kırmızı, uyarı turuncu, bilgi vurgu); başlık 14 yarı kalın tek satır, metin 12,5 en fazla 3 satır, kod kutusu Cascadia Mono 12 en fazla 4 satır; düğme 28 yükseklik, köşe 5. Birincil düğme koyuda %24 vurgu dolgusu + vurgu kenarı, açıkta düz vurgu + beyaz yazı.
 
 Hareket (`appearance.animations` ve Windows'un *Animasyon efektleri* ayarı açıkken; hepsi ease-out kübik): pencere açılışı 90 ms solma + 6 DIP iniş; seçim kutusu 110 ms kayar (6 satırdan uzun atlamalarda, ör. başa sarma veya Page Down, kaymadan yerine geçer); `Ctrl+K` paneli 150 ms'de solarak 8 DIP yükselir, arkadaki liste yüzey renginin %45'i (açıkta %40) kadar örtülür; bildirim kartı 220 ms'de sağdan 24 DIP kayarak gelir, 140 ms'de doğrusal solup 12 DIP sağa kayarak gider, diğer kartlar 200 ms'de yeni yerine kayar.
+
+Ayarlar sayfası (`src/ui/launcher_settings.cpp`): arama kutusunun altında solda 184 genişlik bölüm listesi (MDL2 simge + ad; seçili bölümde 3 px vurgu çubuğu ve kayan hap; aramada eşleşme sayısı rozeti), sağda 54 yükseklik ayar satırları ve 36 yükseklik bölüm başlıkları, altta 44 yükseklik şerit (`anahtar · varsayılan`, **Varsayılana dön** `Del`). Seçili satırın açıklaması sığmıyorsa en çok 5 satıra sarılır ve satır 200 ms'de uzar (alttakiler birlikte kayar, gerekirse liste satırı gösterecek kadar kayar); bırakılan satır kırpılarak eski yüksekliğine döner. Kayan yazı seçilmedi: okunması zor. Görünür alan sabit: 7 satır + 1,5 başlık, ekrana sığmazsa küçülür; pencere Yardım gibi yukarı kayar. Kontroller: anahtar 40×20 (vurgu dolgusu, düğme kayar ve büyür), seçenekler kayan haplı bölmeli kontrol (330'dan genişse `‹ ad ›` döndürücü), sayı `− değer +` (sınırda soluk), renk "Oto" + 20 px örnekler, metin kutusu (kısayollar tuş kapakları olarak). Hareketler: anahtar 170 ms, hap ve bölüm hapı 210 ms, değer kayması 170 ms (sayılar dikey; döndürücüde eski ad yolun yarısında kaybolur, yenisi sonra gelir, üst üste binmez), kaydırma 230 ms, satır uzaması 200 ms, sayfa açılışı 190 ms solma + 12 DIP. Değer tuşa basıldığı anda ekranda değişir; App reddederse eski değer geri kayar ve satırda kırmızı neden çıkar.
 
 Pencere yüksekliği içerikle değişmeye devam eder; **eylem paneli veya tür menüsü açıkken pencere en az onları sığdıracak kadar uzar** (`panel_h_ = max(içerik, başlık + panel + alt çubuk)`). Prototipte ilk denemede kısa listede panel pencereden taşıyordu.
 
@@ -202,15 +205,4 @@ Hepsi offline ve geliştirici odaklı:
     ayrıştırıcı yeter.
   - Pahalı kısım: ekrandan renk alma. Büyüteçli bir katman pencere, ekran görüntüsü ve monitör başına DPI gerekir.
   - Sahibin zaten bir renk seçici uygulaması var. Ekrandan alma pahalı görünürse yapılmaz.
-- **Ayarlar arayüzü** (ileride yeniden değerlendirilecek; şimdilik `settings.yaml` ile devam):
-  - Bugün `settings.yaml` hiç yeniden yazılmaz; yeni ayarlar yalnız `settings.example.yaml` ve **Kamil: Yardım**'da
-    görünür. Dosyada olmayan ayar varsayılan değerini alır.
-  - Kolay kısım: şema (`settings_schema.cpp`) her ayarın adını, türünü, iki dildeki açıklamasını ve varsayılanını
-    zaten tutuyor; arayüz bundan üretilebilir.
-  - Zor kısım: değişikliği `settings.yaml`'a yorumları ve düzeni bozmadan geri yazmak. Bugün hiç yazıcı yok;
-    `bölüm:` / `  anahtar:` satırını bulup değeri değiştiren (yoksa bölümün altına ekleyen) küçük bir yamacı gerekir.
-  - Önerilen yol (ucuz, 1–2 oturum): **Kamil: Ayarlar** launcher'ın içinde açılır. Ayarlar aranabilir satırlar
-    olarak listelenir, varsayılandan farklı olanlar işaretlenir. `Enter` açık/kapalı ayarları değiştirir, seçenekli
-    ayarlarda sıradakine geçer. Liste ve nesne ayarları (kısayollar, takma adlar) için `settings.yaml` o satırda açılır.
-  - Önerilmeyen yol: ayrı bir ayar penceresi. Metin kutusu ve açılır liste gibi kontrolleri Direct2D ile sıfırdan
-    yazmak gerekir (3+ oturum).
+- **Ayarlar arayüzü**: yapıldı, launcher'ın içinde (aşağıda *Ayarlar sayfası*). Ayrı pencere yapılmadı.
