@@ -62,6 +62,11 @@ Schema build() {
               {"Show the last search (selected) when the window opens again", "Pencere yeniden açıldığında son yazılan metin seçili olarak gelsin"}));
     s.add(def(keys::kHideOnFocusLoss, Kind::Bool, true, {"Hide on focus loss", "Odak kaybolunca gizle"},
               {"Close Kamil when another window is clicked", "Başka bir pencereye tıklanınca Kamil kapansın"}));
+    s.add(choice(keys::kNotifications, {"kamil", "windows"}, "kamil", {"Notifications", "Bildirimler"},
+                 {"kamil: Kamil's own cards above the tray, with buttons (go to the first error, open the console); windows: the "
+                  "Windows notification",
+                  "kamil: tray'in üstünde Kamil'in kendi kartları, düğmeleriyle (ilk hataya git, konsolu aç); windows: Windows "
+                  "bildirimi"}));
 
     s.set_section_title("appearance", "Appearance", "Görünüm");
     s.add(choice(keys::kTheme, {"auto", "dark", "light"}, "auto", {"Theme", "Tema"},

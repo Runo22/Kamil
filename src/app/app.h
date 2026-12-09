@@ -36,6 +36,7 @@
 #include "platform/tray.h"
 #include "platform/vs_bridge.h"
 #include "ui/spell_window.h"
+#include "ui/toast_window.h"
 #include "platform/window_focus.h"
 #include "providers/apps_provider.h"
 #include "providers/repo_provider.h"
@@ -314,6 +315,8 @@ private:
     void toggle_from_tray();
     void show_tray_menu(POINT at);
     void notify(const std::wstring& title, const std::wstring& text, Tray::Balloon kind);
+    void notify(ToastSpec spec);  // Kamil's card, or the Windows balloon when general.notifications is windows
+    bool kamil_notifications() const;
     void schedule_usage_save();
 
     HINSTANCE instance_ = nullptr;
@@ -432,6 +435,8 @@ private:
     SpellSession spell_session_;
     SpellWindow spell_window_;
     bool spell_window_ok_ = false;
+    Toasts toasts_;
+    bool toasts_ok_ = false;
     std::vector<std::wstring> spell_active_;  // languages switched on in the window (spell-languages.txt)
     HWND foreground_before_ = nullptr;        // the window Kamil was opened over
     HWND spell_target_ = nullptr;             // where the spell window pastes back

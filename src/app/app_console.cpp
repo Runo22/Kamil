@@ -51,6 +51,7 @@ void App::create_console() {
     cb.open_location = [this](const ConsoleTab& tab, const std::wstring& file, int line) { open_location(tab, file, line); };
     cb.closed = [this](uint64_t tab) { console_runs_.erase(tab); };
     console_.create(instance_, big, std::move(cb), paths_.cache_dir / "console-window.txt");
+    toasts_ok_ = toasts_.create(instance_);
 }
 
 void App::update_console_theme() {
@@ -63,6 +64,7 @@ void App::update_console_theme() {
     if (a.size() == 7 && a[0] == '#') accent = static_cast<uint32_t>(std::strtoul(a.c_str() + 1, nullptr, 16));
     console_.set_theme(dark, accent);
     if (spell_window_ok_) spell_window_.set_theme(dark, accent);
+    if (toasts_ok_) toasts_.set_theme(dark, accent);
 }
 
 void App::show_console(bool activate) {

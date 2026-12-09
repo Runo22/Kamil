@@ -13,6 +13,7 @@ inline constexpr const char* kHotkey = "general.hotkey";
 inline constexpr const char* kStartWithWindows = "general.start_with_windows";
 inline constexpr const char* kRememberQuery = "general.remember_last_query";
 inline constexpr const char* kHideOnFocusLoss = "general.hide_on_focus_loss";
+inline constexpr const char* kNotifications = "general.notifications";
 
 inline constexpr const char* kTheme = "appearance.theme";
 inline constexpr const char* kAccent = "appearance.accent";

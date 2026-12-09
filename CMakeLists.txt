@@ -113,6 +113,7 @@ if(WIN32)
         src/ui/console_window.cpp
         src/ui/fluent_geometry.cpp
         src/ui/spell_window.cpp
+        src/ui/toast_window.cpp
         src/ui/launcher_window.cpp
         src/ui/renderer.cpp
         res/kamil.rc

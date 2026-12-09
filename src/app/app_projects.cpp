@@ -802,8 +802,43 @@ void App::on_vs_event(const VsEvent& e) {
     // A queued job cancelled from the list needs no balloon: the list already shows it.
     if (!e.cancelled || was_running) {
         const size_t nl = e.text.find(L'\n');
-        notify(nl == std::wstring::npos ? e.text : e.text.substr(0, nl), nl == std::wstring::npos ? std::wstring() : e.text.substr(nl + 1),
-               e.ok || e.cancelled ? Tray::Balloon::Info : Tray::Balloon::Error);
+        const std::wstring head = nl == std::wstring::npos ? e.text : e.text.substr(0, nl);
+        const std::wstring rest = nl == std::wstring::npos ? std::wstring() : e.text.substr(nl + 1);
+        const bool build = e.kind == VsJob::Kind::Build || e.kind == VsJob::Kind::Rebuild;
+        auto pj = project_jobs_.find(root);
+        // "✗ Build x64-debug başarısız — 1 hata, 0 uyarı, 1 sn": the title up to the dash, the
+        // counts on the line below, so the title is not cut off.
+        std::wstring title = head.rfind(L"✗ ", 0) == 0 || head.rfind(L"✓ ", 0) == 0 ? head.substr(2) : head;
+        std::wstring counts;
+        if (const size_t dash = title.find(L" — "); dash != std::wstring::npos) {
+            counts = title.substr(dash + 3);
+            title.resize(dash);
+        }
+        if (build && !e.ok && !e.cancelled && pj != project_jobs_.end()) {
+            // A failed build: the first error in a box, and the two things one does next.
+            ToastSpec spec;
+            spec.level = ToastSpec::Level::Error;
+            spec.title = title;
+            spec.text = counts;
+            spec.code = rest;
+            if (!pj->second.error_file.empty()) {
+                const std::wstring file = pj->second.error_file;
+                const int line = pj->second.error_line;
+                spec.buttons.push_back({loc(L"Go to error", L"İlk hataya git"), [this, file, line] { open_at_line(file, line, 0); }});
+            }
+            spec.buttons.push_back({loc(L"Open console", L"Konsolu aç"), [this] { show_console(true); }});
+            notify(std::move(spec));
+        } else if (!counts.empty()) {
+            ToastSpec spec;
+            spec.level = e.cancelled ? ToastSpec::Level::Warning
+                         : e.ok      ? ToastSpec::Level::Success
+                                     : ToastSpec::Level::Error;
+            spec.title = title;
+            spec.text = rest.empty() ? counts : counts + L"\n" + rest;
+            notify(std::move(spec));
+        } else {
+            notify(head, rest, e.ok || e.cancelled ? Tray::Balloon::Info : Tray::Balloon::Error);
+        }
     }
     if (showing_jobs) show_jobs();
     launcher_.refresh_footer();

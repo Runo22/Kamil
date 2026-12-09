@@ -292,6 +292,15 @@ VS işleri sırayla çalışır; aynı iş ikinci kez sıraya alınmaz. Alt bilg
   build VS'te de durdurulur.
 - Tray menüsü → *Cancel all VS jobs*.
 
+Biten build ekranın sağ altında bir bildirim kartı gösterir. Başarısız build'de ilk hata kutuda yazar; **İlk hataya git**
+dosyayı VS'te o satırda açar, **Konsolu aç** Kamil Console'u getirir.
+
+## Bildirimler
+
+Kamil bildirimlerini kendi kartlarıyla gösterir: ekranın sağ altında, odağı çalmadan, en fazla dört tane üst üste.
+Hata 10, uyarı 7, diğerleri 5 saniye kalır; fare üzerindeyken süre durur. Karta tıklamak (veya sağ tıklamak) onu kapatır.
+Windows'un kendi tray balonlarını istersen: `general.notifications: windows` (varsayılan `kamil`).
+
 ## Özel komutlar
 
 Kendi komutlarını `settings.yaml` içindeki `commands:` listesine yazarsın. Komutlar **yalnızca Kamil açıkken** çalışır.

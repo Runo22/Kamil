@@ -1381,7 +1381,36 @@ void App::show_tray_menu(POINT at) {
     }
 }
 
-void App::notify(const std::wstring& title, const std::wstring& text, Tray::Balloon kind) { tray_.balloon(title, text, kind); }
+bool App::kamil_notifications() const { return toasts_ok_ && store_.current()->get_string(keys::kNotifications) != "windows"; }
+
+void App::notify(const std::wstring& title, const std::wstring& text, Tray::Balloon kind) {
+    ToastSpec spec;
+    spec.level = kind == Tray::Balloon::Error ? ToastSpec::Level::Error : kind == Tray::Balloon::Warning ? ToastSpec::Level::Warning : ToastSpec::Level::Info;
+    spec.title = title;
+    // "✓ Build x64-debug succeeded" / "✗ …": the card's badge says it.
+    if (title.rfind(L"✓ ", 0) == 0) {
+        spec.level = ToastSpec::Level::Success;
+        spec.title = title.substr(2);
+    } else if (title.rfind(L"✗ ", 0) == 0) {
+        spec.level = ToastSpec::Level::Error;
+        spec.title = title.substr(2);
+    }
+    spec.text = text;
+    notify(std::move(spec));
+}
+
+void App::notify(ToastSpec spec) {
+    if (!kamil_notifications()) {
+        const Tray::Balloon kind = spec.level == ToastSpec::Level::Error ? Tray::Balloon::Error
+                                   : spec.level == ToastSpec::Level::Warning ? Tray::Balloon::Warning
+                                                                             : Tray::Balloon::Info;
+        std::wstring text = spec.text;
+        if (!spec.code.empty()) text += (text.empty() ? L"" : L"\n") + spec.code;
+        tray_.balloon(spec.level == ToastSpec::Level::Success ? L"✓ " + spec.title : spec.title, text, kind);
+        return;
+    }
+    toasts_.show(std::move(spec));
+}
 
 void App::schedule_usage_save() { SetTimer(hwnd_, kTimerSaveUsage, 3000, nullptr); }
 

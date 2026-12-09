@@ -64,7 +64,9 @@ Tür filtresi pencere her açıldığında **Tümü**'ne döner (aksi halde "ned
 | Eylem paneli | 360 genişlik, satır 34, ikon 18, en fazla 340 liste yüksekliği + 42 arama alanı |
 | Önizleme | liste sütunu 340; sağ panel iç boşluk 14/16; kod önizleme 12 px Cascadia Mono / Consolas, en fazla 190 yükseklik, altta solma |
 
-Renkler (koyu / açık): yüzey `#1F1F1F` / `#F9F9F9`; ikincil metin %62 / %64; üçüncül %40 / %44; ayırıcı %10; seçim %10; üzerine gelme %5. Vurgu rengi `appearance.accent` (varsayılan Windows vurgusu) sadece eşleşen harflerde ve etkin filtre düğmesinde.
+Renkler (koyu / açık): yüzey `#1F1F1F` / `#F9F9F9`; ikincil metin %62 / %64; üçüncül %40 / %44; ayırıcı %10; seçim %10; üzerine gelme %5. Vurgu rengi `appearance.accent` (varsayılan Windows vurgusu) sadece eşleşen harflerde, etkin filtre düğmesinde ve birincil eylemde (bildirim kartının ilk düğmesi; ileride alt çubuktaki `Enter`).
+
+Bildirim kartı (`src/ui/toast_window.cpp`): 344 genişlik, sağ alt köşe, 12 kenar boşluğu, kartlar arası 8; solda 3 px durum şeridi, 24 px rozet (başarı yeşil, hata kırmızı, uyarı turuncu, bilgi vurgu); başlık 14 yarı kalın tek satır, metin 12,5 en fazla 3 satır, kod kutusu Cascadia Mono 12 en fazla 4 satır; düğme 28 yükseklik, köşe 5. Birincil düğme koyuda %24 vurgu dolgusu + vurgu kenarı, açıkta düz vurgu + beyaz yazı.
 
 Pencere yüksekliği içerikle değişmeye devam eder; **eylem paneli veya tür menüsü açıkken pencere en az onları sığdıracak kadar uzar** (`panel_h_ = max(içerik, başlık + panel + alt çubuk)`). Prototipte ilk denemede kısa listede panel pencereden taşıyordu.
 
