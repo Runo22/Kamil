@@ -227,7 +227,7 @@ void LauncherWindow::settings_filter(const std::string& keep_key) {
         if (r.section < st_.section_counts.size()) ++st_.section_counts[r.section];
         st_.rows.push_back(i);
     }
-    const std::string& want = keep_key.empty() ? old_key : keep_key;
+    const std::string want = keep_key.empty() ? old_key : keep_key;
     st_.selected = 0;
     for (size_t i = 0; i < st_.rows.size(); ++i)
         if (st_.page.rows[st_.rows[i]].key == want) {
@@ -243,6 +243,8 @@ void LauncherWindow::settings_filter(const std::string& keep_key) {
                 break;
             }
     }
+    if (const SettingRow* now = settings_row(st_.selected); !now || now->key != old_key)
+        st_.list_open = st_.capturing = false;  // another setting: an open list or a wait for keys was the old one's
     layout();
     // The list follows: to the top while typing, otherwise to the kept setting (the search was
     // cleared, or App sent a new page).
@@ -381,8 +383,12 @@ void LauncherWindow::capture_hotkey(uint32_t mods, uint32_t vk) {
     const Hotkey hk{mods, vk};
     const std::string text = format_hotkey(hk);
     const auto back = parse_hotkey(text);
-    if (!mods && !fkey) {
-        r->error = loc(L"Press it together with Ctrl, Alt, Shift or Win", L"Ctrl, Alt, Shift ya da Win ile birlikte basın");
+    // Ctrl+C, Ctrl+V, Ctrl+Z... or Shift+A would be taken from every program.
+    const bool editing_key = mods == kModCtrl && (vk == 'A' || vk == 'C' || vk == 'V' || vk == 'X' || vk == 'Y' || vk == 'Z');
+    if (!fkey && (mods & ~kModShift) == 0) {
+        r->error = loc(L"Press it together with Ctrl, Alt or Win", L"Ctrl, Alt ya da Win ile birlikte basın");
+    } else if (editing_key) {
+        r->error = loc(L"Programs use this key for editing: press another one", L"Bu tuşu programlar düzenleme için kullanır: başka bir tuşa basın");
     } else if (!back || !(*back == hk)) {
         r->error = loc(L"This key cannot be used for a hotkey: press another one", L"Bu tuş kısayol olamaz: başka bir tuşa basın");
     } else {
@@ -576,6 +582,7 @@ void LauncherWindow::settings_commit_edit() {
 // Keyboard and mouse
 
 bool LauncherWindow::settings_char(wchar_t ch) {
+    if (st_.capturing) return true;  // the key itself was the answer (or refused): its character is not typed
     if (st_.editing) {
         if (st_.edit.insert(std::wstring_view(&ch, 1))) {
             if (SettingRow* r = settings_row(st_.selected)) r->error.clear();
@@ -584,6 +591,8 @@ bool LauncherWindow::settings_char(wchar_t ch) {
         }
         return true;
     }
+    if (const SettingRow* lr = settings_row(st_.selected); st_.list_open && (!lr || lr->control != SettingRow::Control::List))
+        st_.list_open = false;
     if (st_.list_open) {  // typing in an open list adds an item; Space edits the one picked
         const SettingRow* r = settings_row(st_.selected);
         if (!r) return true;

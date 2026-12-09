@@ -273,7 +273,7 @@ void App::change_setting(const SettingRow& row) {
 void App::write_setting(const std::string& key, const std::optional<std::string>& scalar) {
     const SettingDef* def = store_.schema().find(key);
     // Lists of objects are edited in the file: the page never removes them (their whole block and
-    // the comments in it would go).
+    // the comments in it would go). Text lists can go back to their default (Ctrl+Z brings them back).
     if (!def || def->kind == Kind::ObjectList) {
         refresh_settings_page();
         return;

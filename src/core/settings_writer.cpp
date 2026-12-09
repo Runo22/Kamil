@@ -191,7 +191,7 @@ std::optional<std::string> set_value(std::string_view yaml, std::string_view key
             // Lines that belong to the old value (a block list or map below the key).
             size_t last = k;
             for (size_t j = k + 1; j <= last_child; ++j) {
-                if (blank(lines[j])) continue;
+                if (blank(lines[j]) || comment_only(lines[j])) continue;  // a comment between items: the list goes on
                 const size_t in = indent_of(lines[j]);
                 // Deeper lines, and "- item" lines at the key's own indent (valid YAML for a list).
                 if (in > child_indent || (in == child_indent && lines[j][in] == '-')) last = j;

@@ -428,6 +428,9 @@ void LauncherWindow::hide() {
     if (!hwnd_) return;
     settings_flush();  // a number still being stepped is saved
     st_.capturing = false;
+    st_.list_open = false;
+    // The page is gone once hidden (show() comes back to the results): App drops its history.
+    if (mode_ == Mode::Settings && cb_.settings_closed) cb_.settings_closed();
     st_.mouse_in = false;
     alt_held_ = false;
     type_menu_open_ = false;
@@ -966,6 +969,10 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             if (LOWORD(wp) == WA_INACTIVE) {
                 KillTimer(hwnd_, kAltTimer);
                 alt_held_ = false;
+                if (st_.capturing) {  // keys pressed in another window are not for the page
+                    st_.capturing = false;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
                 if (style_.hide_on_focus_loss) hide();
             }
             return 0;

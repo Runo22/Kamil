@@ -133,15 +133,15 @@ TEST(writer_list_replaces_items_keeps_the_rest) {
     const std::string yaml =
         "dev:\n"
         "  project_roots:   # where projects are\n"
-        "    - C:\src\n"
+        "    - C:\\src\n"
         "    # old one\n"
-        "    - D:\work\n"
+        "    - D:\\work\n"
         "  vs_wait_seconds: 30\n";
-    CHECK_EQ(list(yaml, "dev.project_roots", {"C:\src", "%USERPROFILE%\repos"}),
+    CHECK_EQ(list(yaml, "dev.project_roots", {"C:\\src", "%USERPROFILE%\\repos"}),
              std::string("dev:\n"
                          "  project_roots:   # where projects are\n"
-                         "    - C:\src\n"
-                         "    - '%USERPROFILE%\repos'\n"
+                         "    - C:\\src\n"
+                         "    - '%USERPROFILE%\\repos'\n"
                          "  vs_wait_seconds: 30\n"));
     CHECK_EQ(list(yaml, "dev.project_roots", {}),
              std::string("dev:\n"
@@ -164,7 +164,7 @@ TEST(writer_list_keeps_item_indent_and_adds_missing) {
 }
 
 TEST(writer_list_reads_back) {
-    const std::vector<std::string> items{"C:\a b\c", "it's", "#hash", "- dash", "007", "x: y", "%APPDATA%"};
+    const std::vector<std::string> items{"C:\\a b\\c", "it's", "#hash", "- dash", "007", "x: y", "%APPDATA%"};
     const std::string yaml = list("dev:\n  vs_wait_seconds: 30\n", "dev.project_roots", items);
     LoadResult r = load_settings_text(builtin_schema(), yaml, "t.yaml");
     CHECK(r.diagnostics.empty());
@@ -175,4 +175,11 @@ TEST(writer_list_reads_back) {
         CHECK_EQ(got.size(), items.size());
         for (size_t i = 0; i < got.size() && i < items.size(); ++i) CHECK_EQ(got[i], items[i]);
     }
+}
+
+TEST(writer_list_comment_between_items) {
+    // A comment inside the list does not end it: the items after it are replaced too.
+    const std::string yaml = "dev:\n  project_roots:\n  - C:\\a\n  # - C:\\old\n  - C:\\b\n  vs_wait_seconds: 30\n";
+    CHECK_EQ(list(yaml, "dev.project_roots", {"C:\\a"}), std::string("dev:\n  project_roots:\n  - C:\\a\n  vs_wait_seconds: 30\n"));
+    CHECK_EQ(reset(yaml, "dev.project_roots"), std::string("dev:\n  vs_wait_seconds: 30\n"));
 }
