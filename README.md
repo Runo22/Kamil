@@ -193,8 +193,9 @@ yine öne gelir, ama Windows seni onun masaüstüne geçirir; nedeni `kamil.log`
 
 ### Alt bilgi çubuğu
 
-Pencerenin altındaki satır solda seçili öğenin bağlamını (git dalı, değişiklik sayısı, preset, hedef, COM port, çalışan
-VS işi), sağda birincil eylemi ve `Eylemler Ctrl K`'yi gösterir; ikisine de tıklanabilir. `Alt`'ı basılı tutunca
+Pencerenin altındaki satır solda seçili öğenin bağlamını sade tutar: `⎇ dal · ⚙ preset` (çakışma varsa o da). VS işi
+sürerken yalnızca iş ve süresi görünür; biten iş bir dakika daha başta kalır. Değişiklik sayısı satırın etiketinde,
+hedef ve COM port önizlemede ve `Ctrl+K`'da. Sağda birincil eylem ve `Eylemler Ctrl K` durur; ikisine de tıklanabilir. `Alt`'ı basılı tutunca
 satırlarda hızlı eylem harfleri (`Alt+B` Build …) ve satır numaraları belirir. Başlıktaki ipucu o an geçerli
 tamamlamayı söyler (`Tamamla Tab`, klasörde `Göz at \`).
 

@@ -2694,7 +2694,7 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
         const std::wstring suffix_key = quick.empty() ? L"F1" : L"Alt";
         ComPtr<IDWriteTextLayout> suffix;
         float suffix_w = 0;
-        if (mode_ == Mode::Results || mode_ == Mode::Actions) {
+        if ((mode_ == Mode::Results || mode_ == Mode::Actions) && !footer_.quiet) {
             suffix = layout_text(loc(L"shortcuts", L"kısayollar"), 200.f);
             suffix_w = (footer_.left.empty() ? 0.f : 14.f) + keys_width({suffix_key}) + 6.f + text_width(suffix.Get());
         }

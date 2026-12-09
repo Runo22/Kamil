@@ -275,11 +275,8 @@ std::wstring App::project_context(const std::wstring& root) {
     const ProjectView* view = project_view_cached(root);  // drawn with the footer: no disk here
     if (!view) return {};
     const ProjectView& v = *view;
-    std::wstring out;
-    if (v.active()) out += L"⚙ " + v.preset_name();
-    if (!v.executables.empty()) out += L"   ◎ " + v.target_name();
-    if (!v.com.empty()) out += L"   ⇄ " + v.com;
-    return out;
+    // The preset only: the target and COM port are in the preview and in Ctrl+K.
+    return v.active() ? L"⚙ " + v.preset_name() : std::wstring();
 }
 
 // ---------------------------------------------------------------------------------------------

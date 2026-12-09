@@ -1245,14 +1245,11 @@ std::wstring App::repo_context(const std::wstring& path) {
     if (branch.empty())
         for (const auto& r : repos_)
             if (r.path == path) branch = r.branch;
+    // The footer stays calm (Stitch review): the branch, and conflicts when there are any. Changes,
+    // ahead / behind are on the row's tags and in the preview.
     std::wstring out = branch.empty() ? std::wstring() : L"⎇ " + widen(branch);
-    if (it == repo_states_.end() || !it->second.status.valid) return out + (fresh ? L"" : L"   …");
-    const GitStatus& st = it->second.status;
-    if (st.conflicts) out += fmt(loc(L"   ⚠ {} conflicts", L"   ⚠ {} çakışma"), std::to_wstring(st.conflicts));
-    if (st.changes() - st.conflicts > 0) out += fmt(loc(L"   ● {} changes", L"   ● {} değişiklik"), std::to_wstring(st.changes() - st.conflicts));
-    if (st.changes() == 0) out += loc(L"   ✓ clean", L"   ✓ temiz");
-    if (st.ahead) out += L"   ↑" + std::to_wstring(st.ahead);
-    if (st.behind) out += L"   ↓" + std::to_wstring(st.behind);
+    if (it != repo_states_.end() && it->second.status.valid && it->second.status.conflicts)
+        out += fmt(loc(L"  ·  ⚠ {} conflicts", L"  ·  ⚠ {} çakışma"), std::to_wstring(it->second.status.conflicts));
     return out;
 }
 
@@ -1293,15 +1290,18 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
     Footer f;
     // A running (or just finished) VS job is always shown first: "⚒ Build x64-debug running… 0:12".
     const std::wstring job = job_status();
+    // While a job runs it is all the left side shows; a finished one stays a minute before the context.
     auto with_job = [&](std::wstring context) {
         if (job.empty()) return context;
+        if (!jobs_.empty()) return job;
         return context.empty() ? job : job + L"      " + context;
     };
-    auto repo_line = [&](const Item& repo) {
+    f.quiet = !jobs_.empty();  // no "Alt shortcuts" hint beside a running job
+    auto repo_line = [&](const Item& repo) {  // "⎇ master  ·  ⚙ x64-debug"
         std::wstring line = repo_context(repo.path);
         if (is_project(repo.path)) {
             const std::wstring project = project_context(repo.path);
-            if (!project.empty()) line += (line.empty() ? L"" : L"     ") + project;
+            if (!project.empty()) line += (line.empty() ? L"" : L"  ·  ") + project;
         }
         return line;
     };

@@ -108,8 +108,9 @@ struct LauncherEntry {
 };
 
 struct Footer {
-    std::wstring left;               // context: git branch, changes, preset, running job ...
+    std::wstring left;               // context: git branch and preset, or the running job
     std::vector<FooterHint> hints;   // most important first; trailing ones are dropped when space runs out
+    bool quiet = false;              // a job is running: no "[Alt] shortcuts" hint beside it
 };
 
 class LauncherWindow {
