@@ -422,8 +422,8 @@ gelir, aynı adlı klasörler altta kalır. `conan fmt` yalnızca paketlerde ara
 Windows'un kendi yazım denetleyicisiyle (yüklü dil paketlerinin sözlükleri; Kamil'e sözlük eklenmez) İngilizce ve
 Türkçe'yi **birlikte** denetler: bir kelime ancak açık dillerin hiçbiri tanımıyorsa hatalıdır.
 
-1. Herhangi bir programda metni seç, **`Ctrl+C`'ye hızlıca iki kez bas** (Ctrl basılı kalabilir): pencere seçili metinle
-   açılır. Hatalı kelimeler kırmızı, tekrarlanan kelimeler ("the the") mavi dalgalı çizgiyle işaretlidir. Pencereye
+1. Herhangi bir programda metni seç, **`Ctrl+C`'ye hızlıca iki kez bas** (Ctrl basılı kalabilir) ya da **`Ctrl+C`'yi
+   yarım saniye basılı tut**: pencere seçili metinle açılır. Hatalı kelimeler kırmızı, tekrarlanan kelimeler ("the the") mavi dalgalı çizgiyle işaretlidir. Pencereye
    doğrudan da yazabilirsin; yazdıkça denetlenir.
 2. Düzelt, sonra `Ctrl+Enter`: düzeltilmiş metin panoya kopyalanır ve geldiğin programa **geri yapıştırılır** (oradaki
    seçimin yerine geçer).
@@ -431,7 +431,7 @@ Türkçe'yi **birlikte** denetler: bir kelime ancak açık dillerin hiçbiri tan
 Başka yollar: metni kopyala, sonra Kamil → `spell` (ya da *Yazım denetimi*) + `Enter`; ya da `spell.hotkey` ile kendi
 kısayolunu tanımla.
 
-### `Ctrl+C,C` ve terminaller
+### `Ctrl+C,C`, basılı tutma ve terminaller
 
 - `Ctrl+C` hiçbir zaman engellenmez: program her zamanki gibi kopyalar, Kamil yalnızca ikinci basışı fark eder.
   İkinci basış 0,4 sn içinde olmalı; arada başka bir tuşa basılırsa sayılmaz. `Ctrl+Shift+C` sayılmaz.
@@ -442,8 +442,10 @@ kısayolunu tanımla.
 - **Terminal için kısayol:** `spell.hotkey: Ctrl+Alt+Space` gibi bir kısayol tanımla. Terminalde metni kopyala
   (seç + `Enter` / `Ctrl+Shift+C` / sağ tık), sonra kısayola bas: pencere panodaki metinle açılır. Kısayol her programda
   çalışır.
-- `spell.copy_gesture: hold`: iki kez basmak yerine `Ctrl+C`'yi yarım saniye **basılı tut** (bu sürede gelen tekrarlar
-  yutulur, metin bir kez kopyalanır). `off` hareketi kapatır.
+- **Basılı tutma:** `Ctrl+C`'yi yarım saniye basılı tutmak da açar; bu sürede klavyenin gönderdiği tekrarlar yutulur,
+  metin bir kez kopyalanır. Terminallerde tekrarlar eskisi gibi programa gider.
+- `spell.copy_gesture`: `both` (varsayılan: ikisi de), `double` (yalnızca iki kez basma), `hold` (yalnızca basılı
+  tutma), `off` (kapalı).
 - Panoya metin dışında bir şey kopyalandıysa (Gezgin'de dosya, resim) pencere açılmaz.
 - Klavye kancasıyla yakalanır: **yönetici olarak çalışan bir program** öndeyken çalışmaz (bkz.
   [Açma kısayolu](#açma-kısayolu-altspace--winspace)).
@@ -636,7 +638,7 @@ spell:
   keywords: ['spell']       # yazım denetimini açan kelime(ler), ör. ['spell', 'yaz']
   languages: ['en-US', 'tr-TR']   # yazım denetimi dilleri
   paste_back: true          # Ctrl+Enter geri yapıştırır
-  copy_gesture: double      # Ctrl+C,C açar | hold (Ctrl+C basılı tut) | off
+  copy_gesture: both        # Ctrl+C,C ya da Ctrl+C basılı tut | double | hold | off
   gesture_exclude: ['WindowsTerminal.exe', 'mintty.exe', 'ttermpro.exe', ...]  # terminaller
   hotkey: ''                # ör. Ctrl+Alt+Space: panodaki metinle açar (terminallerde de)
 ```

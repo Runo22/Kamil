@@ -125,3 +125,34 @@ TEST(copy_gesture_off) {
     k.tap(100);
     CHECK_EQ(k.fired, 0);
 }
+
+TEST(copy_gesture_both) {
+    Keys k(CopyGestureMode::Both);
+    CHECK(parse_copy_gesture("both") == CopyGestureMode::Both);
+    k.tap(0);
+    k.tap(200);  // double tap
+    CHECK_EQ(k.fired, 1);
+    CHECK_EQ(k.swallowed, 0);
+    k.key(kC, true, kModCtrl, 2000);  // held
+    k.key(kC, true, kModCtrl, 2300);
+    k.key(kC, true, kModCtrl, 2500);
+    k.key(kC, false, kModCtrl, 2510);
+    CHECK_EQ(k.fired, 2);
+    CHECK_EQ(k.swallowed, 2);
+    k.tap(2600);  // the hold does not count as the first of two taps
+    CHECK_EQ(k.fired, 2);
+}
+
+TEST(copy_gesture_both_reports_how) {
+    CopyGesture g;
+    g.set_mode(CopyGestureMode::Both);
+    auto feed = [&](bool down, uint32_t t) { return g.feed({'C', down, kModCtrl, t}, nullptr); };
+    feed(true, 0);
+    feed(false, 50);
+    const auto tap = feed(true, 150);
+    CHECK(tap.fire && !tap.held);
+    feed(false, 200);
+    feed(true, 1000);
+    const auto held = feed(true, 1500);
+    CHECK(held.fire && held.held && held.swallow);
+}

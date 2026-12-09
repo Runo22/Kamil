@@ -1,11 +1,12 @@
 #pragma once
 
-// The copy gesture that opens Spell check: Ctrl+C pressed twice quickly ("double") or held down
-// ("hold"). The keyboard hook feeds it every physical key event; it decides whether the event is
-// passed on, swallowed, and whether the gesture is complete. No Win32 here, so it is unit tested.
+// The copy gesture that opens Spell check: Ctrl+C pressed twice quickly ("double"), held down
+// ("hold"), or either of them ("both"). The keyboard hook feeds it every physical key event; it
+// decides whether the event is passed on, swallowed, and whether the gesture is complete. No
+// Win32 here, so it is unit tested.
 //
-// Ctrl+C itself is never swallowed: the program copies as usual. In "hold" mode only the key
-// repeats that follow are swallowed (one copy, not twenty), and only where the gesture is allowed.
+// Ctrl+C itself is never swallowed: the program copies as usual. While Ctrl+C is held only the
+// key repeats are swallowed (one copy, not twenty), and only where the gesture is allowed.
 
 #include <cstdint>
 #include <functional>
@@ -14,9 +15,9 @@
 
 namespace kamil {
 
-enum class CopyGestureMode { Off, Double, Hold };
+enum class CopyGestureMode { Off, Double, Hold, Both };
 
-std::optional<CopyGestureMode> parse_copy_gesture(std::string_view text);  // "off" | "double" | "hold"
+std::optional<CopyGestureMode> parse_copy_gesture(std::string_view text);  // "off" | "double" | "hold" | "both"
 
 class CopyGesture {
 public:
@@ -32,6 +33,7 @@ public:
     struct Verdict {
         bool swallow = false;
         bool fire = false;
+        bool held = false;  // fired by holding (the program copied at the first press)
     };
 
     void set_mode(CopyGestureMode mode);

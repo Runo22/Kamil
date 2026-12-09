@@ -22,6 +22,7 @@ std::optional<CopyGestureMode> parse_copy_gesture(std::string_view text) {
     if (t == "off") return CopyGestureMode::Off;
     if (t == "double") return CopyGestureMode::Double;
     if (t == "hold") return CopyGestureMode::Hold;
+    if (t == "both") return CopyGestureMode::Both;
     return std::nullopt;
 }
 
@@ -48,20 +49,19 @@ CopyGesture::Verdict CopyGesture::feed(const Event& e, const std::function<bool(
         holding_ = false;
         return {};
     }
+    const bool taps = mode_ == CopyGestureMode::Double || mode_ == CopyGestureMode::Both;
+    const bool holds = mode_ == CopyGestureMode::Hold || mode_ == CopyGestureMode::Both;
     if (c_down_) {  // key repeat
-        if (mode_ == CopyGestureMode::Double) {
-            tapped_ = false;  // holding is not tapping
-            return {};
-        }
+        tapped_ = false;  // holding is not tapping
         if (!holding_) return {};
         if (e.mods != kModCtrl) {  // Ctrl let go (or Shift added): plain repeats again
             holding_ = false;
             return {};
         }
-        Verdict v{true, false};
+        Verdict v{true, false, false};
         if (!fired_ && e.time - press_time_ >= kHoldMs) {
             fired_ = true;
-            v.fire = true;
+            v.fire = v.held = true;
         }
         return v;
     }
@@ -71,18 +71,20 @@ CopyGesture::Verdict CopyGesture::feed(const Event& e, const std::function<bool(
         reset();
         return {};
     }
-    if (mode_ == CopyGestureMode::Hold) {
+    if (taps && tapped_ && e.time - tap_time_ <= kDoubleMs) {
+        tapped_ = false;  // a third press starts over instead of firing again
+        holding_ = false;
+        return {false, true, false};
+    }
+    if (taps) {
+        tapped_ = true;
+        tap_time_ = e.time;
+    }
+    if (holds) {
         holding_ = true;
         fired_ = false;
         press_time_ = e.time;
-        return {};
     }
-    if (tapped_ && e.time - tap_time_ <= kDoubleMs) {
-        tapped_ = false;  // a third press starts over instead of firing again
-        return {false, true};
-    }
-    tapped_ = true;
-    tap_time_ = e.time;
     return {};
 }
 

@@ -114,9 +114,9 @@ LRESULT KeyHook::handle(int code, WPARAM wp, LPARAM lp) {
         if (copy_.mode != CopyGestureMode::Off && (is_down || is_up)) {
             const auto v = gesture_.feed({kb->vkCode, is_down, current_mods(), kb->time}, copy_.allowed);
             if (v.fire) {
-                // "double": the program has not seen the second Ctrl+C yet, Kamil waits for the
-                // clipboard to change from this number. "hold": it copied long ago.
-                const LPARAM seq = copy_.mode == CopyGestureMode::Double ? static_cast<LPARAM>(GetClipboardSequenceNumber()) : 0;
+                // Double tap: the program has not seen the second Ctrl+C yet, Kamil waits for the
+                // clipboard to change from this number. Held: it copied at the first press.
+                const LPARAM seq = v.held ? 0 : static_cast<LPARAM>(GetClipboardSequenceNumber());
                 PostMessageW(target_, WM_HOTKEY, copy_.id, seq);
             }
             if (v.swallow) return 1;

@@ -99,7 +99,7 @@ void App::spell_from_gesture(DWORD clipboard_seq) {
     spell_wait_ = {};
     spell_wait_.seq = clipboard_seq;
     spell_wait_.since = GetTickCount64();
-    spell_wait_.copied = clipboard_seq == 0;  // "hold": it copied at the first press
+    spell_wait_.copied = clipboard_seq == 0;  // held: it copied at the first press
     SetTimer(hwnd_, kTimerSpellGesture, 25, nullptr);
 }
 

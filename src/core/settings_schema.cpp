@@ -310,13 +310,13 @@ Schema build() {
                "selection there); false: only copies",
                "Ctrl+Enter düzeltilmiş metni kopyalar ve Kamil'in üzerinde açıldığı programa yapıştırır (oradaki seçimin yerine "
                "geçer); false: yalnızca kopyalar"}));
-    s.add(choice(keys::kSpellGesture, {"double", "hold", "off"}, "double", {"Copy gesture", "Kopyalama hareketi"},
+    s.add(choice(keys::kSpellGesture, {"both", "double", "hold", "off"}, "both", {"Copy gesture", "Kopyalama hareketi"},
                  {"Opens Spell check with the selected text from any program. double: Ctrl+C twice quickly (Ctrl may stay "
-                  "down); hold: keep Ctrl+C down for half a second; off. Ctrl+C still copies as usual. Not in terminals "
-                  "(see gesture_exclude)",
+                  "down); hold: keep Ctrl+C down for half a second; both: either of them; off. Ctrl+C still copies as usual. "
+                  "Not in terminals (see gesture_exclude)",
                  "Herhangi bir programda seçili metinle Yazım denetimi'ni açar. double: Ctrl+C'ye hızlıca iki kez (Ctrl basılı "
-                  "kalabilir); hold: Ctrl+C'yi yarım saniye basılı tut; off: kapalı. Ctrl+C yine her zamanki gibi kopyalar. "
-                  "Terminallerde çalışmaz (bkz. gesture_exclude)"}));
+                  "kalabilir); hold: Ctrl+C'yi yarım saniye basılı tut; both: ikisi de; off: kapalı. Ctrl+C yine her zamanki "
+                  "gibi kopyalar. Terminallerde çalışmaz (bkz. gesture_exclude)"}));
     s.add(def(keys::kSpellGestureExclude, Kind::GlobList,
               Value::List{"WindowsTerminal.exe", "mintty.exe", "ConEmu*.exe", "putty.exe", "kitty*.exe", "alacritty.exe",
                           "wezterm*.exe", "Tabby.exe", "MobaXterm*.exe", "ttermpro.exe"},

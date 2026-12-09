@@ -151,12 +151,12 @@ appearance:
     console: hidden
 )"},
     {"spell", "Spell check", "Yazım denetimi",
-     R"(Select a text and press `Ctrl+C` twice quickly (or copy it, open Kamil, type `spell` and `Enter`): mistakes are underlined in English and Turkish at once (Windows' own dictionaries).
+     R"(Select a text and press `Ctrl+C` twice quickly or hold it down (or copy it, open Kamil, type `spell` and `Enter`): mistakes are underlined in English and Turkish at once (Windows' own dictionaries).
 - Not in terminals (there two `Ctrl+C` stop the program): copy, then press `spell.hotkey` (e.g. `Ctrl+Alt+Space`).
 - Right click or `Ctrl+.`: suggestions. `Tab` applies the first, `F8` next mistake, `Ctrl+Shift+F` fixes all.
 - `Ctrl+Enter` copies the text and pastes it back into the program you came from.
 - `spell recieved` in the search lists suggestions right away.)",
-     R"(Metni seç ve `Ctrl+C`'ye hızlıca iki kez bas (ya da kopyala, Kamil'i aç, `spell` yaz ve `Enter`): hatalar İngilizce ve Türkçe birlikte işaretlenir (Windows'un kendi sözlükleri).
+     R"(Metni seç ve `Ctrl+C`'ye hızlıca iki kez bas ya da basılı tut (ya da kopyala, Kamil'i aç, `spell` yaz ve `Enter`): hatalar İngilizce ve Türkçe birlikte işaretlenir (Windows'un kendi sözlükleri).
 - Terminallerde çalışmaz (orada iki `Ctrl+C` programı durdurur): kopyala, sonra `spell.hotkey`'e bas (ör. `Ctrl+Alt+Space`).
 - Sağ tık ya da `Ctrl+.`: öneriler. `Tab` ilkini uygular, `F8` sonraki hata, `Ctrl+Shift+F` hepsini düzeltir.
 - `Ctrl+Enter` metni kopyalar ve geldiğin programa geri yapıştırır.
@@ -165,7 +165,7 @@ appearance:
   keywords: ['spell', 'yaz']
   languages: ['en-US', 'tr-TR']
   paste_back: true
-  copy_gesture: double   # double | hold | off
+  copy_gesture: both     # both | double | hold | off
   hotkey: Ctrl+Alt+Space
 )"},
     {"apps", "Apps", "Uygulamalar",

@@ -33,7 +33,7 @@ public:
 
     struct Copy {
         CopyGestureMode mode = CopyGestureMode::Off;
-        WPARAM id = 0;                // WM_HOTKEY id; lParam: GetClipboardSequenceNumber() for "double", else 0
+        WPARAM id = 0;                // WM_HOTKEY id; lParam: GetClipboardSequenceNumber() after a double tap, 0 after holding
         std::function<bool()> allowed;  // called on the hook thread: may the foreground window use it?
     };
 

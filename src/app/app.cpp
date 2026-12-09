@@ -411,7 +411,7 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
     if (touched(keys::kCommands) || touched(keys::kHotkey)) load_user_commands(s);
     if (touched(keys::kSpellHotkey) || touched(keys::kHotkey)) register_spell_hotkey(s.get_string(keys::kSpellHotkey));
     if (touched(keys::kSpellGesture) || touched(keys::kSpellGestureExclude)) {
-        spell_gesture_ = parse_copy_gesture(s.get_string(keys::kSpellGesture)).value_or(CopyGestureMode::Double);
+        spell_gesture_ = parse_copy_gesture(s.get_string(keys::kSpellGesture)).value_or(CopyGestureMode::Both);
         gesture_exclude_.clear();
         for (const auto& g : s.get_list(keys::kSpellGestureExclude)) gesture_exclude_.push_back(fold(widen(g)));
         update_key_hook();

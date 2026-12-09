@@ -88,9 +88,10 @@ void App::write_diagnostics() {
     line(L"Running as administrator", yes_no(elevated()));
     line(L"UI language", language() == Lang::Tr ? L"Turkish" : L"English");
     line(L"Hotkey", widen(hotkey_text_) + (hotkey_ok_ ? L"" : L"  (NOT registered: used by another program)"));
-    line(L"Spell check gesture", spell_gesture_ == CopyGestureMode::Double ? L"Ctrl+C twice"
-                                 : spell_gesture_ == CopyGestureMode::Hold ? L"Ctrl+C held"
-                                                                           : L"off");
+    line(L"Spell check gesture", spell_gesture_ == CopyGestureMode::Both     ? L"Ctrl+C twice or held"
+                                 : spell_gesture_ == CopyGestureMode::Double ? L"Ctrl+C twice"
+                                 : spell_gesture_ == CopyGestureMode::Hold   ? L"Ctrl+C held"
+                                                                             : L"off");
     if (!spell_hotkey_text_.empty())
         line(L"Spell check hotkey", widen(spell_hotkey_text_) + (spell_hotkey_ok_ ? L"" : L"  (NOT registered)"));
     line(L"Portable mode", yes_no(paths_.portable));
