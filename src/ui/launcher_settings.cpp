@@ -224,13 +224,20 @@ void LauncherWindow::settings_filter(const std::string& keep_key) {
             break;
         }
     const bool typing = !q.empty() && keep_key.empty();
-    if (typing) st_.selected = 0;  // typing: the best place is the top
+    if (typing) {  // typing: the first setting whose name matches, else the top
+        st_.selected = 0;
+        for (size_t i = 0; i < st_.rows.size(); ++i)
+            if (settings_match(fold(st_.page.rows[st_.rows[i]].title), q)) {
+                st_.selected = i;
+                break;
+            }
+    }
     layout();
     // The list follows: to the top while typing, otherwise to the kept setting (the search was
     // cleared, or App sent a new page).
     const bool animate = motion() && mode_ == Mode::Settings && visible();
     float target = typing ? 0.f : st_.scroll.to;
-    if (!typing && !st_.rows.empty())
+    if (!st_.rows.empty() && (!typing || st_.selected > 0))
         scroll_into_view(st_.entries, st_.row_entry, st_.selected, st_.view_h, st_.content_h, &target);
     target = std::clamp(target, 0.f, std::max(0.f, st_.content_h - st_.view_h));
     if (target != st_.scroll.to) st_.scroll.go(target, now_ms(), kScrollMs, animate);
@@ -272,7 +279,7 @@ void LauncherWindow::settings_formats() {
 void LauncherWindow::settings_layout(float avail_h) {
     st_.row_h = std::round(s(54.f));
     st_.heading_h = std::round(s(36.f));
-    st_.rail_w = std::round(s(184.f));
+    st_.rail_w = std::round(std::min(s(184.f), panel_w_ * 0.3f));  // narrow windows keep room for the settings
     st_.strip_h = std::round(s(44.f));
     st_.base_content_h = build_list(st_.rows.size(), st_.headings, st_.row_h, std::round(s(30.f)), st_.heading_h, st_.base_entries, st_.row_entry);
     bool unused = false;
@@ -960,8 +967,8 @@ void LauncherWindow::draw_settings(ID2D1DeviceContext* dc, float top, float bott
         const float sx = list_l + 20.f;
         float right = list_r - 20.f;
         const float smid = strip_t + 1.f + (st_.strip_h - 1.f) / 2.f;
-        // "Back to default [Del]" at the right, when the value differs from it.
-        if (row->modified) {
+        // "Back to default [Del]" at the right, when the value differs from it (lists: in the file).
+        if (row->modified && row->control != SettingRow::Control::File) {
             const std::vector<std::wstring> del_key = {L"Del"};
             const std::wstring label = loc(L"Back to default", L"Varsayılana dön");
             auto tl = layout_of(dw, label, fmt_set_desc_.Get(), 200.f);
