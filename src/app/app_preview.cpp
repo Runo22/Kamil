@@ -195,29 +195,39 @@ Preview App::preview_for(const Item& item) {
                 if (!v.com.empty()) add(L"COM", v.com);
                 if (!v.problem.empty()) add(loc(L"Note", L"Not"), v.problem, RowTag::Tone::Orange);
             }
-            // Visual Studio: the job running now, else the last one that finished.
+            // Visual Studio: the job running now, else the last one that finished, as the status strip.
+            using St = PreviewStatus::State;
             for (const auto& j : jobs_)
                 if (j.root == item.path) {
-                    add(loc(L"VS job", L"VS işi"), j.running ? (j.text.empty() ? job_title(j) : j.text) : fmt(loc(L"{} queued", L"{} sırada"), job_title(j)),
-                        RowTag::Tone::Orange);
+                    pv.status.state = St::Running;
+                    if (j.running) {
+                        const ULONGLONG sec = (GetTickCount64() - j.started) / 1000;
+                        wchar_t clock[16];
+                        swprintf(clock, 16, L"%llu:%02llu", sec / 60, sec % 60);
+                        pv.status.title = j.text.empty() ? job_title(j) : j.text;
+                        pv.status.detail = clock;
+                    } else {
+                        pv.status.title = fmt(loc(L"{} queued", L"{} sırada"), job_title(j));
+                    }
                     break;
                 }
-            if (auto pj = project_jobs_.find(item.path); pj != project_jobs_.end()) {
+            if (auto pj = project_jobs_.find(item.path); pj != project_jobs_.end() && pv.status.state == St::None) {
                 const ProjectJob& j = pj->second;
+                pv.status.state = j.cancelled ? St::Cancelled : j.ok ? St::Success : St::Failure;
                 std::wstring what = vs_job_verb(j.kind);
                 if (!j.label.empty()) what += L" " + j.label;
-                what += L" · " + std::wstring(j.cancelled ? loc(L"cancelled", L"iptal edildi") : j.ok ? loc(L"succeeded", L"başarılı") : loc(L"failed", L"başarısız"));
+                pv.status.title = what + L" " + std::wstring(j.cancelled ? loc(L"cancelled", L"iptal edildi") : j.ok ? loc(L"succeeded", L"başarılı") : loc(L"failed", L"başarısız"));
+                std::wstring detail;
+                if (!j.cancelled)
+                    detail = fmt(loc(L"{} errors · {} warnings", L"{} hata · {} uyarı"), std::to_wstring(j.errors), std::to_wstring(j.warnings));
                 if (j.ms >= 1000) {
                     const ULONGLONG sec = j.ms / 1000;
-                    what += L" · " + (sec < 60 ? fmt(loc(L"{} s", L"{} sn"), std::to_wstring(sec))
-                                               : fmt(loc(L"{} min {} s", L"{} dk {} sn"), std::to_wstring(sec / 60), std::to_wstring(sec % 60)));
+                    detail += (detail.empty() ? L"" : L" · ") + (sec < 60 ? fmt(loc(L"{} s", L"{} sn"), std::to_wstring(sec))
+                                                                         : fmt(loc(L"{} min {} s", L"{} dk {} sn"), std::to_wstring(sec / 60), std::to_wstring(sec % 60)));
                 }
-                add(loc(L"Last job", L"Son iş"), what, j.cancelled ? RowTag::Tone::Normal : j.ok ? RowTag::Tone::Green : RowTag::Tone::Orange);
-                add(loc(L"Finished", L"Bitti"), when_text(j.finished));
-                if (j.errors || j.warnings)
-                    add(loc(L"Errors", L"Hatalar"), fmt(loc(L"{} errors · {} warnings", L"{} hata · {} uyarı"), std::to_wstring(j.errors), std::to_wstring(j.warnings)),
-                        j.errors ? RowTag::Tone::Orange : RowTag::Tone::Normal);
-                if (!j.first_error.empty()) add(loc(L"First error", L"İlk hata"), j.first_error, RowTag::Tone::Orange);
+                detail += (detail.empty() ? L"" : L" · ") + when_text(j.finished);
+                pv.status.detail = detail;
+                pv.status.code = j.first_error;
             }
             add(loc(L"Folder", L"Klasör"), item.path);
             add(loc(L"Last used", L"Son kullanım"), last_use());

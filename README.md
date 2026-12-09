@@ -208,6 +208,8 @@ dosyalar, klasörler, komutlar. Menüde her türün kaç sonuç verdiği yazar. 
 
 Pencere 920'ye genişler; solda liste, sağda seçili öğenin ayrıntıları: projede dal, değişiklikler, preset, hedef,
 COM port; metin dosyasında ilk satırlar (yalnızca ilk 4 KB, arka planda okunur), boyut ve tarih; klasörde içindekiler.
+Projede en üstte bir durum şeridi VS işini gösterir: sürüyorsa iş ve süresi, bittiyse sonucu (yeşil başarılı, kırmızı
+başarısız), hata/uyarı sayısı, süre, ne zaman bittiği ve ilk hata.
 `Ctrl+I` açıp kapatır ve Kamil bunu hatırlar: yeniden başlayınca da son bıraktığınız gibi açılır (`ui-state.tsv`).
 `appearance.preview` başlangıç değeridir; bu ayarı değiştirirseniz ayar kazanır.
 

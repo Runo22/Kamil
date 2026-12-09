@@ -62,7 +62,7 @@ Tür filtresi pencere her açıldığında **Tümü**'ne döner (aksi halde "ned
 | Tuş kutusu | 20 yükseklik, en az 20 genişlik, köşe 4, kenar %20 ön plan, yazı 11 yarı kalın |
 | Alt çubuk | 44 yükseklik; hap: iç boşluk 2, düğme 30 yükseklik, köşe 7–9 |
 | Eylem paneli | 360 genişlik, satır 34, ikon 18, en fazla 340 liste yüksekliği + 42 arama alanı |
-| Önizleme | liste sütunu 340; sağ panel iç boşluk 14/16; kod önizleme 12 px Cascadia Mono / Consolas, en fazla 190 yükseklik, altta solma |
+| Önizleme | liste sütunu 340; sağ panel iç boşluk 14/16; kod önizleme 12 px Cascadia Mono / Consolas, en fazla 190 yükseklik, altta solma ; proje durum şeridi: köşe 8, solda 3 px durum rengi (başarı yeşil, hata kırmızı, sürüyor vurgu), %10 (açıkta %8) aynı renk dolgu, başlık 13 yarı kalın, özet 12,5, ilk hata Cascadia Mono tek satır |
 
 Renkler (koyu / açık): yüzey `#1F1F1F` / `#F9F9F9`; ikincil metin %62 / %64; üçüncül %40 / %44; ayırıcı %10; seçim %10; üzerine gelme %5. Vurgu rengi `appearance.accent` (varsayılan Windows vurgusu) sadece eşleşen harflerde, etkin filtre düğmesinde ve birincil eylemde (bildirim kartının ilk düğmesi; ileride alt çubuktaki `Enter`).
 

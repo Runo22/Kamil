@@ -200,6 +200,7 @@ void LauncherWindow::update_palette() {
         pal_.accent_text = mix(accent, white, 0.45f);
         pal_.green = rgb(0x6CCB5F);
         pal_.orange = rgb(0xFFB455);
+        pal_.red = rgb(0xFF8A80);
         pal_.shadow_alpha = 0.055f;
     } else {
         pal_.surface = rgb(0xF9F9F9);
@@ -211,6 +212,7 @@ void LauncherWindow::update_palette() {
         pal_.accent_text = mix(accent, black, 0.15f);
         pal_.green = rgb(0x0F7B0F);
         pal_.orange = rgb(0x9D5D00);
+        pal_.red = rgb(0xC42B1C);
         pal_.shadow_alpha = 0.035f;
     }
     // The path after a row title: a step quieter than other secondary text, so the title leads.
@@ -1941,6 +1943,59 @@ void LauncherWindow::draw_preview(ID2D1DeviceContext* dc, float top, float botto
         dc->DrawTextLayout(D2D1::Point2F(tx, ty), sub.Get(), brush.Get());
     }
     y += head_h + 12.f;
+
+    // Status strip: a coloured bar at the left, the job in semibold, the counts below, the first
+    // error in the monospaced font.
+    if (pv.status.state != PreviewStatus::State::None) {
+        using St = PreviewStatus::State;
+        const D2D1_COLOR_F tone = pv.status.state == St::Success   ? pal_.green
+                                  : pv.status.state == St::Failure ? pal_.red
+                                  : pv.status.state == St::Running ? pal_.accent_text
+                                                                   : pal_.text_secondary;
+        const float inner_l = left + 3.f + 12.f, inner_w = width - 3.f - 24.f;
+        auto st_title = make(pv.status.title, fmt_subtitle_.Get(), inner_w);
+        if (st_title) st_title->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_RANGE{0, static_cast<UINT32>(pv.status.title.size())});
+        auto st_detail = make(pv.status.detail, fmt_kind_.Get(), inner_w);
+        ComPtr<IDWriteTextLayout> st_code;
+        if (fmt_code_ && !pv.status.code.empty()) {
+            st_code = make(pv.status.code, fmt_code_.Get(), inner_w);
+            if (st_code) {  // one line, ending in "…"
+                st_code->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+                DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+                ComPtr<IDWriteInlineObject> dots;
+                if (SUCCEEDED(dw->CreateEllipsisTrimmingSign(fmt_code_.Get(), &dots))) st_code->SetTrimming(&trim, dots.Get());
+            }
+        }
+        float h = 10.f + height(st_title.Get());
+        if (st_detail) h += 2.f + height(st_detail.Get());
+        if (st_code) h += 6.f + height(st_code.Get());
+        h += 10.f;
+        const D2D1_RECT_F box = D2D1::RectF(left, y, right, y + h);
+        brush->SetColor(with_alpha(tone, dark_ ? 0.10f : 0.08f));
+        dc->FillRoundedRectangle(D2D1::RoundedRect(box, 8.f, 8.f), brush.Get());
+        dc->PushAxisAlignedClip(D2D1::RectF(box.left, box.top, box.left + 3.f, box.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+        brush->SetColor(tone);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(box, 8.f, 8.f), brush.Get());
+        dc->PopAxisAlignedClip();
+        float sy = y + 10.f;
+        if (st_title) {
+            brush->SetColor(pal_.text);
+            dc->DrawTextLayout(D2D1::Point2F(inner_l, sy), st_title.Get(), brush.Get());
+            sy += height(st_title.Get());
+        }
+        if (st_detail) {
+            sy += 2.f;
+            brush->SetColor(pal_.text_secondary);
+            dc->DrawTextLayout(D2D1::Point2F(inner_l, sy), st_detail.Get(), brush.Get());
+            sy += height(st_detail.Get());
+        }
+        if (st_code) {
+            sy += 6.f;
+            brush->SetColor(with_alpha(pal_.text, 0.88f));
+            dc->DrawTextLayout(D2D1::Point2F(inner_l, sy), st_code.Get(), brush.Get());
+        }
+        y += h + 10.f;
+    }
 
     // First lines of a text file: monospace on a light fill, at most 190 high, fading out.
     if (!pv.code.empty() && fmt_code_) {

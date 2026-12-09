@@ -75,7 +75,17 @@ struct PreviewLine {
     std::wstring note;  // right-aligned, dimmed
     wchar_t glyph = 0;  // Segoe MDL2 icon, e.g. folder / document
 };
+// A strip at the top of a project's preview: the VS job running now, or the last one that
+// finished, readable at a glance (Stitch review: "pass / fail in half a second").
+struct PreviewStatus {
+    enum class State { None, Running, Success, Failure, Cancelled };
+    State state = State::None;
+    std::wstring title;   // "Build x64-debug failed"
+    std::wstring detail;  // "1 error · 0 warnings · 3 s · today 19:10"
+    std::wstring code;    // the first error, in the monospaced font
+};
 struct Preview {
+    PreviewStatus status;
     std::wstring code;                 // first lines of a text file
     std::vector<PreviewMeta> meta;     // "Details"
     std::wstring list_title;           // "Contents" ...
@@ -190,7 +200,7 @@ public:
 
 private:
     struct Palette {
-        D2D1_COLOR_F surface, raised, border, accent_tint, text, text_secondary, text_tertiary, text_path, divider, selection, hover, fill, accent_text, caret,
+        D2D1_COLOR_F surface, raised, border, accent_tint, text, text_secondary, text_tertiary, text_path, red, divider, selection, hover, fill, accent_text, caret,
             text_selection, green, orange;
         float shadow_alpha;
     };
