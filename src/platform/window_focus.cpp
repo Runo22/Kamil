@@ -5,6 +5,7 @@
 #include <objectarray.h>
 
 #include <cwctype>
+#include <iterator>
 #include <map>
 
 namespace kamil {
@@ -105,8 +106,8 @@ BOOL CALLBACK check_window(HWND hwnd, LPARAM lp) {
     return FALSE;
 }
 
-// SetForegroundWindow is refused unless the caller "owns" the input; a synthetic Alt press
-// gives Kamil (which just had the launcher in front) that right.
+}  // namespace
+
 void force_foreground(HWND hwnd) {
     if (SetForegroundWindow(hwnd)) return;
     INPUT in[2]{};
@@ -117,7 +118,18 @@ void force_foreground(HWND hwnd) {
     SetForegroundWindow(hwnd);
 }
 
-}  // namespace
+std::wstring window_exe_name(HWND hwnd) {
+    DWORD pid = 0;
+    if (!hwnd || !GetWindowThreadProcessId(hwnd, &pid)) return {};
+    return image_name(pid);
+}
+
+bool is_console_window(HWND hwnd) {
+    wchar_t cls[64] = {};
+    GetClassNameW(hwnd, cls, static_cast<int>(std::size(cls)));
+    const std::wstring_view c(cls);
+    return c == L"ConsoleWindowClass" || c == L"CASCADIA_HOSTING_WINDOW_CLASS" || c == L"PseudoConsoleWindow";
+}
 
 HWND find_program_window(std::wstring_view exe_name) {
     if (exe_name.empty()) return nullptr;

@@ -120,6 +120,7 @@ private:
     void apply_settings(const Settings& s, const std::vector<std::string>& changed, bool initial);
     void report(const LoadResult& r);
     void register_hotkey(const std::string& text);
+    void register_spell_hotkey(const std::string& text);  // spell.hotkey
 
     void set_apps(std::vector<Item> apps);
     void rebuild_items();
@@ -268,6 +269,12 @@ private:
     void spell_done(const std::wstring& text, bool paste_back);
     void paste_back_now();
     void remember_foreground();  // the window Kamil is opened over (where Ctrl+Enter pastes back)
+    void spell_from_hotkey();                        // spell.hotkey: the clipboard as it is
+    void spell_from_gesture(DWORD clipboard_seq);    // Ctrl+C twice / held: waits for the copy
+    void spell_gesture_tick();
+    // May the copy gesture work over this window? Not over Kamil's own windows and terminals.
+    // Runs on the keyboard hook's thread.
+    static bool gesture_allowed(HWND foreground, const std::vector<std::wstring>& exclude);
     void announce_update(bool existing_user);  // once per new build: "see Kamil: Help"
 
     // Git actions in Ctrl+K of repositories and git folders (app_git.cpp)
@@ -389,7 +396,7 @@ private:
     uint64_t index_hash_ = 0;          // settings the current file index was built for
     size_t index_roots_ = 0, watched_roots_ = 0;
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
-    enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7 };
+    enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics
     size_t query_next_ = 0;
     std::atomic<ULONGLONG> warm_ms_{0};  // written by the warm thread
@@ -440,11 +447,21 @@ private:
     std::vector<std::wstring> spell_active_;  // languages switched on in the window (spell-languages.txt)
     HWND foreground_before_ = nullptr;        // the window Kamil was opened over
     HWND spell_target_ = nullptr;             // where the spell window pastes back
+    CopyGestureMode spell_gesture_ = CopyGestureMode::Off;  // spell.copy_gesture
+    std::vector<std::wstring> gesture_exclude_;              // spell.gesture_exclude, folded
+    struct {
+        DWORD seq = 0;           // clipboard sequence number when the gesture was complete
+        ULONGLONG since = 0;
+        bool copied = false;     // the clipboard has changed since
+    } spell_wait_;
+    std::string spell_hotkey_text_;
+    bool spell_hotkey_ok_ = false;
     std::wstring last_project_;  // CMake project acted on last: target of action commands
 
     // Hotkeys with the Windows key go through a keyboard hook (Windows reserves many of them).
     KeyHook key_hook_;
     std::vector<KeyHook::Binding> hook_main_;
+    std::vector<KeyHook::Binding> hook_spell_;  // spell.hotkey when it has the Windows key
     bool update_key_hook();
 
     ConsoleWindow console_;

@@ -310,6 +310,27 @@ Schema build() {
                "selection there); false: only copies",
                "Ctrl+Enter düzeltilmiş metni kopyalar ve Kamil'in üzerinde açıldığı programa yapıştırır (oradaki seçimin yerine "
                "geçer); false: yalnızca kopyalar"}));
+    s.add(choice(keys::kSpellGesture, {"double", "hold", "off"}, "double", {"Copy gesture", "Kopyalama hareketi"},
+                 {"Opens Spell check with the selected text from any program. double: Ctrl+C twice quickly (Ctrl may stay "
+                  "down); hold: keep Ctrl+C down for half a second; off. Ctrl+C still copies as usual. Not in terminals "
+                  "(see gesture_exclude)",
+                 "Herhangi bir programda seçili metinle Yazım denetimi'ni açar. double: Ctrl+C'ye hızlıca iki kez (Ctrl basılı "
+                  "kalabilir); hold: Ctrl+C'yi yarım saniye basılı tut; off: kapalı. Ctrl+C yine her zamanki gibi kopyalar. "
+                  "Terminallerde çalışmaz (bkz. gesture_exclude)"}));
+    s.add(def(keys::kSpellGestureExclude, Kind::GlobList,
+              Value::List{"WindowsTerminal.exe", "mintty.exe", "ConEmu*.exe", "putty.exe", "kitty*.exe", "alacritty.exe",
+                          "wezterm*.exe", "Tabby.exe", "MobaXterm*.exe", "ttermpro.exe"},
+              {"Gesture: excluded programs", "Hareketin çalışmadığı programlar"},
+              {"Exe names ('*' allowed) where the copy gesture does nothing: in terminals two Ctrl+C stop the running program. "
+               "Console windows (cmd, PowerShell, bash) are always excluded; there copy, then use spell.hotkey",
+               "Kopyalama hareketinin bir şey yapmadığı programlar, exe adları ('*' kullanılabilir): terminalde iki Ctrl+C "
+               "çalışan programı durdurur. Konsol pencereleri (cmd, PowerShell, bash) her zaman hariçtir; orada kopyala, sonra "
+               "spell.hotkey kullan"}));
+    s.add(def(keys::kSpellHotkey, Kind::Hotkey, "", {"Hotkey", "Kısayol"},
+              {"Global hotkey that opens Spell check with the copied text, also in terminals. Empty: none. Example: "
+               "Ctrl+Alt+Space",
+               "Yazım denetimi'ni panodaki metinle açan global kısayol; terminallerde de çalışır. Boş: yok. Örnek: "
+               "Ctrl+Alt+Space"}));
     s.set_section_title("apps", "Applications", "Uygulamalar");
     s.add(def(keys::kBringRunning, Kind::GlobList, Value::List{}, {"Bring the running window", "Açık pencereyi getir"},
               {"Programs that are not started a second time: when one is already running, Enter brings its window to the front on "

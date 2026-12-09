@@ -8,12 +8,17 @@
 // A matching key press is swallowed and posted to the target window as WM_HOTKEY (wParam: id),
 // exactly like RegisterHotKey would. Note: like every hook, it does not see keys while a window
 // of a program running as administrator has the focus (unless Kamil runs as administrator too).
+//
+// It also watches for the Spell check copy gesture (Ctrl+C twice, or held; core/copy_gesture.h)
+// and posts WM_HOTKEY with its id when it is complete; Ctrl+C itself still reaches the program.
 
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <thread>
 #include <vector>
 
+#include "core/copy_gesture.h"
 #include "platform/win.h"
 
 namespace kamil {
@@ -26,10 +31,16 @@ public:
         WPARAM id = 0;
     };
 
+    struct Copy {
+        CopyGestureMode mode = CopyGestureMode::Off;
+        WPARAM id = 0;                // WM_HOTKEY id; lParam: GetClipboardSequenceNumber() for "double", else 0
+        std::function<bool()> allowed;  // called on the hook thread: may the foreground window use it?
+    };
+
     ~KeyHook();
-    // Replaces all bindings; starts the hook thread on the first binding, stops it when empty.
-    // Returns false if the hook could not be installed.
-    bool set(std::vector<Binding> bindings, HWND target);
+    // Replaces all bindings and the copy gesture; runs the hook thread while there is something
+    // to watch. Returns false if the hook could not be installed.
+    bool set(std::vector<Binding> bindings, Copy copy, HWND target);
 
 private:
     static LRESULT CALLBACK proc(int code, WPARAM wp, LPARAM lp);
@@ -39,6 +50,8 @@ private:
     std::mutex mutex_;
     std::vector<Binding> bindings_;
     std::vector<bool> held_;  // per binding: its key is down (key repeat and key up are swallowed)
+    CopyGesture gesture_;
+    Copy copy_;
     HWND target_ = nullptr;
     std::thread thread_;
     DWORD thread_id_ = 0;

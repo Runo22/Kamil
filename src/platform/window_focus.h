@@ -19,6 +19,17 @@ HWND find_program_window(std::wstring_view exe_name);
 // receives what could not be done (e.g. the virtual desktop could not be changed).
 bool bring_window_here(HWND hwnd, std::wstring* note);
 
+// SetForegroundWindow, and when Windows refuses it (Kamil does not own the last input) once more
+// after a synthetic Alt press, which gives Kamil that right.
+void force_foreground(HWND hwnd);
+
+// The exe file name of the program that owns `hwnd`, lower case ("windowsterminal.exe").
+std::wstring window_exe_name(HWND hwnd);
+
+// A console (cmd, PowerShell, bash ... in conhost) or Windows Terminal window: there Ctrl+C
+// stops the running program.
+bool is_console_window(HWND hwnd);
+
 // Target of a .lnk shortcut (empty if it is not a file system shortcut).
 std::wstring shortcut_target(const std::wstring& lnk);
 

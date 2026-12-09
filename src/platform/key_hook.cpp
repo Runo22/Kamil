@@ -37,14 +37,16 @@ void mask_win_release() {
 
 KeyHook::~KeyHook() { stop(); }
 
-bool KeyHook::set(std::vector<Binding> bindings, HWND target) {
+bool KeyHook::set(std::vector<Binding> bindings, Copy copy, HWND target) {
     {
         std::lock_guard lock(mutex_);
         bindings_ = std::move(bindings);
         held_.assign(bindings_.size(), false);
+        copy_ = std::move(copy);
+        gesture_.set_mode(copy_.mode);
         target_ = target;
     }
-    if (bindings_.empty()) {
+    if (bindings_.empty() && copy_.mode == CopyGestureMode::Off) {
         stop();
         return true;
     }
@@ -108,6 +110,16 @@ LRESULT KeyHook::handle(int code, WPARAM wp, LPARAM lp) {
                 PostMessageW(target_, WM_HOTKEY, b.id, 0);
             }
             return 1;
+        }
+        if (copy_.mode != CopyGestureMode::Off && (is_down || is_up)) {
+            const auto v = gesture_.feed({kb->vkCode, is_down, current_mods(), kb->time}, copy_.allowed);
+            if (v.fire) {
+                // "double": the program has not seen the second Ctrl+C yet, Kamil waits for the
+                // clipboard to change from this number. "hold": it copied long ago.
+                const LPARAM seq = copy_.mode == CopyGestureMode::Double ? static_cast<LPARAM>(GetClipboardSequenceNumber()) : 0;
+                PostMessageW(target_, WM_HOTKEY, copy_.id, seq);
+            }
+            if (v.swallow) return 1;
         }
     }
     return CallNextHookEx(nullptr, code, wp, lp);

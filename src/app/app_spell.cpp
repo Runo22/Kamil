@@ -1,5 +1,6 @@
 // Spell check: the "Spell check" command (window with the copied text), "yaz <words>" in the
-// search, and pasting the corrected text back into the program Kamil was opened over.
+// search, the copy gesture (Ctrl+C twice) and spell.hotkey from any program, and pasting the
+// corrected text back into the program Kamil was opened over.
 
 #include <algorithm>
 #include <fstream>
@@ -22,6 +23,8 @@ namespace kamil {
 namespace {
 
 constexpr size_t kMaxSpellText = 200'000;  // characters; more is a document, not a message
+constexpr ULONGLONG kCopyWaitMs = 500;     // after Ctrl+C,C: how long the program may take to copy
+constexpr ULONGLONG kClipboardBusyMs = 1000;  // clipboard still held open by the copying program
 
 bool process_elevated(HWND window) {
     DWORD pid = 0;
@@ -69,6 +72,58 @@ void App::remember_foreground() {
     const std::wstring_view c(cls);
     if (c == L"Shell_TrayWnd" || c == L"Shell_SecondaryTrayWnd" || c == L"Progman" || c == L"WorkerW") return;  // taskbar, desktop
     foreground_before_ = fg;
+}
+
+bool App::gesture_allowed(HWND foreground, const std::vector<std::wstring>& exclude) {
+    if (!foreground) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(foreground, &pid);
+    if (pid == GetCurrentProcessId()) return false;  // Kamil's own windows (Ctrl+C in the spell window copies)
+    if (is_console_window(foreground)) return false;   // Ctrl+C twice stops the running program
+    if (exclude.empty()) return true;
+    const std::wstring exe = fold(window_exe_name(foreground));
+    for (const auto& p : exclude)
+        if (glob_match(p, exe)) return false;
+    return true;
+}
+
+void App::spell_from_hotkey() {
+    if (!launcher_.visible()) remember_foreground();  // else: the program the launcher was opened over
+    launcher_.hide();
+    open_spell(read_clipboard_text(hwnd_));
+    if (spell_window_.visible() && GetForegroundWindow() != spell_window_.hwnd()) force_foreground(spell_window_.hwnd());
+}
+
+void App::spell_from_gesture(DWORD clipboard_seq) {
+    remember_foreground();  // the program where Ctrl+C was pressed: Ctrl+Enter pastes back there
+    spell_wait_ = {};
+    spell_wait_.seq = clipboard_seq;
+    spell_wait_.since = GetTickCount64();
+    spell_wait_.copied = clipboard_seq == 0;  // "hold": it copied at the first press
+    SetTimer(hwnd_, kTimerSpellGesture, 25, nullptr);
+}
+
+void App::spell_gesture_tick() {
+    const ULONGLONG waited = GetTickCount64() - spell_wait_.since;
+    if (!spell_wait_.copied) {
+        if (GetClipboardSequenceNumber() != spell_wait_.seq) {
+            spell_wait_.copied = true;  // one more tick: programs put several formats one after another
+            return;
+        }
+        if (waited < kCopyWaitMs) return;
+        // The second Ctrl+C did not change the clipboard (some programs skip an identical copy):
+        // the first one's text is there.
+    }
+    std::wstring text = read_clipboard_text(hwnd_);
+    if (text.empty() && IsClipboardFormatAvailable(CF_UNICODETEXT) && waited < kClipboardBusyMs) return;  // still open: retry
+    KillTimer(hwnd_, kTimerSpellGesture);
+    if (trim(std::wstring_view(text)).empty()) {  // files in Explorer, a picture ...
+        log_line("[spell] copy gesture: no text on the clipboard");
+        return;
+    }
+    launcher_.hide();
+    open_spell(std::move(text));
+    if (spell_window_.visible() && GetForegroundWindow() != spell_window_.hwnd()) force_foreground(spell_window_.hwnd());
 }
 
 void App::ensure_spell() {

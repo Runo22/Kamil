@@ -76,6 +76,9 @@ inline constexpr const char* kWorkspaces = "workspaces";
 inline constexpr const char* kSpellLanguages = "spell.languages";
 inline constexpr const char* kSpellPasteBack = "spell.paste_back";
 inline constexpr const char* kSpellKeywords = "spell.keywords";
+inline constexpr const char* kSpellGesture = "spell.copy_gesture";
+inline constexpr const char* kSpellGestureExclude = "spell.gesture_exclude";
+inline constexpr const char* kSpellHotkey = "spell.hotkey";
 }  // namespace keys
 
 }  // namespace kamil

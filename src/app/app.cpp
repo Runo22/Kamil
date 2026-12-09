@@ -31,6 +31,8 @@ namespace kamil {
 namespace {
 
 constexpr int kHotkeyId = 1;
+constexpr int kSpellHotkeyId = 2;   // spell.hotkey
+constexpr int kSpellGestureId = 3;  // spell.copy_gesture (posted by the keyboard hook)
 
 constexpr UINT_PTR kTimerReloadSettings = 1;
 constexpr UINT_PTR kTimerSaveUsage = 2;
@@ -232,7 +234,10 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
 
     if (usage_.dirty()) usage_.save(paths_.usage_file());
     UnregisterHotKey(hwnd_, kHotkeyId);
+    UnregisterHotKey(hwnd_, kSpellHotkeyId);
     hook_main_.clear();
+    hook_spell_.clear();
+    spell_gesture_ = CopyGestureMode::Off;
     update_key_hook();
     watcher_.stop();
     tray_.destroy();
@@ -404,6 +409,13 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
     set_language(lang);
     if (touched(keys::kHotkey)) register_hotkey(s.get_string(keys::kHotkey));
     if (touched(keys::kCommands) || touched(keys::kHotkey)) load_user_commands(s);
+    if (touched(keys::kSpellHotkey) || touched(keys::kHotkey)) register_spell_hotkey(s.get_string(keys::kSpellHotkey));
+    if (touched(keys::kSpellGesture) || touched(keys::kSpellGestureExclude)) {
+        spell_gesture_ = parse_copy_gesture(s.get_string(keys::kSpellGesture)).value_or(CopyGestureMode::Double);
+        gesture_exclude_.clear();
+        for (const auto& g : s.get_list(keys::kSpellGestureExclude)) gesture_exclude_.push_back(fold(widen(g)));
+        update_key_hook();
+    }
     // The installed copy when there is one: a build run from its build folder does not take over.
     if (touched(keys::kStartWithWindows) && !paths_.portable) set_autostart(s.get_bool(keys::kStartWithWindows), autostart_exe());
 
@@ -495,7 +507,13 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
 }
 
 bool App::update_key_hook() {
-    const bool ok = key_hook_.set(hook_main_, hwnd_);
+    std::vector<KeyHook::Binding> bindings = hook_main_;
+    bindings.insert(bindings.end(), hook_spell_.begin(), hook_spell_.end());
+    KeyHook::Copy copy;
+    copy.mode = spell_gesture_;
+    copy.id = kSpellGestureId;
+    copy.allowed = [exclude = gesture_exclude_] { return gesture_allowed(GetForegroundWindow(), exclude); };
+    const bool ok = key_hook_.set(std::move(bindings), std::move(copy), hwnd_);
     if (!ok) log_line("[hotkey] keyboard hook could not be installed");
     return ok;
 }
@@ -531,6 +549,46 @@ void App::register_hotkey(const std::string& text) {
     notify(loc(L"Hotkey could not be registered", L"Kısayol kaydedilemedi"),
            fmt(loc(L"{} is used by another application (e.g. PowerToys Run).\nChange it with Edit settings → general.hotkey in the tray menu.",
                    L"{} başka bir uygulama tarafından kullanılıyor (ör. PowerToys Run).\nTray menüsünden Ayarları düzenle → general.hotkey ile değiştirin."),
+               hotkey_display(text)),
+           Tray::Balloon::Error);
+}
+
+void App::register_spell_hotkey(const std::string& text) {
+    UnregisterHotKey(hwnd_, kSpellHotkeyId);
+    hook_spell_.clear();
+    spell_hotkey_ok_ = false;
+    spell_hotkey_text_ = text;
+    const auto hk = text.empty() ? std::nullopt : parse_hotkey(text);
+    const auto main = parse_hotkey(hotkey_text_);
+    if (hk && main && *hk == *main) {
+        log_line("[spell] spell.hotkey is the same as general.hotkey, ignored");
+        notify(loc(L"Spell check hotkey", L"Yazım denetimi kısayolu"),
+               fmt(loc(L"{} already opens Kamil (general.hotkey): choose another spell.hotkey.",
+                       L"{} zaten Kamil'i açıyor (general.hotkey): spell.hotkey için başka bir kısayol seç."),
+                   hotkey_display(text)),
+               Tray::Balloon::Warning);
+        update_key_hook();
+        return;
+    }
+    if (!hk) {  // none, or already reported by validation
+        update_key_hook();
+        return;
+    }
+    bool ok = false;
+    if (hk->mods & kModWin) {
+        hook_spell_.push_back({hk->mods, hk->vk, static_cast<WPARAM>(kSpellHotkeyId)});
+        ok = update_key_hook();
+    } else {
+        update_key_hook();
+        ok = RegisterHotKey(hwnd_, kSpellHotkeyId, hk->mods | MOD_NOREPEAT, hk->vk) != FALSE;
+    }
+    if (ok) {
+        spell_hotkey_ok_ = true;
+        return;
+    }
+    log_line("[spell] hotkey " + text + " is taken");
+    notify(loc(L"Hotkey could not be registered", L"Kısayol kaydedilemedi"),
+           fmt(loc(L"{} (spell.hotkey) is used by another application.", L"{} (spell.hotkey) başka bir uygulama tarafından kullanılıyor."),
                hotkey_display(text)),
            Tray::Balloon::Error);
 }
@@ -1432,6 +1490,10 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                     before_show();
                 }
                 launcher_.toggle();
+            } else if (wp == kSpellHotkeyId) {
+                spell_from_hotkey();
+            } else if (wp == kSpellGestureId) {
+                spell_from_gesture(static_cast<DWORD>(lp));
             }
             return 0;
         case WM_KAMIL_SHOW:
@@ -1530,7 +1592,9 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_TIMER:
-            if (wp == kTimerPasteBack) {
+            if (wp == kTimerSpellGesture) {
+                spell_gesture_tick();
+            } else if (wp == kTimerPasteBack) {
                 paste_back_now();
             } else if (wp == kTimerReloadSettings) {
                 KillTimer(hwnd_, kTimerReloadSettings);
