@@ -82,7 +82,7 @@ void LauncherWindow::show_settings(SettingsPage page, const std::string& key) {
 void LauncherWindow::enter_settings(SettingsPage page, const std::string& key) {
     if (mode_ == Mode::Help) leave_help();
     if (mode_ == Mode::Actions || mode_ == Mode::Input) close_actions();
-    type_menu_open_ = false;
+    type_menu_open_ = app_menu_open_ = false;
     if (mode_ != Mode::Settings) {
         saved_query_ = edit_.text();  // show() puts it back if the window closes on the settings page
         edit_.clear();

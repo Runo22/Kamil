@@ -388,7 +388,8 @@ void LauncherWindow::place_window() {
     // The F1 page moves up so it stays inside the work area. Nothing else moves: the search box
     // must not jump while typing (a long list scrolls instead).
     int y = origin_px_.y;
-    if ((mode_ == Mode::Help || mode_ == Mode::Settings) && work_px_.bottom > work_px_.top) {
+    // An open menu taller than the room below also moves the window up (only while it is open).
+    if ((mode_ == Mode::Help || mode_ == Mode::Settings || app_menu_open_ || type_menu_open_) && work_px_.bottom > work_px_.top) {
         const int m = static_cast<int>(std::round(px(margin_)));
         y = std::max(std::min(y, static_cast<int>(work_px_.bottom) - h + m), static_cast<int>(work_px_.top) - m);
     }
@@ -414,6 +415,7 @@ void LauncherWindow::show() {
     }
     type_menu_open_ = false;
     app_menu_open_ = false;
+    app_menu_mouse_ = gear_hover_ = type_button_hover_ = false;
     if (mode_ != Mode::Results) {  // never reopen inside the action panel
         mode_ = Mode::Results;
         ap_ = ActionPanel{};
@@ -472,6 +474,7 @@ void LauncherWindow::hide() {
     alt_held_ = false;
     type_menu_open_ = false;
     app_menu_open_ = false;
+    app_menu_mouse_ = gear_hover_ = type_button_hover_ = false;
     KillTimer(hwnd_, kCaretTimer);
     KillTimer(hwnd_, kAltTimer);
     KillTimer(hwnd_, kMotionTimer);
@@ -613,6 +616,7 @@ void LauncherWindow::reopen_actions(const Item& parent_ref) {
 }
 
 void LauncherWindow::enter_overlay() {
+    app_menu_open_ = type_menu_open_ = false;  // a panel or prompt replaces them
     if (mode_ != Mode::Results) return;
     // The results stay visible behind the panel, but App may rebuild its item list meanwhile:
     // keep copies, not pointers into it.
@@ -782,6 +786,32 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
 
     if (mode_ == Mode::Settings) return settings_key(vk, alt, ctrl, shift);
 
+    if (app_menu_open_) {  // the ⚙ menu takes the arrows, Enter and Esc; other keys close it
+        const auto& entries = app_menu_entries();
+        const int n = static_cast<int>(entries.size());
+        switch (vk) {
+            case VK_UP:
+            case VK_DOWN: {
+                const int step = vk == VK_UP ? -1 : 1;
+                int i = app_menu_sel_ < 0 ? (step > 0 ? -1 : n) : app_menu_sel_;
+                do i = (i + step + n) % n;
+                while (!*entries[static_cast<size_t>(i)].id);
+                app_menu_sel_ = i;
+                render();
+                return true;
+            }
+            case VK_RETURN:
+                if (app_menu_sel_ >= 0) run_app_menu(app_menu_sel_);
+                else set_app_menu(false);
+                return true;
+            case VK_ESCAPE:
+                set_app_menu(false);
+                return true;
+            default:
+                set_app_menu(false);
+                break;
+        }
+    }
     // The user's command shortcuts (settings.yaml → commands: hotkey) work only here, in the window.
     if (cb_.command_hotkey && mode_ == Mode::Results && vk != VK_CONTROL && vk != VK_MENU && vk != VK_SHIFT && vk != VK_LWIN && vk != VK_RWIN) {
         uint32_t mods = 0;
@@ -822,31 +852,6 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
         return false;
     }
 
-    if (app_menu_open_) {  // the ⚙ menu takes the arrows, Enter and Esc; other keys close it
-        const auto& entries = app_menu_entries();
-        const int n = static_cast<int>(entries.size());
-        switch (vk) {
-            case VK_UP:
-            case VK_DOWN: {
-                const int step = vk == VK_UP ? -1 : 1;
-                int i = app_menu_sel_ < 0 ? (step > 0 ? -1 : n) : app_menu_sel_;
-                do i = (i + step + n) % n;
-                while (!*entries[static_cast<size_t>(i)].id);
-                app_menu_sel_ = i;
-                render();
-                return true;
-            }
-            case VK_RETURN:
-                if (app_menu_sel_ >= 0) run_app_menu(app_menu_sel_);
-                return true;
-            case VK_ESCAPE:
-                set_app_menu(false);
-                return true;
-            default:
-                set_app_menu(false);
-                break;
-        }
-    }
     if (type_menu_open_) {  // the menu takes the arrows, Enter and Esc; other keys close it
         switch (vk) {
             case VK_UP:
@@ -1110,6 +1115,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 type_menu_hover_ = menu_row;
                 gear_hover_ = on_gear;
                 if (app_row >= 0) app_menu_sel_ = app_row;  // the mouse and the arrows share one highlight
+                app_menu_mouse_ = app_row >= 0;
                 render();
             }
             if (type_menu_open_ || app_menu_open_) return 0;  // the list under the menu keeps its selection
@@ -1135,7 +1141,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_SETCURSOR:
             if (LOWORD(lp) == HTCLIENT && (hover_hint_ >= 0 || type_button_hover_ || type_menu_hover_ >= 0 || gear_hover_ ||
-                                           (app_menu_open_ && app_menu_sel_ >= 0) || (mode_ == Mode::Settings && st_.hand))) {
+                                           app_menu_mouse_ || (mode_ == Mode::Settings && st_.hand))) {
                 SetCursor(LoadCursorW(nullptr, IDC_HAND));
                 return TRUE;
             }
@@ -1160,7 +1166,6 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (on_type_button(GET_X_LPARAM(lp), GET_Y_LPARAM(lp))) {
                 if (mode_ == Mode::Actions) close_actions();
-                app_menu_open_ = false;
                 set_type_menu(!type_menu_open_);
                 return 0;
             }
@@ -1189,6 +1194,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_MOUSEWHEEL:
+            if (app_menu_open_ || type_menu_open_) return 0;  // the list under a menu stays put
             if (mode_ == Mode::Settings) {
                 settings_wheel(GET_WHEEL_DELTA_WPARAM(wp));
                 return 0;
@@ -1866,6 +1872,7 @@ void LauncherWindow::set_app_menu(bool open) {
     if (open == app_menu_open_) return;
     app_menu_open_ = open;
     app_menu_sel_ = -1;
+    app_menu_mouse_ = false;
     if (open) type_menu_open_ = false;
     layout();
     if (visible()) {
@@ -2315,6 +2322,7 @@ void LauncherWindow::enter_help() {
     if (mode_ == Mode::Actions) close_actions();
     type_menu_open_ = false;
     app_menu_open_ = false;
+    app_menu_mouse_ = gear_hover_ = type_button_hover_ = false;
     const Item* item = selected_ < hits_.size() ? hits_[selected_].item : nullptr;
     help_blocks_ = build_help(item);
     help_item_title_ = item ? item->title : std::wstring();

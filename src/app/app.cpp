@@ -206,7 +206,14 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
         settings_undo_.clear();
     };
     cb.setting_undo = [this] { undo_setting(); };
-    cb.run_command = [this](const std::wstring& id) { run_command(id); };
+    cb.run_command = [this](const std::wstring& id) {  // the ⚙ menu: as the same command from the list
+        if (id == L"settings-page") {
+            open_settings();
+            return;
+        }
+        launcher_.hide();  // an editor, the console or the log opens in front
+        run_command(id);
+    };
     if (!launcher_.create(instance_, std::move(cb))) {
         MessageBoxW(nullptr, loc(L"The search window could not be created (Direct2D/DirectComposition).",
                                  L"Arama penceresi oluşturulamadı (Direct2D/DirectComposition)."),
@@ -1459,6 +1466,7 @@ void App::show_tray_menu(POINT at) {
     const UINT cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, at.x, at.y, hwnd_, nullptr);
     PostMessageW(hwnd_, WM_NULL, 0, 0);
     DestroyMenu(menu);
+    use_default_menus(hwnd_);  // the spell window's menus keep their own look
 
     switch (cmd) {
         case IDM_SHOW: launcher_.show(); break;

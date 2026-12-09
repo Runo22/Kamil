@@ -19,5 +19,6 @@ bool is_windows11();
 // exports (SetPreferredAppMode, AllowDarkModeForWindow, FlushMenuThemes) as Explorer does; does
 // nothing where they are missing.
 void use_dark_menus(::HWND__* owner, bool dark);
+void use_default_menus(::HWND__* owner);  // undoes use_dark_menus
 
 }  // namespace kamil

@@ -13,20 +13,26 @@ bool read_dword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD* out)
 }
 }  // namespace
 
-void use_dark_menus(HWND owner, bool dark) {
+namespace {
+// mode: 0 default, 1 allow dark, 2 force dark, 3 force light (SetPreferredAppMode, ordinal 135).
+void set_menu_mode(HWND owner, int mode) {
     static HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!ux) return;
-    using SetMode = int(WINAPI*)(int);         // 135: 0 default, 1 allow dark, 2 force dark, 3 force light
+    using SetMode = int(WINAPI*)(int);
     using AllowWindow = BOOL(WINAPI*)(HWND, BOOL);  // 133
-    using Flush = void(WINAPI*)();             // 136
+    using Flush = void(WINAPI*)();                  // 136
     static const auto set_mode = reinterpret_cast<SetMode>(reinterpret_cast<void*>(GetProcAddress(ux, MAKEINTRESOURCEA(135))));
     static const auto allow = reinterpret_cast<AllowWindow>(reinterpret_cast<void*>(GetProcAddress(ux, MAKEINTRESOURCEA(133))));
     static const auto flush = reinterpret_cast<Flush>(reinterpret_cast<void*>(GetProcAddress(ux, MAKEINTRESOURCEA(136))));
     if (!set_mode || !flush) return;
-    set_mode(dark ? 2 : 3);
-    if (allow && owner) allow(owner, dark ? TRUE : FALSE);
+    set_mode(mode);
+    if (allow && owner) allow(owner, mode == 2 ? TRUE : FALSE);
     flush();
 }
+}  // namespace
+
+void use_dark_menus(HWND owner, bool dark) { set_menu_mode(owner, dark ? 2 : 3); }
+void use_default_menus(HWND owner) { set_menu_mode(owner, 0); }
 
 SystemTheme read_system_theme() {
     SystemTheme t;

@@ -451,6 +451,7 @@ private:
     bool app_menu_open_ = false;
     int app_menu_sel_ = -1;      // highlighted command (keyboard or mouse); -1: none
     bool gear_hover_ = false;
+    bool app_menu_mouse_ = false;  // the mouse is on one of its commands (hand cursor)
     D2D1_RECT_F gear_button_{};  // DIPs, as last drawn (empty when hidden)
     D2D1_RECT_F app_menu_{};     // DIPs, computed by layout()
     bool type_menu_open_ = false;
