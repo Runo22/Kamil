@@ -748,8 +748,9 @@ Sürüm, en yakın `vX.Y.Z` git tag'inden gelir; dördüncü sayı o tag'den son
 | `v1.2.0` | Yer imleri, klasörde gezinme, Conan, git eylemleri, ikonlar |
 | `v1.3.0` | Yazım denetimi, Kamil: Yardım |
 | `v2.0.0` | UI v2 |
+| `v2.1.0` | Ayarlar sayfası (kısayol yakalama, Ctrl+Z, listeler), ⚙ menüsü, Kamil'in kendi bildirim kartları, uzak bağlantılar, Ctrl+C ile yazım denetimi, yeni ikon, hareketler |
 
-Yeni sürüm: `git tag -a v2.1.0 -m "..."` ve `git push origin v2.1.0`. Ara commit'ler için tag gerekmez.
+Yeni sürüm: `git tag -a v2.2.0 -m "..."` ve `git push origin v2.2.0`. Ara commit'ler için tag gerekmez.
 
 **Başka bir bilgisayarda (internetsiz) derlerken** tag'leri de getir: `git pull --tags` ya da `git fetch --tags`.
 Sadece yerel git okunur, ağ gerekmez. Tag bulunamazsa (tag'siz ya da sığ klon, `.git` yok) CMake uyarı verir
