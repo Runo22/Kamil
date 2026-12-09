@@ -117,6 +117,7 @@ if(WIN32)
         src/ui/spell_window.cpp
         src/ui/toast_window.cpp
         src/ui/launcher_window.cpp
+        src/ui/launcher_settings.cpp
         src/ui/renderer.cpp
         res/kamil.rc
     )

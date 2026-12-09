@@ -16,76 +16,11 @@
 #include "core/text.h"
 #include "platform/system_theme.h"
 #include "ui/fluent_geometry.h"
+#include "ui/launcher_common.h"
 
 namespace kamil {
 
-namespace {
-
-constexpr UINT_PTR kCaretTimer = 1;
-// Alt hints appear only when Alt is held a moment: a quick Alt+B must not flash them.
-constexpr UINT_PTR kAltTimer = 2;
-constexpr UINT kAltDelayMs = 200;
-// Frames of the small animations (selection glide, action panel): rounded up to the system timer.
-constexpr UINT_PTR kMotionTimer = 3;
-constexpr UINT kFrameMs = 10;
-constexpr double kGlideMs = 110, kPanelInMs = 150;
-constexpr float kPanelRise = 8.f;
-
-double now_ms() {
-    using namespace std::chrono;
-    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
-}
-double ease_out(double t) { return 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t); }
-
-D2D1_COLOR_F rgb(uint32_t rgb, float a = 1.f) {
-    return D2D1::ColorF(static_cast<float>((rgb >> 16) & 0xFF) / 255.f, static_cast<float>((rgb >> 8) & 0xFF) / 255.f,
-                        static_cast<float>(rgb & 0xFF) / 255.f, a);
-}
-
-D2D1_COLOR_F mix(D2D1_COLOR_F a, D2D1_COLOR_F b, float t) {
-    return D2D1::ColorF(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t);
-}
-
-D2D1_COLOR_F with_alpha(D2D1_COLOR_F c, float a) {
-    c.a = a;
-    return c;
-}
-
-bool parse_hex_color(const std::string& s, uint32_t* out) {
-    if (s.size() != 7 && s.size() != 4 && s.size() != 9) return false;
-    if (s[0] != '#') return false;
-    auto hex = [](char c) -> int {
-        if (c >= '0' && c <= '9') return c - '0';
-        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-        return -1;
-    };
-    uint32_t v = 0;
-    if (s.size() == 4) {
-        for (int i = 1; i <= 3; ++i) {
-            const int h = hex(s[i]);
-            if (h < 0) return false;
-            v = (v << 8) | static_cast<uint32_t>(h * 17);
-        }
-    } else {
-        for (int i = 1; i <= 6; ++i) {
-            const int h = hex(s[i]);
-            if (h < 0) return false;
-            v = (v << 4) | static_cast<uint32_t>(h);
-        }
-    }
-    *out = v;
-    return true;
-}
-
-bool key_down(int vk) { return (GetKeyState(vk) & 0x8000) != 0; }
-
-const wchar_t* font_family() {
-    static const wchar_t* family = is_windows11() ? L"Segoe UI Variable Text" : L"Segoe UI";
-    return family;
-}
-
-}  // namespace
+using namespace lw;
 
 namespace {
 
@@ -100,19 +35,6 @@ const wchar_t* kind_label(ItemKind kind) {
         case ItemKind::Conversion: return loc(L"Conversion", L"Dönüşüm");
     }
     return L"";
-}
-
-float text_width(IDWriteTextLayout* tl) {
-    DWRITE_TEXT_METRICS m{};
-    if (tl) tl->GetMetrics(&m);
-    return m.widthIncludingTrailingWhitespace;
-}
-
-float baseline_of(IDWriteTextLayout* tl) {
-    DWRITE_LINE_METRICS lm{};
-    UINT32 count = 0;
-    if (tl && SUCCEEDED(tl->GetLineMetrics(&lm, 1, &count)) && count) return lm.baseline;
-    return 0.f;
 }
 
 }  // namespace
@@ -225,6 +147,7 @@ void LauncherWindow::update_palette() {
     pal_.caret = pal_.text;
     pal_.text_selection = with_alpha(accent, 0.40f);
     pal_.accent_tint = with_alpha(accent, dark_ ? 0.20f : 0.12f);
+    pal_.accent = accent;
 }
 
 void LauncherWindow::create_text_formats() {
@@ -318,6 +241,7 @@ void LauncherWindow::create_text_formats() {
         fmt_title_->SetTrimming(&trimming, ellipsis_title_.Get());
     if (fmt_subtitle_ && SUCCEEDED(dw->CreateEllipsisTrimmingSign(fmt_subtitle_.Get(), &ellipsis_subtitle_)))
         fmt_subtitle_->SetTrimming(&trimming, ellipsis_subtitle_.Get());
+    settings_formats();
 }
 
 void LauncherWindow::update_dpi(float dpi) {
@@ -333,59 +257,6 @@ void LauncherWindow::clear_icons() {
     icons_.clear();
     icon_pending_.clear();
 }
-
-namespace {
-
-// Lays out section headings and rows one below the other; returns the total height.
-float build_list(size_t count, const std::vector<ListSection>& sections, float row_h, float first_section_h, float section_h,
-                 std::vector<LauncherEntry>& entries, std::vector<size_t>& row_entry, float first_row_h = 0.f) {
-    entries.clear();
-    row_entry.assign(count, 0);
-    float y = 0;
-    size_t next = 0;  // sections are ordered by `first`
-    for (size_t i = 0; i < count; ++i) {
-        while (next < sections.size() && sections[next].first <= i) {
-            if (sections[next].first == i) {
-                const float h = entries.empty() ? first_section_h : section_h;
-                entries.push_back(LauncherEntry{-1, static_cast<int>(next), y, h});
-                y += h;
-            }
-            ++next;
-        }
-        row_entry[i] = entries.size();
-        const float h = i == 0 && first_row_h > 0.f ? first_row_h : row_h;  // the conversion card is taller
-        entries.push_back(LauncherEntry{static_cast<int>(i), -1, y, h});
-        y += h;
-    }
-    return y;
-}
-
-// Scrolls so that row `selected` (and the heading right above it) is visible.
-void scroll_into_view(const std::vector<LauncherEntry>& entries, const std::vector<size_t>& row_entry, size_t selected, float view_h,
-                      float content_h, float* scroll_y) {
-    if (selected >= row_entry.size() || view_h <= 0) return;
-    const size_t ei = row_entry[selected];
-    const LauncherEntry& e = entries[ei];
-    float top = e.y;
-    if (ei > 0 && entries[ei - 1].section >= 0) top = entries[ei - 1].y;
-    if (top < *scroll_y) *scroll_y = top;
-    if (e.y + e.h > *scroll_y + view_h) *scroll_y = e.y + e.h - view_h;
-    *scroll_y = std::clamp(*scroll_y, 0.f, std::max(0.f, content_h - view_h));
-}
-
-size_t first_visible(const std::vector<LauncherEntry>& entries, float scroll_y) {
-    for (const auto& e : entries)
-        if (e.hit >= 0 && e.y >= scroll_y - 0.5f) return static_cast<size_t>(e.hit);
-    return 0;
-}
-
-int entry_at(const std::vector<LauncherEntry>& entries, float content_y) {
-    for (const auto& e : entries)
-        if (e.hit >= 0 && content_y >= e.y && content_y < e.y + e.h) return e.hit;
-    return -1;
-}
-
-}  // namespace
 
 void LauncherWindow::layout() {
     sel_glide_.valid = false;  // new rows: the selection box starts where it belongs
@@ -422,6 +293,10 @@ void LauncherWindow::layout() {
         help_compact_ = work_px_.bottom > work_px_.top && input_h_ + 1.f + help_height(help_blocks_) + footer_h_ > avail;
         panel_h_ = input_h_ + 1.f + help_height(help_blocks_, 0, help_compact_) + footer_h_;
     }
+    if (mode_ == Mode::Settings) {
+        const float avail = work_px_.bottom > work_px_.top ? static_cast<float>(work_px_.bottom - work_px_.top) / px(1.f) - 8.f : 0.f;
+        settings_layout(avail);
+    }
 
     // Floating action panel: 360 wide above the footer, its search field at the bottom. The window
     // grows to fit it (a short result list must not cut it off).
@@ -456,7 +331,8 @@ void LauncherWindow::layout() {
     const float help_max = help_height(help_blocks_.empty() ? no_blocks : help_blocks_, 8) +
                            (help_blocks_.empty() ? help_height(const_cast<LauncherWindow*>(this)->build_help(nullptr)) : 0.f);
     const float max_h =
-        std::max({input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max, input_h_ + 4.f + menu_h, input_h_ + 1.f + help_max}) +
+        std::max({input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max, input_h_ + 4.f + menu_h, input_h_ + 1.f + help_max,
+                  mode_ == Mode::Settings ? panel_h_ - footer_h_ : 0.f, input_h_ + 1.f + 2.f * pad_ + 7.f * std::round(s(54.f)) + 1.5f * std::round(s(36.f)) + std::round(s(72.f))}) +
         footer_h_;
     renderer_.ensure_size(static_cast<UINT>(std::ceil(px(static_cast<float>(style_.width) + 170.f + 2 * margin_))),
                           static_cast<UINT>(std::ceil(px(max_h + 2 * margin_))));
@@ -476,7 +352,7 @@ void LauncherWindow::place_window() {
     // The F1 page moves up so it stays inside the work area. Nothing else moves: the search box
     // must not jump while typing (a long list scrolls instead).
     int y = origin_px_.y;
-    if (mode_ == Mode::Help && work_px_.bottom > work_px_.top) {
+    if ((mode_ == Mode::Help || mode_ == Mode::Settings) && work_px_.bottom > work_px_.top) {
         const int m = static_cast<int>(std::round(px(margin_)));
         y = std::max(std::min(y, static_cast<int>(work_px_.bottom) - h + m), static_cast<int>(work_px_.top) - m);
     }
@@ -550,6 +426,8 @@ void LauncherWindow::show() {
 
 void LauncherWindow::hide() {
     if (!hwnd_) return;
+    settings_flush();  // a number still being stepped is saved
+    st_.mouse_in = false;
     alt_held_ = false;
     type_menu_open_ = false;
     KillTimer(hwnd_, kCaretTimer);
@@ -820,6 +698,10 @@ void LauncherWindow::complete() {
 void LauncherWindow::on_char(wchar_t ch) {
     if (ch < 0x20 || ch == 0x7F) return;  // control characters are handled in on_key
     if (key_down(VK_CONTROL) && !key_down(VK_MENU)) return;  // Ctrl+letter shortcuts (AltGr = Ctrl+Alt is text)
+    if (mode_ == Mode::Settings) {
+        settings_char(ch);
+        return;
+    }
     if (mode_ == Mode::Help) leave_help();  // typing on the F1 page goes back to the search
     // '\' at the end of the search steps into the selected folder (its contents are listed).
     if (ch == L'\\' && mode_ == Mode::Results && cb_.step_into && selected_ < hits_.size() && !edit_.has_selection() &&
@@ -855,6 +737,8 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
         if (alt && vk != VK_MENU) leave_help();  // Alt+B, Alt+1 ... act on the results
         else if (!(ctrl && vk != VK_CONTROL)) return vk != VK_SHIFT && vk != VK_CONTROL && vk != VK_MENU;
     }
+
+    if (mode_ == Mode::Settings) return settings_key(vk, alt, ctrl, shift);
 
     // The user's command shortcuts (settings.yaml → commands: hotkey) work only here, in the window.
     if (cb_.command_hotkey && mode_ == Mode::Results && vk != VK_CONTROL && vk != VK_MENU && vk != VK_SHIFT && vk != VK_LWIN && vk != VK_RWIN) {
@@ -992,6 +876,8 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
     if (ctrl) {
         // Ctrl+I: on a Turkish Q keyboard the key that types "i" is not VK 'I' (that one types "ı").
         if (vk != 'I' && towlower(static_cast<wchar_t>(MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_CHAR) & 0xFFFF)) == L'i') vk = 'I';
+        // Ctrl+, : the key that types "," (on Turkish Q it is not VK_OEM_COMMA everywhere).
+        if (vk != VK_OEM_COMMA && (MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_CHAR) & 0xFFFF) == L',') vk = VK_OEM_COMMA;
         switch (vk) {
             case 'A':
                 edit.select_all();
@@ -1021,6 +907,9 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
             case 'I':
                 toggle_preview();
                 return true;
+            case VK_OEM_COMMA:  // Ctrl+, : settings, as in VS Code and most apps
+                if (cb_.open_settings) cb_.open_settings();
+                return true;
             case 'K':
                 if (mode_ == Mode::Results || mode_ == Mode::Help) {
                     leave_help();
@@ -1041,7 +930,7 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
 }
 
 int LauncherWindow::row_at(int x_px, int y_px) const {
-    if (mode_ == Mode::Help) return -1;
+    if (mode_ == Mode::Help || mode_ == Mode::Settings) return -1;
     const float x = static_cast<float>(x_px) * 96.f / dpi_ - margin_;
     const float y = static_cast<float>(y_px) * 96.f / dpi_ - margin_;
     if (x < 0 || x > list_w_) return -1;
@@ -1121,6 +1010,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 KillTimer(hwnd_, kMotionTimer);
                 render();  // sets it again while something still moves
             }
+            if (wp == kSettingsSendTimer) settings_flush();
             return 0;
         case WM_MOUSEMOVE: {
             POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -1129,6 +1019,15 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             if (!hover_armed_) {  // ignore the cursor that happens to be over the window when it opens
                 if (std::abs(screen.x - last_mouse_.x) + std::abs(screen.y - last_mouse_.y) < 4) return 0;
                 hover_armed_ = true;
+            }
+            if (mode_ == Mode::Settings) {
+                const int hint = hint_at(p.x, p.y);
+                if (hint != hover_hint_) {
+                    hover_hint_ = hint;
+                    render();
+                }
+                settings_mouse_move(p.x, p.y);
+                return 0;
             }
             const bool on_button = on_type_button(p.x, p.y);
             const int menu_row = type_menu_row_at(p.x, p.y);
@@ -1159,7 +1058,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_SETCURSOR:
-            if (LOWORD(lp) == HTCLIENT && (hover_hint_ >= 0 || type_button_hover_ || type_menu_hover_ >= 0)) {
+            if (LOWORD(lp) == HTCLIENT && (hover_hint_ >= 0 || type_button_hover_ || type_menu_hover_ >= 0 || (mode_ == Mode::Settings && st_.hand))) {
                 SetCursor(LoadCursorW(nullptr, IDC_HAND));
                 return TRUE;
             }
@@ -1187,6 +1086,10 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             const int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            if (mode_ == Mode::Settings) {
+                settings_click(x, y);
+                return 0;
+            }
             if (mode_ == Mode::Actions) {
                 if (const int row = panel_row_at(x, y); row >= 0) activate(static_cast<size_t>(row), LaunchMode::Normal);
                 else if (!in_panel(x, y)) close_actions();  // a click beside the panel closes it
@@ -1197,6 +1100,10 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_MOUSEWHEEL:
+            if (mode_ == Mode::Settings) {
+                settings_wheel(GET_WHEEL_DELTA_WPARAM(wp));
+                return 0;
+            }
             move_selection(GET_WHEEL_DELTA_WPARAM(wp) > 0 ? -1 : 1);
             return 0;
         case WM_DPICHANGED:
@@ -1322,7 +1229,11 @@ void LauncherWindow::render() {
     // Leading icon (22 DIP box): a magnifier; on the F1 page a back arrow and the page title
     // (typing there goes back to the search).
     const bool help = mode_ == Mode::Help;
-    if (help) {
+    if (mode_ == Mode::Settings && fmt_rail_glyph_) {  // a gear: the search box searches the settings
+        brush->SetColor(pal_.text_tertiary);
+        const float lx = x0 + 18.f, cy = y0 + input_h_ / 2.f;
+        dc->DrawText(L"\uE713", 1, fmt_rail_glyph_.Get(), D2D1::RectF(lx - 1.f, cy - 12.f, lx + 21.f, cy + 12.f), brush.Get());
+    } else if (help) {
         const float lx = x0 + 18.f, cy = y0 + input_h_ / 2.f;
         brush->SetColor(pal_.text_secondary);
         dc->DrawLine(D2D1::Point2F(lx + 3.f, cy), D2D1::Point2F(lx + 19.f, cy), brush.Get(), 1.8f, round_cap());
@@ -1338,7 +1249,7 @@ void LauncherWindow::render() {
     }
     const float text_x = x0 + 52.f;
     float header_right = x0 + panel_w_ - 12.f;  // right end of the header's own controls
-    if (mode_ != Mode::Input && mode_ != Mode::Help) header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
+    if (mode_ != Mode::Input && mode_ != Mode::Help && mode_ != Mode::Settings) header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
     else type_button_ = {};
     // Context hint at the right: "Complete [Tab]" / "Browse [\]".
     std::vector<std::wstring> hint_keys;
@@ -1362,9 +1273,10 @@ void LauncherWindow::render() {
     {
         // In Input mode the search box edits the prompt's text; with the action panel open it
         // shows the search behind the panel (the panel has its own filter field).
-        const std::wstring hint = mode_ == Mode::Input ? placeholder_
-                                                       : std::wstring(loc(L"Search apps, projects, files or commands…",
-                                                                          L"Uygulama, proje, dosya veya komut ara…"));
+        const std::wstring hint = mode_ == Mode::Input      ? placeholder_
+                                  : mode_ == Mode::Settings ? std::wstring(loc(L"Search settings…", L"Ayarlarda ara…"))
+                                                            : std::wstring(loc(L"Search apps, projects, files or commands…",
+                                                                               L"Uygulama, proje, dosya veya komut ara…"));
         if (help) {
             const std::wstring title = loc(L"Shortcuts", L"Kısayollar");
             ComPtr<IDWriteTextLayout> tl;
@@ -1377,7 +1289,7 @@ void LauncherWindow::render() {
             }
         } else {
             draw_line_edit(dc, brush.Get(), edit_, &input_scroll_, fmt_input_.Get(), D2D1::RectF(text_x, y0, text_x + text_w, y0 + input_h_),
-                           hint, mode_ != Mode::Actions);
+                           hint, mode_ != Mode::Actions && !(mode_ == Mode::Settings && st_.editing));
         }
     }
 
@@ -1391,8 +1303,14 @@ void LauncherWindow::render() {
         dc->FillRectangle(D2D1::RectF(x0 + 1.f, y0 + input_h_, x0 + panel_w_ - 1.f, y0 + input_h_ + 1.f), brush.Get());
         draw_help(dc, y0 + input_h_ + 1.f);
     }
+    const bool page = mode_ == Mode::Help || mode_ == Mode::Settings;  // drawn in place of the results
+    if (mode_ == Mode::Settings) {
+        brush->SetColor(pal_.divider);
+        dc->FillRectangle(D2D1::RectF(x0 + 1.f, y0 + input_h_, x0 + panel_w_ - 1.f, y0 + input_h_ + 1.f), brush.Get());
+        draw_settings(dc, y0 + input_h_ + 1.f, y0 + panel_h_ - footer_h_, frame_now, &moving);
+    }
     const float list_top = y0 + input_h_ + 1.f + pad_;
-    if (mode_ != Mode::Help && empty_notice() && fmt_title_ && dw) {
+    if (!page && empty_notice() && fmt_title_ && dw) {
         std::wstring msg = loc(L"No results", L"Sonuç yok");
         if (type_filter_ != TypeFilter::All)
             msg += fmt(loc(L"  ·  filter: {} (Ctrl+P changes it)", L"  ·  filtre: {} (Ctrl+P ile değiştir)"), type_filter_name(type_filter_));
@@ -1405,7 +1323,7 @@ void LauncherWindow::render() {
             dc->DrawTextLayout(D2D1::Point2F(text_x, list_top + (row_h_ - m.height) / 2.f), tl.Get(), brush.Get());
         }
     }
-    if (mode_ != Mode::Help && !entries_.empty()) {
+    if (!page && !entries_.empty()) {
         dc->PushAxisAlignedClip(D2D1::RectF(x0, list_top, x0 + list_w_, list_top + view_h_), D2D1_ANTIALIAS_MODE_ALIASED);
         // The selection box, drawn under the rows so it can glide from the previous row.
         glide_drawn_ = false;
@@ -1441,7 +1359,7 @@ void LauncherWindow::render() {
             if (fade) dc->FillRectangle(D2D1::RectF(x0 + 1.f, top, x0 + list_w_ - 1.f, bottom), fade.Get());
         }
     }
-    if (preview_on_ && mode_ != Mode::Help) {
+    if (preview_on_ && !page) {
         brush->SetColor(pal_.divider);
         dc->FillRectangle(D2D1::RectF(x0 + list_w_, y0 + input_h_ + 1.f, x0 + list_w_ + 1.f, y0 + panel_h_ - footer_h_), brush.Get());
         draw_preview(dc, y0 + input_h_ + 1.f, y0 + panel_h_ - footer_h_);
@@ -2489,7 +2407,10 @@ int LauncherWindow::hint_at(int x_px, int y_px) const {
 void LauncherWindow::run_hint(const FooterHint& hint) {
     switch (hint.action) {
         case FooterHint::Do::Activate:
-            if (mode_ == Mode::Actions) activate(ap_.selected, LaunchMode::Normal);
+            if (mode_ == Mode::Settings) {
+                if (st_.editing) settings_commit_edit();
+                else settings_activate();
+            } else if (mode_ == Mode::Actions) activate(ap_.selected, LaunchMode::Normal);
             else if (selected_ < hits_.size() || mode_ == Mode::Input) activate(selected_, LaunchMode::Normal);
             break;
         case FooterHint::Do::Actions:
@@ -2649,6 +2570,7 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
         }
         if (mode_ == Mode::Input)
             footer_.hints = {{L"Enter", loc(L"Save", L"Kaydet"), Do::Activate}, {L"Esc", loc(L"Cancel", L"İptal"), Do::Back}};
+        if (mode_ == Mode::Settings) settings_footer();
     }
     clickables_.clear();
     IDWriteFactory* dw = renderer_.dwrite();

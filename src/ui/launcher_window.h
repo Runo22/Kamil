@@ -117,6 +117,43 @@ struct LauncherEntry {
     float y = 0, h = 0;
 };
 
+// Settings page (Kamil: Settings), drawn in place of the results. App builds it from the schema;
+// the launcher draws a control per row, animates it and reports what the user changed. It knows
+// nothing about settings.yaml.
+struct SettingRow {
+    enum class Control {
+        Toggle,  // on / off switch
+        Choice,  // segmented control (a cycler when the labels do not fit)
+        Number,  // − value +
+        Color,   // "auto" and colour swatches
+        Text,    // a value typed in place: hotkeys, paths, commands
+        File,    // lists and objects: opened in settings.yaml
+    };
+    std::string key;                    // "appearance.theme"
+    size_t section = 0;                 // index into SettingsPage::sections
+    std::wstring title, description;
+    Control control = Control::Text;
+    bool on = false;                    // Toggle
+    std::vector<std::wstring> choices;  // Choice: labels; Color: "auto" first, then "#rrggbb"
+    size_t choice = 0;                  // Choice, Color
+    int64_t number = 0, min = 0, max = 0, step = 1;  // Number
+    std::wstring text;                  // Text: the value as written; File: a summary ("3 entries")
+    std::wstring placeholder;           // Text: shown dimmed when the value is empty ("found automatically")
+    bool keycaps = false;               // Text: a hotkey, drawn as key caps ("Alt" "Space")
+    std::wstring default_text;          // the default as shown ("Auto", "750", "Alt+Space")
+    bool modified = false;              // differs from the default: a dot before the title
+    std::wstring note;                  // when a change takes effect, if not at once ("after a restart")
+    std::wstring error;                 // why the last typed value was rejected
+};
+struct SettingsSection {
+    std::wstring title;
+    wchar_t glyph = 0;  // Segoe MDL2 Assets
+};
+struct SettingsPage {
+    std::vector<SettingsSection> sections;
+    std::vector<SettingRow> rows;  // ordered by section
+};
+
 struct Footer {
     std::wstring left;               // context: git branch and preset, or the running job
     std::vector<FooterHint> hints;   // most important first; trailing ones are dropped when space runs out
@@ -155,6 +192,18 @@ public:
         std::function<void(bool on)> preview_toggled;
         // F1 page: the user's command keys (settings.yaml → commands: hotkey), label and key caps.
         std::function<std::vector<std::pair<std::wstring, std::vector<std::wstring>>>()> user_shortcuts;
+        // Settings page: the user changed a value (`row` holds the new state), reset one to its
+        // default, or wants settings.yaml at a setting ("" = the top of the file). App answers a
+        // change with update_settings().
+        std::function<void(const SettingRow& row)> setting_changed;
+        std::function<void(const std::string& key)> setting_reset;
+        std::function<void(const std::string& key)> setting_open;
+        // Settings page closed (Esc): App puts the results back.
+        std::function<void()> settings_closed;
+        // Ctrl+, : open the settings page.
+        std::function<void()> open_settings;
+        // The user closed the edit box of a refused value: App forgets that error.
+        std::function<void(const std::string& key)> setting_error_seen;
     };
 
     bool create(HINSTANCE instance, Callbacks callbacks);
@@ -198,9 +247,15 @@ public:
                 std::function<void(const std::wstring&)> done);
     void refresh_footer();  // re-query the footer (e.g. git status arrived)
 
+    // Settings page in place of the results (opens the window if needed); `key` is selected.
+    void show_settings(SettingsPage page, const std::string& key = {});
+    // A new page after a change or a reload of settings.yaml; the selection and scroll stay.
+    void update_settings(SettingsPage page);
+    bool in_settings() const { return mode_ == Mode::Settings && visible(); }
+
 private:
     struct Palette {
-        D2D1_COLOR_F surface, raised, border, accent_tint, text, text_secondary, text_tertiary, text_path, red, divider, selection, hover, fill, accent_text, caret,
+        D2D1_COLOR_F surface, raised, border, accent, accent_tint, text, text_secondary, text_tertiary, text_path, red, divider, selection, hover, fill, accent_text, caret,
             text_selection, green, orange;
         float shadow_alpha;
     };
@@ -213,7 +268,7 @@ private:
         bool pale = false;  // mostly white (generic document): a tile in the light theme, dimmed in the dark
     };
 
-    enum class Mode { Results, Actions, Input, Help };  // Help: the F1 key list in place of the results
+    enum class Mode { Results, Actions, Input, Help, Settings };  // Help: the F1 key list; Settings: the settings page
 
     static LRESULT CALLBACK wndproc(HWND, UINT, WPARAM, LPARAM);
     void open_actions();
@@ -414,6 +469,87 @@ private:
     bool logo_dark_ = true;
     ID2D1Bitmap1* app_logo(UINT size_px);
     std::unordered_set<std::wstring> icon_pending_;
+
+    // ---- Settings page (launcher_settings.cpp)
+    struct Motion {  // one animated value: from -> to, eased over `ms`
+        float from = 0, to = 0;
+        double start = 0;
+        float at(double now, double ms, bool* moving) const;
+        void go(float target, double now, double ms, bool animate);  // starts from where it is now
+    };
+    struct SettingHit {  // a clickable part as last drawn (DIPs, window coordinates)
+        enum class Part { Rail, Row, Toggle, Segment, Prev, Next, Minus, Plus, Swatch, Value, Open, Reset };
+        D2D1_RECT_F rect{};
+        Part part = Part::Row;
+        size_t index = 0;  // Rail: section; others: index into st_.rows
+        size_t value = 0;  // Segment, Swatch: the choice
+    };
+    struct Roll {  // a value that changes rolls: the old text slides out, the new one in
+        std::wstring shown, old_text;
+        int64_t shown_value = 0;
+        int dir = 0;  // +1: the new value comes from below / the right
+        double start = 0;
+    };
+    struct SettingsState {
+        SettingsPage page;
+        std::vector<size_t> rows;            // shown: indexes into page.rows (all, or the search matches)
+        std::vector<ListSection> headings;   // section headings; `first` indexes `rows`
+        std::vector<size_t> heading_section; // section of each heading
+        std::vector<size_t> section_counts;  // matches per section while searching
+        std::vector<LauncherEntry> entries;       // as drawn: base_entries plus the grown rows
+        std::vector<LauncherEntry> base_entries;  // every row one line high
+        float base_content_h = 0;
+        std::unordered_map<std::string, Motion> grow;  // per key: extra height while its description wraps
+        std::vector<size_t> row_entry;
+        size_t selected = 0;                 // index into `rows`
+        int hover = -1;                      // row under the mouse
+        int rail_hover = -1;
+        Motion scroll;                       // scroll position glides to its target
+        float content_h = 0, view_h = 0, row_h = 52, heading_h = 34, rail_w = 180, strip_h = 72;
+        bool editing = false;                // a Text / Number row's value is being typed
+        LineEdit edit;
+        float edit_scroll = 0;
+        std::unordered_map<std::string, Motion> knobs;  // per key: toggle 0..1, choice / swatch position
+        std::unordered_map<std::string, Roll> rolls;  // per key: Number values and cycler labels
+        Motion rail;                         // the rail's selection pill (section index)
+        Glide sel;
+        double opened_at = 0;
+        std::optional<SettingRow> pending;   // a number being stepped: sent once the key rests
+        float list_w = 0;                    // width of the settings list (narrow windows)
+        bool mouse_in = false;               // last mouse position, for hover after scrolling
+        float mouse_x = 0, mouse_y = 0;
+        std::vector<SettingHit> hits;
+        bool hand = false;                   // the mouse is over a clickable part
+    };
+    SettingsState st_;
+    ComPtr<IDWriteTextFormat> fmt_rail_glyph_, fmt_set_title_, fmt_set_desc_, fmt_set_value_, fmt_set_heading_;
+
+    void enter_settings(SettingsPage page, const std::string& key);
+    void leave_settings();
+    void settings_filter(const std::string& keep_key = {});  // rebuilds st_.rows for the search text
+    void settings_layout(float avail_h);
+    void settings_apply_grow(double now, bool* moving);  // the selected row's wrapped description
+    void settings_flush();                     // sends a pending (stepped) number now
+    D2D1_COLOR_F accent_fg() const;            // accent for small marks (lighter on dark)
+    void settings_hover();                     // hover and hand cursor from the last mouse position
+    void settings_formats();
+    bool settings_key(WPARAM vk, bool alt, bool ctrl, bool shift);
+    bool settings_char(wchar_t ch);
+    void settings_mouse_move(int x_px, int y_px);
+    void settings_click(int x_px, int y_px);
+    void settings_wheel(int delta);
+    void settings_select(size_t index, bool scroll = true);
+    void settings_scroll_to(float y);
+    void settings_step(int delta, bool big);  // ← →: the selected control's value
+    void settings_activate();                 // Enter / Space / click on the value
+    void settings_commit_edit();
+    void settings_send(SettingRow row);       // a changed row to App, with its animation started
+    void settings_footer();
+    SettingRow* settings_row(size_t index);   // index into st_.rows
+    size_t settings_section_of_selection() const;
+    void draw_settings(ID2D1DeviceContext* dc, float top, float bottom, double now, bool* moving);
+    float draw_setting_control(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, size_t index, const SettingRow& row, float right,
+                               float mid, double now, bool* moving);  // returns its left edge
 };
 
 }  // namespace kamil
