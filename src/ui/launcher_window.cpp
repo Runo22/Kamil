@@ -2538,15 +2538,15 @@ float LauncherWindow::draw_keys(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* br
         if (i) x += 3.f;
         const float w = std::max(h, m.widthIncludingTrailingWhitespace + 10.f);
         const D2D1_RECT_F r = D2D1::RectF(x, std::round(mid - h / 2.f), x + w, std::round(mid - h / 2.f) + h);
-        if (prominent) {
-            brush->SetColor(pal_.selection);
+        if (prominent) {  // on the tinted Enter button: a little more of the same tint
+            brush->SetColor(with_alpha(pal_.accent_tint, dark_ ? 0.24f : 0.16f));
             dc->FillRoundedRectangle(D2D1::RoundedRect(r, 4.f, 4.f), brush);
         } else {
             brush->SetColor(with_alpha(pal_.text, 0.20f));
             dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 4.f, 4.f),
                                      brush, 1.f);
         }
-        brush->SetColor(prominent ? pal_.text : pal_.text_secondary);
+        brush->SetColor(prominent ? pal_.accent_text : pal_.text_secondary);
         dc->DrawTextLayout(D2D1::Point2F(r.left + (w - m.widthIncludingTrailingWhitespace) / 2.f, mid - m.height / 2.f), tl.Get(), brush);
         x += w;
     }
@@ -2673,13 +2673,19 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
             }
             const D2D1_RECT_F r = D2D1::RectF(x, mid - btn_h / 2.f, x + b.w, mid + btn_h / 2.f);
             clickables_.push_back({r, b.hint});
-            if (hovered(clickables_.size() - 1)) {
+            const bool hot = hovered(clickables_.size() - 1);
+            if (b.primary) {
+                // The default action: a light accent tint and the matched-letters colour, so Enter
+                // reads as "this happens" (the accent's third place, after matches and the filter).
+                brush->SetColor(with_alpha(pal_.accent_tint, hot ? (dark_ ? 0.22f : 0.16f) : (dark_ ? 0.14f : 0.10f)));
+                dc->FillRoundedRectangle(D2D1::RoundedRect(r, 7.f, 7.f), brush.Get());
+            } else if (hot) {
                 brush->SetColor(pal_.fill);
                 dc->FillRoundedRectangle(D2D1::RoundedRect(r, 7.f, 7.f), brush.Get());
             }
             if (b.label) {
                 b.label->SetMaxWidth(panel_w_ * 0.4f);
-                brush->SetColor(b.primary ? pal_.text : pal_.text_secondary);
+                brush->SetColor(b.primary ? pal_.accent_text : pal_.text_secondary);
                 dc->DrawTextLayout(D2D1::Point2F(x + 10.f, mid - height_of(b.label.Get()) / 2.f), b.label.Get(), brush.Get());
             }
             draw_keys(dc, brush.Get(), b.keys, r.right - 6.f - keys_width(b.keys), mid, b.primary);
