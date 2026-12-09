@@ -328,7 +328,9 @@ private:
 
     HINSTANCE instance_ = nullptr;
     HWND hwnd_ = nullptr;
-    HICON icon_ = nullptr;
+    HICON icon_ = nullptr;           // window icons
+    HICON tray_icons_[2] = {};       // tray: [0] dark taskbar (IDI_KAMIL), [1] light taskbar (IDI_KAMIL_LIGHT)
+    HICON tray_icon() const;
     Paths paths_;
 
     SettingsStore store_;

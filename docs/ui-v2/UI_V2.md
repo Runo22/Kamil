@@ -60,11 +60,13 @@ Tür filtresi pencere her açıldığında **Tümü**'ne döner (aksi halde "ned
 | Satır | 44 yükseklik, yanlardan 8 boşluk, köşe 8, ikon 24, başlık 14 yarı kalın, yol 12,5 (%50 koyu / %55 açık); etiket veya takma ad varsa tür yazısı (Proje, Dosya…) gösterilmez |
 | Etiket / takma ad çipi | 20 yükseklik, köşe 4–5, yazı 12; etiket çerçevesiz, %6 (açıkta %5) dolgu |
 | Tuş kutusu | 20 yükseklik, en az 20 genişlik, köşe 4, kenar %20 ön plan, yazı 11 yarı kalın |
-| Alt çubuk | 44 yükseklik; hap: iç boşluk 2, düğme 30 yükseklik, köşe 7–9 |
+| Alt çubuk | 44 yükseklik; hap: iç boşluk 2, düğme 30 yükseklik, köşe 7–9; solda 16 uygulama ikonu (koyuda arduvaz, açıkta buz mavisi) |
 | Eylem paneli | 360 genişlik, satır 34, ikon 18, en fazla 340 liste yüksekliği + 42 arama alanı |
 | Önizleme | liste sütunu 340; sağ panel iç boşluk 14/16; kod önizleme 12 px Cascadia Mono / Consolas, en fazla 190 yükseklik, altta solma; proje durum şeridi: köşe 8, solda 3 px durum rengi (başarı yeşil, hata kırmızı, sürüyor vurgu), %10 (açıkta %8) aynı renk dolgu, başlık 13 yarı kalın, özet 12,5, ilk hata Cascadia Mono tek satır |
 
 Renkler (koyu / açık): yüzey `#1F1F1F` / `#F9F9F9`; ikincil metin %62 / %64; üçüncül %40 / %44; ayırıcı %10; seçim %10; üzerine gelme %5. Vurgu rengi `appearance.accent` (varsayılan Windows vurgusu) sadece eşleşen harflerde, etkin filtre düğmesinde ve birincil eylemde (alt çubuktaki `Enter` düğmesi: koyuda %14, açıkta %10 vurgu dolgusu ve eşleşme renginde yazı; bildirim kartının ilk düğmesi).
+
+Uygulama ikonu (`res/kamil-icon.png`, `res/kamil-icon-light.png`; `.ico`'ları `tools/gen_icon.py` üretir): arduvaz tuş gövdesi, mavi kenar, beyaz çift ok; exe, pencere başlıkları, Alt+Tab ve koyu görev çubuğundaki tray bunu kullanır. Açık görev çubuğunda tray ve açık temada alt çubuk aynı ikonun buz mavisi sürümünü (açık gövde, mavi oklar) kullanır; Windows modu değişince tray ikonu kendiliğinden değişir.
 
 Bildirim kartı (`src/ui/toast_window.cpp`): 344 genişlik, sağ alt köşe, 12 kenar boşluğu, kartlar arası 8; solda 3 px durum şeridi, 24 px rozet (başarı yeşil, hata kırmızı, uyarı turuncu, bilgi vurgu); başlık 14 yarı kalın tek satır, metin 12,5 en fazla 3 satır, kod kutusu Cascadia Mono 12 en fazla 4 satır; düğme 28 yükseklik, köşe 5. Birincil düğme koyuda %24 vurgu dolgusu + vurgu kenarı, açıkta düz vurgu + beyaz yazı.
 

@@ -14,6 +14,7 @@ public:
     void destroy();
     void recreate();  // after Explorer restarts (TaskbarCreated)
     void set_tooltip(const std::wstring& tooltip);
+    void set_icon(HICON icon);
 
     enum class Balloon { Info, Warning, Error };
     void balloon(const std::wstring& title, const std::wstring& text, Balloon kind = Balloon::Info);

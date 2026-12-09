@@ -407,6 +407,12 @@ private:
     bool hover_armed_ = false;
 
     std::unordered_map<std::wstring, Icon> icons_;
+    // The app's own icon (res/kamil.ico) for the footer, at the device pixel size it is drawn at.
+    ComPtr<ID2D1Bitmap1> logo_;
+    uint64_t logo_generation_ = 0;
+    UINT logo_px_ = 0;
+    bool logo_dark_ = true;
+    ID2D1Bitmap1* app_logo(UINT size_px);
     std::unordered_set<std::wstring> icon_pending_;
 };
 

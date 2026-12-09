@@ -123,6 +123,11 @@ App::~App() = default;
 // ---------------------------------------------------------------------------------------------
 // Startup
 
+HICON App::tray_icon() const {
+    // Slate on a dark taskbar, ice blue on a light one ("Windows mode", not the apps' mode).
+    return tray_icons_[read_system_theme().taskbar_dark ? 0 : 1];
+}
+
 int App::run(HINSTANCE instance, bool autostart, bool after_install) {
     instance_ = instance;
     paths_ = resolve_paths();
@@ -136,7 +141,10 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
     if (!create_window()) return 1;
     if (FAILED(LoadIconMetric(instance_, MAKEINTRESOURCEW(IDI_KAMIL), LIM_SMALL, &icon_)))
         icon_ = LoadIconW(nullptr, IDI_APPLICATION);
-    tray_.create(hwnd_, icon_, L"Kamil");
+    const int tray_ids[2] = {IDI_KAMIL, IDI_KAMIL_LIGHT};
+    for (int i = 0; i < 2; ++i)
+        if (FAILED(LoadIconMetric(instance_, MAKEINTRESOURCEW(tray_ids[i]), LIM_SMALL, &tray_icons_[i]))) tray_icons_[i] = icon_;
+    tray_.create(hwnd_, tray_icon(), L"Kamil");
     report_crashes();
 
     executor_ = std::make_unique<Executor>();
@@ -1627,6 +1635,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_SETTINGCHANGE:
             if (lp && std::wstring_view(reinterpret_cast<const wchar_t*>(lp)) == L"ImmersiveColorSet") {
+                tray_.set_icon(tray_icon());  // the taskbar may have switched between dark and light
                 launcher_.on_system_theme_changed();
                 update_console_theme();
             }

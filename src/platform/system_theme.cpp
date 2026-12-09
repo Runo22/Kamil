@@ -19,6 +19,10 @@ SystemTheme read_system_theme() {
     if (read_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                    L"AppsUseLightTheme", &light))
         t.apps_dark = light == 0;
+    DWORD system_light = 0;
+    if (read_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                   L"SystemUsesLightTheme", &system_light))
+        t.taskbar_dark = system_light == 0;
 
     DWORD abgr = 0;
     if (read_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", &abgr)) {

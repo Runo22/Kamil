@@ -60,6 +60,15 @@ void Tray::recreate() {
     create(owner_, icon_, tooltip_);
 }
 
+void Tray::set_icon(HICON icon) {
+    icon_ = icon;
+    if (!added_) return;
+    NOTIFYICONDATAW nid = base();
+    nid.uFlags = NIF_ICON;
+    nid.hIcon = icon_;
+    Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
 void Tray::set_tooltip(const std::wstring& tooltip) {
     tooltip_ = tooltip;
     if (!added_) return;

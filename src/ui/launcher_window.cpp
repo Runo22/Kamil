@@ -1,5 +1,6 @@
 #include "ui/launcher_window.h"
 
+#include <commctrl.h>
 #include <shellscalingapi.h>
 #include <windowsx.h>
 
@@ -2594,6 +2595,48 @@ std::wstring LauncherWindow::header_hint(std::vector<std::wstring>* keys) const 
     return {};
 }
 
+ID2D1Bitmap1* LauncherWindow::app_logo(UINT size) {
+    if (logo_ && logo_px_ == size && logo_dark_ == dark_ && logo_generation_ == renderer_.generation()) return logo_.Get();
+    logo_.Reset();
+    logo_px_ = size;
+    logo_dark_ = dark_;
+    logo_generation_ = renderer_.generation();
+    // The icon resource at exactly this size (Windows scales the nearest one down), read back as
+    // premultiplied BGRA: slate in the dark theme, ice blue in the light one.
+    HICON icon = nullptr;
+    const WORD id = dark_ ? 101 /* IDI_KAMIL */ : 102 /* IDI_KAMIL_LIGHT */;
+    if (FAILED(LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(id), static_cast<int>(size),
+                                     static_cast<int>(size), &icon)) ||
+        !icon)
+        return nullptr;
+    ICONINFO info{};
+    if (GetIconInfo(icon, &info) && info.hbmColor) {
+        std::vector<uint32_t> pixels(static_cast<size_t>(size) * size);
+        BITMAPINFO bi{};
+        bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+        bi.bmiHeader.biWidth = static_cast<LONG>(size);
+        bi.bmiHeader.biHeight = -static_cast<LONG>(size);  // top-down
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        HDC screen = GetDC(nullptr);
+        const bool ok = GetDIBits(screen, info.hbmColor, 0, size, pixels.data(), &bi, DIB_RGB_COLORS) == static_cast<int>(size);
+        ReleaseDC(nullptr, screen);
+        if (ok) {
+            for (auto& p : pixels) {  // straight alpha -> premultiplied
+                const uint32_t a = p >> 24;
+                auto ch = [&](int shift) { return (((p >> shift) & 0xFF) * a / 255) << shift; };
+                p = (a << 24) | ch(16) | ch(8) | ch(0);
+            }
+            logo_ = renderer_.create_bitmap(pixels.data(), size, size);
+        }
+    }
+    if (info.hbmColor) DeleteObject(info.hbmColor);
+    if (info.hbmMask) DeleteObject(info.hbmMask);
+    DestroyIcon(icon);
+    return logo_.Get();
+}
+
 void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
     using Do = FooterHint::Do;
     if (cb_.footer) {
@@ -2731,24 +2774,11 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
             }
         }
     } else {
-        // Kamil mark: a small rounded square with a K.
-        const float logo = 16.f, ly = std::round(mid - logo / 2.f);
-        const D2D1_GRADIENT_STOP stops[2] = {{0.f, rgb(0x0078D4)}, {1.f, rgb(0x7A4CFF)}};
-        ComPtr<ID2D1GradientStopCollection> collection;
-        ComPtr<ID2D1LinearGradientBrush> grad;
-        dc->CreateGradientStopCollection(stops, 2, &collection);
-        if (collection)
-            dc->CreateLinearGradientBrush(
-                D2D1::LinearGradientBrushProperties(D2D1::Point2F(left_x, ly), D2D1::Point2F(left_x + logo, ly + logo)), collection.Get(), &grad);
-        if (grad) dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left_x, ly, left_x + logo, ly + logo), 4.f, 4.f), grad.Get());
-        ComPtr<IDWriteTextLayout> k;
-        dw->CreateTextLayout(L"K", 1, fmt_key_.Get(), 40.f, 40.f, &k);
-        if (k) {
-            DWRITE_TEXT_METRICS m{};
-            k->GetMetrics(&m);
-            brush->SetColor(D2D1::ColorF(1, 1, 1, 1));
-            dc->DrawTextLayout(D2D1::Point2F(left_x + (logo - m.width) / 2.f, ly + (logo - m.height) / 2.f), k.Get(), brush.Get());
-        }
+        // Kamil mark: the app icon itself, 16 DIP on whole device pixels.
+        const float logo = std::round(px(16.f)) * 96.f / dpi_;
+        const float ly = std::round(px(mid - logo / 2.f)) * 96.f / dpi_, lx = std::round(px(left_x)) * 96.f / dpi_;
+        if (ID2D1Bitmap1* bmp = app_logo(static_cast<UINT>(std::lround(px(16.f)))))
+            dc->DrawBitmap(bmp, D2D1::RectF(lx, ly, lx + logo, ly + logo), 1.f, D2D1_INTERPOLATION_MODE_LINEAR);
         float x = left_x + logo + 8.f;
         // "· [Alt] shortcuts" at the end when the item has Alt+letter keys (holding Alt shows them),
         // "· [F1] shortcuts" (the whole list) otherwise.
