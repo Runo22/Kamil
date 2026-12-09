@@ -427,6 +427,7 @@ void LauncherWindow::show() {
 void LauncherWindow::hide() {
     if (!hwnd_) return;
     settings_flush();  // a number still being stepped is saved
+    st_.capturing = false;
     st_.mouse_in = false;
     alt_held_ = false;
     type_menu_open_ = false;

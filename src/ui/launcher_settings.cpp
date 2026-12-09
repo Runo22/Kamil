@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cwctype>
 
+#include "core/hotkey.h"
 #include "core/i18n.h"
 #include "core/text.h"
 #include "ui/launcher_common.h"
@@ -94,6 +95,7 @@ void LauncherWindow::enter_settings(SettingsPage page, const std::string& key) {
         st_.rolls.clear();
     }
     st_.editing = false;
+    st_.capturing = false;
     st_.mouse_in = false;
     st_.pending.reset();
     mode_ = Mode::Settings;
@@ -328,6 +330,7 @@ void LauncherWindow::settings_scroll_to(float y) {
 void LauncherWindow::settings_select(size_t index, bool scroll) {
     if (st_.rows.empty()) return;
     settings_flush();
+    if (index != st_.selected) st_.capturing = false;
     index = std::min(index, st_.rows.size() - 1);
     if (index != st_.selected) st_.editing = false;
     st_.selected = index;
@@ -360,6 +363,28 @@ void LauncherWindow::settings_send(SettingRow row) {
     }
     settings_flush();
     if (cb_.setting_changed) cb_.setting_changed(row);
+}
+
+void LauncherWindow::capture_hotkey(uint32_t mods, uint32_t vk) {
+    SettingRow* r = settings_row(st_.selected);
+    if (!st_.capturing || !r) return;
+    const bool fkey = vk >= VK_F1 && vk <= VK_F24;
+    const Hotkey hk{mods, vk};
+    const std::string text = format_hotkey(hk);
+    const auto back = parse_hotkey(text);
+    if (!mods && !fkey) {
+        r->error = loc(L"Press it together with Ctrl, Alt, Shift or Win", L"Ctrl, Alt, Shift ya da Win ile birlikte basın");
+    } else if (!back || !(*back == hk)) {
+        r->error = loc(L"This key cannot be used for a hotkey: press another one", L"Bu tuş kısayol olamaz: başka bir tuşa basın");
+    } else {
+        st_.capturing = false;
+        SettingRow row = *r;
+        row.error.clear();
+        row.text = widen(text);
+        settings_send(std::move(row));
+        return;
+    }
+    render();
 }
 
 void LauncherWindow::settings_flush() {
@@ -422,6 +447,13 @@ void LauncherWindow::settings_activate() {
             render();
             break;
         case SettingRow::Control::Text:
+            if (row.keycaps) {  // a hotkey: pressed, not typed (Tab switches to typing)
+                st_.capturing = true;
+                st_.capture_start = now_ms();
+                if (SettingRow* rr = settings_row(st_.selected)) rr->error.clear();
+                render();
+                break;
+            }
             st_.editing = true;
             st_.edit.set_text(row.text, true);
             st_.edit_scroll = 0;
@@ -493,6 +525,51 @@ bool LauncherWindow::settings_char(wchar_t ch) {
 }
 
 bool LauncherWindow::settings_key(WPARAM vk, bool alt, bool ctrl, bool shift) {
+    if (st_.capturing) {
+        const bool any_mod = key_down(VK_CONTROL) || key_down(VK_MENU) || key_down(VK_SHIFT) || key_down(VK_LWIN) || key_down(VK_RWIN);
+        switch (vk) {
+            case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL: case VK_MENU: case VK_LMENU: case VK_RMENU:
+            case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: case VK_LWIN: case VK_RWIN:
+                render();  // the held keys show in the box
+                return true;
+            default: break;
+        }
+        if (!any_mod) {
+            switch (vk) {
+                case VK_ESCAPE:
+                    st_.capturing = false;
+                    render();
+                    return true;
+                case VK_TAB:  // Win+... combos Windows keeps for itself can still be typed
+                    if (SettingRow* r = settings_row(st_.selected)) {
+                        st_.capturing = false;
+                        st_.editing = true;
+                        st_.edit.set_text(r->text, true);
+                        st_.edit_scroll = 0;
+                        restart_caret();
+                        render();
+                    }
+                    return true;
+                case VK_BACK:
+                case VK_DELETE:  // no hotkey (App refuses it where one is required)
+                    if (SettingRow* r = settings_row(st_.selected)) {
+                        st_.capturing = false;
+                        SettingRow row = *r;
+                        row.text.clear();
+                        settings_send(std::move(row));
+                    }
+                    return true;
+                default: break;
+            }
+        }
+        uint32_t mods = 0;
+        if (key_down(VK_CONTROL)) mods |= kModCtrl;
+        if (key_down(VK_MENU)) mods |= kModAlt;
+        if (key_down(VK_SHIFT)) mods |= kModShift;
+        if (key_down(VK_LWIN) || key_down(VK_RWIN)) mods |= kModWin;
+        capture_hotkey(mods, static_cast<uint32_t>(vk));
+        return true;
+    }
     if (alt) {
         if (vk == VK_F4) hide();
         return vk != VK_MENU;
@@ -705,6 +782,13 @@ void LauncherWindow::settings_click(int x_px, int y_px) {
         }
         return;
     }
+    if (st_.capturing) {
+        st_.capturing = false;  // a click is not a key: stop waiting
+        if (h.index == st_.selected && h.part == Part::Value) {
+            render();
+            return;
+        }
+    }
     if (st_.editing) {
         if (h.index == st_.selected && h.part == Part::Value) return;  // already typing there
         settings_commit_edit();  // clicking elsewhere keeps what was typed, as leaving a field does
@@ -744,6 +828,11 @@ void LauncherWindow::settings_footer() {
     using Do = FooterHint::Do;
     const SettingRow* r = settings_row(st_.selected);
     footer_.quiet = true;
+    if (st_.capturing) {
+        footer_.left = loc(L"Press the new hotkey  ·  Tab: type it  ·  Del: none", L"Yeni kısayola basın  ·  Tab: yazarak  ·  Del: yok");
+        footer_.hints = {{L"Esc", loc(L"Cancel", L"İptal"), Do::Back}};
+        return;
+    }
     if (st_.editing) {
         footer_.left = loc(L"Typing a new value", L"Yeni değer yazılıyor");
         footer_.hints = {{L"Enter", loc(L"Save", L"Kaydet"), Do::Activate}, {L"Esc", loc(L"Cancel", L"İptal"), Do::Back}};
@@ -1240,6 +1329,36 @@ float LauncherWindow::draw_setting_control(ID2D1DeviceContext* dc, ID2D1SolidCol
                                          brush, 1.5f);
                 draw_line_edit(dc, brush, st_.edit, &st_.edit_scroll, fmt_set_value_.Get(), D2D1::RectF(box.left + 10.f, box.top, box.right - 10.f, box.bottom),
                                row.placeholder, true);
+                return box.left;
+            }
+            if (row.keycaps && selected && st_.capturing) {  // waiting: the keys held now, or a hint
+                // Polled from the keyboard itself: Win and Alt alone send nothing useful to the window.
+                auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+                std::vector<std::wstring> held;
+                if (down(VK_CONTROL)) held.push_back(L"Ctrl");
+                if (down(VK_MENU)) held.push_back(L"Alt");
+                if (down(VK_SHIFT)) held.push_back(L"Shift");
+                if (down(VK_LWIN) || down(VK_RWIN)) held.push_back(L"Win");
+                const std::wstring hint = loc(L"Press keys…", L"Tuşlara basın…");
+                const float content = held.empty() ? width_of(hint, fmt_set_value_.Get()) : keys_width(held) + 8.f + width_of(L"…", fmt_set_value_.Get());
+                const float w = std::max(std::round(s(150.f)), content + 24.f);
+                const D2D1_RECT_F box = D2D1::RectF(right - w, mid - h / 2.f, right, mid + h / 2.f);
+                brush->SetColor(pal_.fill);
+                dc->FillRoundedRectangle(D2D1::RoundedRect(box, 6.f, 6.f), brush);
+                // The border breathes while it waits.
+                const float breath = 0.55f + 0.45f * static_cast<float>(0.5 + 0.5 * std::cos((now - st_.capture_start) / 1100.0 * 6.2831853));
+                brush->SetColor(with_alpha(row.error.empty() ? accent_fg() : pal_.red, motion() ? breath : 1.f));
+                dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.left + 0.75f, box.top + 0.75f, box.right - 0.75f, box.bottom - 0.75f), 6.f, 6.f),
+                                         brush, 1.5f);
+                if (held.empty()) {
+                    text_at(hint, fmt_set_value_.Get(), (box.left + box.right) / 2.f, mid, pal_.text_secondary);
+                } else {
+                    const float x = box.left + (w - content) / 2.f;
+                    draw_keys(dc, brush, held, x, mid, false);
+                    text_at(L"…", fmt_set_value_.Get(), x + keys_width(held) + 8.f, mid, pal_.text_secondary, false);
+                }
+                st_.hits.push_back({box, Part::Value, index, 0});
+                *moving = true;  // modifiers are polled, and the border breathes
                 return box.left;
             }
             if (row.keycaps && !row.text.empty()) {  // a hotkey as key caps

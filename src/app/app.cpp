@@ -1530,6 +1530,11 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
     }
     switch (msg) {
         case WM_HOTKEY:
+            // The settings page waits for a new hotkey: Kamil's own ones are that combo, not their action.
+            if (launcher_.capturing_hotkey() && (wp == kHotkeyId || wp == kSpellHotkeyId)) {
+                if (const auto hk = parse_hotkey(wp == kHotkeyId ? hotkey_text_ : spell_hotkey_text_)) launcher_.capture_hotkey(hk->mods, hk->vk);
+                return 0;
+            }
             if (wp == kHotkeyId) {
                 // Folders that cannot be watched (e.g. some network shares): rescan when the window opens.
                 if (!launcher_.visible() && watched_roots_ < index_roots_ && GetTickCount64() - files_scanned_at_ > 120'000) scan_files();

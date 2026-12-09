@@ -251,6 +251,9 @@ public:
     void show_settings(SettingsPage page, const std::string& key = {});
     // A new page after a change or a reload of settings.yaml; the selection and scroll stay.
     void update_settings(SettingsPage page);
+    // A hotkey row waits for keys: App hands it the combos it owns (RegisterHotKey eats them).
+    bool capturing_hotkey() const { return mode_ == Mode::Settings && st_.capturing; }
+    void capture_hotkey(uint32_t mods, uint32_t vk);
     bool in_settings() const { return mode_ == Mode::Settings && visible(); }
 
 private:
@@ -507,6 +510,8 @@ private:
         Motion scroll;                       // scroll position glides to its target
         float content_h = 0, view_h = 0, row_h = 52, heading_h = 34, rail_w = 180, strip_h = 72;
         bool editing = false;                // a Text / Number row's value is being typed
+        bool capturing = false;              // a hotkey row waits for the keys to be pressed
+        double capture_start = 0;
         LineEdit edit;
         float edit_scroll = 0;
         std::unordered_map<std::string, Motion> knobs;  // per key: toggle 0..1, choice / swatch position
