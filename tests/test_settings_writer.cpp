@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <string>
 
 #include "core/settings.h"
@@ -110,4 +111,16 @@ TEST(writer_output_loads_back) {
     r = load_settings_text(schema, yaml);
     CHECK(r.diagnostics.empty());
     CHECK_EQ(r.settings->get_string(keys::kTheme), std::string("auto"));
+}
+
+TEST(every_choice_has_a_title) {
+    // The settings page shows labels, not raw values: a new Enum setting needs its kChoiceTitles rows.
+    for (const auto& def : builtin_schema().all()) {
+        if (def.kind != Kind::Enum) continue;
+        for (const auto& c : def.choices) {
+            const bool titled = choice_title(def, c) != c || c == "cmd";  // "cmd" is its own label
+            if (!titled) std::printf("  no title: %s = %s\n", def.key.c_str(), c.c_str());
+            CHECK(titled);
+        }
+    }
 }

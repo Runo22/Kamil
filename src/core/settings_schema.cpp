@@ -1,5 +1,7 @@
 #include "core/settings_schema.h"
 
+#include "core/i18n.h"
+
 namespace kamil {
 
 namespace {
@@ -40,6 +42,48 @@ SettingDef field(std::string name, Kind kind, Value value, T description, bool r
     d.required = required;
     return d;
 }
+
+// Labels of Enum choices for the settings page: key, value, English, Turkish.
+struct ChoiceTitle {
+    const char* key;
+    const char* value;
+    T title;
+};
+const ChoiceTitle kChoiceTitles[] = {
+    {keys::kLanguage, "auto", {"Auto", "Otomatik"}},
+    {keys::kLanguage, "en", {"English", "English"}},
+    {keys::kLanguage, "tr", {"Türkçe", "Türkçe"}},
+    {keys::kNotifications, "kamil", {"Kamil", "Kamil"}},
+    {keys::kNotifications, "windows", {"Windows", "Windows"}},
+    {keys::kTheme, "auto", {"Auto", "Otomatik"}},
+    {keys::kTheme, "dark", {"Dark", "Koyu"}},
+    {keys::kTheme, "light", {"Light", "Açık"}},
+    {keys::kScriptAction, "run", {"Run", "Çalıştır"}},
+    {keys::kScriptAction, "edit", {"Edit", "Düzenle"}},
+    {keys::kScriptEditor, "auto", {"Auto", "Otomatik"}},
+    {keys::kScriptEditor, "code", {"VS Code", "VS Code"}},
+    {keys::kScriptEditor, "notepad", {"Notepad", "Not Defteri"}},
+    {keys::kScriptEditor, "default", {"File type", "Dosya türü"}},
+    {keys::kDefaultVs, "vs2026", {"VS 2026", "VS 2026"}},
+    {keys::kDefaultVs, "vs2022", {"VS 2022", "VS 2022"}},
+    {keys::kRepoAction, "vs", {"Visual Studio", "Visual Studio"}},
+    {keys::kRepoAction, "code", {"VS Code", "VS Code"}},
+    {keys::kRepoAction, "explorer", {"Explorer", "Gezgin"}},
+    {keys::kRepoAction, "terminal", {"Terminal", "Terminal"}},
+    {keys::kTerminal, "wt", {"Windows Terminal", "Windows Terminal"}},
+    {keys::kTerminal, "cmd", {"cmd", "cmd"}},
+    {keys::kTerminal, "powershell", {"PowerShell", "PowerShell"}},
+    {keys::kTerminal, "git-bash", {"Git Bash", "Git Bash"}},
+    {keys::kRunIn, "kamil", {"Kamil Console", "Kamil Console"}},
+    {keys::kRunIn, "console", {"Own window", "Kendi penceresi"}},
+    {keys::kConsoleOnBuild, "on_error", {"On error", "Hatada"}},
+    {keys::kConsoleOnBuild, "always", {"Always", "Her zaman"}},
+    {keys::kConsoleOnBuild, "never", {"Never", "Hiç"}},
+    {keys::kSpellGesture, "both", {"Both", "İkisi"}},
+    {keys::kSpellGesture, "double", {"Double", "Çift"}},
+    {keys::kSpellGesture, "hold", {"Hold", "Basılı"}},
+    {keys::kSpellGesture, "off", {"Off", "Kapalı"}},
+};
 
 Schema build() {
     Schema s;
@@ -460,6 +504,12 @@ Schema build() {
 }
 
 }  // namespace
+
+std::string choice_title(const SettingDef& def, const std::string& value) {
+    for (const auto& c : kChoiceTitles)
+        if (def.key == c.key && value == c.value) return language() == Lang::Tr ? c.title.tr : c.title.en;
+    return value;
+}
 
 const Schema& builtin_schema() {
     static const Schema schema = build();

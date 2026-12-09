@@ -7,6 +7,10 @@ namespace kamil {
 // All of Kamil's settings. New settings are added in settings_schema.cpp only.
 const Schema& builtin_schema();
 
+// The label of an Enum choice on the settings page ("auto" -> "Auto" / "Otomatik"), in the current
+// UI language; the value itself when the schema gives no label.
+std::string choice_title(const SettingDef& def, const std::string& value);
+
 namespace keys {
 inline constexpr const char* kLanguage = "general.language";
 inline constexpr const char* kHotkey = "general.hotkey";
