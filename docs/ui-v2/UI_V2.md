@@ -77,7 +77,7 @@ Ayarlar sayfası (`src/ui/launcher_settings.cpp`): arama kutusunun altında sold
 
 Pencere yüksekliği içerikle değişmeye devam eder; **eylem paneli, tür menüsü veya ⚙ menüsü açıkken pencere en az onları sığdıracak kadar uzar** (`panel_h_ = max(içerik, başlık + panel + alt çubuk)`). Prototipte ilk denemede kısa listede panel pencereden taşıyordu.
 
-⚙ menüsü (2026-12-10): arama kutusunun en sağında tür düğmesiyle aynı çerçeveli 30×30 düğme (MDL2 E713; üstüne gelince ya da açıkken dolgu), tür düğmesi onun soluna geçer. Menü tür menüsünün aynısı: yükseltilmiş panel, 250 genişlik, 32 satır, ince ayırıcılar, sağda tuş kapakları (Ayarlar `Ctrl ,`, Kısayollar `F1`); fare ve oklar tek vurguyu paylaşır. İçerik eskiden tray menüsündeydi; tray menüsü Kamil'i aç / Ayarlar… / Çıkış'a (ve varsa VS işleri, ayar sorunları) indi ve görev çubuğunun rengine göre koyu/açık çizilir (uxtheme'in adsız `SetPreferredAppMode`/`FlushMenuThemes` dışa aktarımları).
+⚙ menüsü (2026-12-10): arama kutusunun en sağında tür düğmesiyle aynı çerçeveli 30×30 düğme (MDL2 E713; üstüne gelince ya da açıkken dolgu), tür düğmesi onun soluna geçer. Menü tür menüsünün aynısı: yükseltilmiş panel, 250 genişlik, 32 satır, ince ayırıcılar, sağda tuş kapakları (Ayarlar `Ctrl ,`, Kısayollar `F1`); fare ve oklar tek vurguyu paylaşır; en altta tam genişlik çizginin altında soluk sürüm satırı (`Kamil 2.0.0.36 (978a872)`, tıklanmaz). Alt çubuktaki preset simgesi ⚙ yerine ⚒ oldu (⚙ artık bu menü). İçerik eskiden tray menüsündeydi; tray menüsü Kamil'i aç / Ayarlar… / Çıkış'a (ve varsa VS işleri, ayar sorunları) indi ve görev çubuğunun rengine göre koyu/açık çizilir (uxtheme'in adsız `SetPreferredAppMode`/`FlushMenuThemes` dışa aktarımları).
 
 ## Direct2D'ye aktarım planı
 

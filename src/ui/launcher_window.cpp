@@ -1846,6 +1846,7 @@ float LauncherWindow::draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBr
 float LauncherWindow::app_menu_height() const {
     float h = 12.f;
     for (const auto& e : app_menu_entries()) h += *e.id ? std::round(s(32.f)) : 9.f;
+    if (!version_text_.empty()) h += std::round(s(32.f));  // the version, below a full-width line
     return h;
 }
 
@@ -1953,6 +1954,20 @@ void LauncherWindow::draw_app_menu(ID2D1DeviceContext* dc) {
             dc->DrawTextLayout(D2D1::Point2F(row.left + 10.f, mid - m.height / 2.f), tl.Get(), brush.Get());
         }
         y += row_h;
+    }
+    // The version: quiet, not a command (as the type menu's "Ctrl P next type" line).
+    if (!version_text_.empty() && fmt_tag_) {
+        const float ftop = r.bottom - std::round(s(32.f)) - 4.f;
+        brush->SetColor(pal_.divider);
+        dc->FillRectangle(D2D1::RectF(r.left + 1.f, ftop, r.right - 1.f, ftop + 1.f), brush.Get());
+        ComPtr<IDWriteTextLayout> tl;
+        dw->CreateTextLayout(version_text_.c_str(), static_cast<UINT32>(version_text_.size()), fmt_tag_.Get(), r.right - r.left - 32.f, 40.f, &tl);
+        if (tl) {
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            brush->SetColor(pal_.text_tertiary);
+            dc->DrawTextLayout(D2D1::Point2F(r.left + 16.f, (ftop + r.bottom) / 2.f - m.height / 2.f), tl.Get(), brush.Get());
+        }
     }
 }
 

@@ -276,7 +276,7 @@ std::wstring App::project_context(const std::wstring& root) {
     if (!view) return {};
     const ProjectView& v = *view;
     // The preset only: the target and COM port are in the preview and in Ctrl+K.
-    return v.active() ? L"⚙ " + v.preset_name() : std::wstring();
+    return v.active() ? L"⚒ " + v.preset_name() : std::wstring();  // ⚒ build preset (⚙ is the settings menu)
 }
 
 // ---------------------------------------------------------------------------------------------

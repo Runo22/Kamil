@@ -194,7 +194,7 @@ yine öne gelir, ama Windows seni onun masaüstüne geçirir; nedeni `kamil.log`
 
 ### Alt bilgi çubuğu
 
-Pencerenin altındaki satır solda seçili öğenin bağlamını sade tutar: `⎇ dal · ⚙ preset` (çakışma varsa o da). VS işi
+Pencerenin altındaki satır solda seçili öğenin bağlamını sade tutar: `⎇ dal · ⚒ preset` (çakışma varsa o da). VS işi
 sürerken yalnızca iş ve süresi görünür; biten iş bir dakika daha başta kalır. Değişiklik sayısı satırın etiketinde,
 hedef ve COM port önizlemede ve `Ctrl+K`'da. Sağda birincil eylem ve `Eylemler Ctrl K` durur; ikisine de tıklanabilir. `Alt`'ı basılı tutunca
 satırlarda hızlı eylem harfleri (`Alt+B` Build …) ve satır numaraları belirir. Başlıktaki ipucu o an geçerli
@@ -591,7 +591,7 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Kamil: Quit / *Çıkış* | Kamil'i kapatır |
 
 **⚙ menüsü** (arama kutusunun sağında; `↑` `↓` `Enter`, `Esc` kapatır): Ayarlar (`Ctrl+,`) · settings.yaml'ı düzenle ·
-Kısayollar (`F1`) · Yardım sayfası · Konsol · Günlük · Yeniden tara · Kamil'den çık.
+Kısayollar (`F1`) · Yardım sayfası · Konsol · Günlük · Yeniden tara · Kamil'den çık; en altta sürüm ve commit.
 
 **Tray menüsü** (simgeye sağ tık) yalnız launcher'a ulaşılamadığında gerekenleri tutar: Kamil'i aç · VS işleri ve tümünü
 iptal (iş varsa) · Ayarlar… · ayar sorunları (varsa) · Çıkış. Görev çubuğunun koyu/açık rengine uyar.

@@ -220,6 +220,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
                     L"Kamil", MB_ICONERROR);
         return 1;
     }
+    launcher_.set_version_text(L"Kamil " + widen(KAMIL_VERSION) + (std::string_view(KAMIL_COMMIT).empty() ? L"" : L" (" + widen(KAMIL_COMMIT) + L")"));
 
     create_console();
     usage_.load(paths_.usage_file());
@@ -1326,7 +1327,7 @@ RowInfo App::row_info(const Item& item) const {
         std::wstring preset;
         if (auto it = projects_.find(item.path); it != projects_.end() && it->second.active()) preset = it->second.preset_name();
         else preset = widen(project_state_.get(item.path).preset);
-        if (!preset.empty()) info.tags.push_back({L"⚙ " + preset});  // ⚙ preset, ◎ target: as in the footer
+        if (!preset.empty()) info.tags.push_back({L"⚒ " + preset});  // ⚒ preset, ◎ target: as in the footer
     }
     for (const auto& a : search_options_.aliases)
         if (!a.alias_folded.empty() && a.target_folded == item.title_folded) {
@@ -1348,7 +1349,7 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         return context.empty() ? job : job + L"      " + context;
     };
     f.quiet = !jobs_.empty();  // no "Alt shortcuts" hint beside a running job
-    auto repo_line = [&](const Item& repo) {  // "⎇ master  ·  ⚙ x64-debug"
+    auto repo_line = [&](const Item& repo) {  // "⎇ master  ·  ⚒ x64-debug"
         std::wstring line = repo_context(repo.path);
         if (is_project(repo.path)) {
             const std::wstring project = project_context(repo.path);

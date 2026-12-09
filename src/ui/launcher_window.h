@@ -237,6 +237,7 @@ public:
     TypeFilter type_filter() const { return type_filter_; }
     // Number of results per type, shown in the filter menu; call before set_results().
     void set_type_counts(const TypeCounts& counts) { type_counts_ = counts; }
+    void set_version_text(std::wstring text) { version_text_ = std::move(text); }  // "Kamil 2.1.0.40 (1a2b3c4)": the ⚙ menu's last line
     bool in_action_panel() const { return mode_ != Mode::Results; }
     size_t selected_index() const { return selected_; }
     // The item whose action panel / pick list is open, or nullptr.
@@ -451,7 +452,8 @@ private:
     bool app_menu_open_ = false;
     int app_menu_sel_ = -1;      // highlighted command (keyboard or mouse); -1: none
     bool gear_hover_ = false;
-    bool app_menu_mouse_ = false;  // the mouse is on one of its commands (hand cursor)
+    bool app_menu_mouse_ = false;
+    std::wstring version_text_;  // the mouse is on one of its commands (hand cursor)
     D2D1_RECT_F gear_button_{};  // DIPs, as last drawn (empty when hidden)
     D2D1_RECT_F app_menu_{};     // DIPs, computed by layout()
     bool type_menu_open_ = false;
