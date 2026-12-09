@@ -1017,7 +1017,7 @@ void LauncherWindow::settings_footer() {
         footer_.left = on_add ? (r->items.empty() ? std::wstring(loc(L"Type to add", L"Eklemek için yazın"))
                                                   : std::wstring(loc(L"Type to add  ·  ↑ the items", L"Eklemek için yazın  ·  ↑ öğeler")))
                               : std::wstring(loc(L"Del: remove  ·  Ctrl+↑↓: move  ·  typing adds", L"Del: sil  ·  Ctrl+↑↓: taşı  ·  yazmak ekler"));
-        footer_.hints = {{L"Enter", on_add ? loc(L"Add", L"Ekle") : loc(L"Edit", L"Düzenle"), Do::Activate}, {L"Esc", loc(L"Close", L"Kapat"), Do::Back}};
+        footer_.hints = {{L"Enter", on_add ? loc(L"Add", L"Ekle") : loc(L"Edit", L"Düzenle"), Do::Activate}, {L"Esc", loc(L"Close the list", L"Listeyi kapat"), Do::Back}};
         return;
     }
     if (st_.editing) {
@@ -1031,7 +1031,7 @@ void LauncherWindow::settings_footer() {
     std::wstring label = loc(L"Change", L"Değiştir");
     if (r) {
         switch (r->control) {
-            case SettingRow::Control::Toggle: label = r->on ? loc(L"Turn off", L"Kapat") : loc(L"Turn on", L"Aç"); break;
+            case SettingRow::Control::Toggle: label = r->on ? loc(L"Turn off", L"Kapalı yap") : loc(L"Turn on", L"Açık yap"); break;
             case SettingRow::Control::Choice:
             case SettingRow::Control::Color: label = loc(L"Next", L"Sonraki"); break;
             case SettingRow::Control::Number: label = loc(L"Type a value", L"Değer yaz"); break;
