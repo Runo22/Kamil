@@ -30,8 +30,9 @@ Tasarım ve yol haritası: [`docs/TASARIM.md`](docs/TASARIM.md)
 
 ## Başlarken
 
-1. `Kamil.exe`'yi çalıştır (ek DLL gerekmez). Derlenmiş son sürüm GitHub Actions'taki her başarılı çalıştırmada
-   *Kamil-x64-release* olarak indirilebilir. Listenin en üstündeki **Kamil: Kur** onu
+1. `Kamil.exe`'yi çalıştır (ek DLL gerekmez). Her sürümün exe'si GitHub'daki **Releases** sayfasında hazırdır;
+   ara commit'lerin derlemesi de GitHub Actions'taki her başarılı çalıştırmada *Kamil-x64-release* olarak
+   indirilebilir. Listenin en üstündeki **Kamil: Kur** onu
    `%LOCALAPPDATA%\Programs\Kamil` klasörüne kopyalar ve oradan başlatır (bkz.
    [Sürümler ve kurulum](#sürümler-ve-kurulum)).
 2. Saatin yanında Kamil simgesi belirir ve bir balon açma kısayolunu söyler (varsayılan **`Alt+Space`**).
@@ -751,6 +752,10 @@ Sürüm, en yakın `vX.Y.Z` git tag'inden gelir; dördüncü sayı o tag'den son
 | `v2.1.0` | Ayarlar sayfası (kısayol yakalama, Ctrl+Z, listeler), ⚙ menüsü, Kamil'in kendi bildirim kartları, uzak bağlantılar, Ctrl+C ile yazım denetimi, yeni ikon, hareketler |
 
 Yeni sürüm: `git tag -a v2.2.0 -m "..."` ve `git push origin v2.2.0`. Ara commit'ler için tag gerekmez.
+Tag push'lanınca `.github/workflows/release.yml` exe'yi MSVC ile derler, testleri çalıştırır, exe'nin sürümünün
+tag ile aynı olduğunu (`2.2.0.0`) denetler ve **Kamil 2.2.0** adlı bir GitHub Release açar: `Kamil.exe`,
+`Kamil-2.2.0-x64.zip` ve `SHA256SUMS.txt`. Tag'in mesajı sürüm notu olur. Var olan bir tag'i (ör. `v2.1.0`)
+yayımlamak ya da release'ini yeniden derlemek için: Actions → **release** → *Run workflow* → tag.
 
 **Başka bir bilgisayarda (internetsiz) derlerken** tag'leri de getir: `git pull --tags` ya da `git fetch --tags`.
 Sadece yerel git okunur, ağ gerekmez. Tag bulunamazsa (tag'siz ya da sığ klon, `.git` yok) CMake uyarı verir
