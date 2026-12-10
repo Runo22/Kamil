@@ -1,0 +1,110 @@
+# A GitHub Release with Kamil.exe for every "vX.Y.Z" tag pushed:
+#   git tag -a v2.2.0 -m "..."  &&  git push origin v2.2.0
+# The tag's message becomes the release notes. An existing tag can be released (or its release
+# rebuilt) by hand: Actions → release → Run workflow → tag.
+
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g. v2.1.0)"
+        required: true
+
+permissions:
+  contents: write  # create the release and upload its files
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  windows-msvc:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0  # all tags: the version comes from the nearest vX.Y.Z tag (cmake/version.cmake)
+
+      # checkout can leave the pushed tag lightweight; fetch it again so its message (the notes) is there.
+      - name: Fetch tags
+        run: git fetch --force --tags origin
+
+      - name: Check the tag
+        shell: pwsh
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "Not a vX.Y.Z tag: $env:TAG" }
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Configure
+        run: cmake --preset x64-release
+      - name: Build
+        run: cmake --build --preset x64-release
+      - name: Test
+        run: ctest --preset x64-release
+
+      # The exe built from the tag must carry exactly that version (X.Y.Z.0), or Kur / Güncelle
+      # would compare the wrong numbers.
+      - name: Check the exe version
+        shell: pwsh
+        run: |
+          $v = (Get-Item out/build/x64-release/Kamil.exe).VersionInfo
+          $got = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"
+          $want = "$($env:TAG.Substring(1)).0"
+          if ($got -ne $want) { throw "Kamil.exe is $got, the tag says $want" }
+          Write-Host "Kamil.exe $got"
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = $env:TAG.Substring(1)
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item out/build/x64-release/Kamil.exe dist/Kamil.exe
+          Compress-Archive -Path dist/Kamil.exe -DestinationPath "dist/Kamil-$version-x64.zip" -Force
+          Push-Location dist
+          Get-ChildItem Kamil.exe, "Kamil-$version-x64.zip" | ForEach-Object {
+            "$((Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content -Encoding ascii SHA256SUMS.txt
+          Pop-Location
+          Get-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kamil-${{ env.TAG }}
+          path: dist/*
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:TAG.Substring(1)
+          $files = @("dist/Kamil.exe", "dist/Kamil-$version-x64.zip", "dist/SHA256SUMS.txt")
+
+          $message = (git tag -l --format='%(contents)' $env:TAG | Out-String).Trim()
+          if (-not $message) { $message = "Kamil $version" }
+          $notes = @"
+          $message
+
+          ---
+          **Kurulum:** ``Kamil.exe``'yi indirip çalıştır (ek DLL gerekmez). Listenin en üstündeki **Kamil: Kur**
+          onu ``%LOCALAPPDATA%\Programs\Kamil`` klasörüne kopyalar; kurulu kopya daha eskiyse **Kamil: Güncelle** görünür.
+          "@
+          Set-Content -Encoding utf8 notes.md $notes
+
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $env:TAG exists: replacing its files"
+            gh release upload $env:TAG @files --clobber
+          } else {
+            gh release create $env:TAG @files --title "Kamil $version" --notes-file notes.md --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh failed ($LASTEXITCODE)" }
