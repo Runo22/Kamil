@@ -6,6 +6,7 @@
 // optional line of text, an optional monospaced box (the first build error) and up to two buttons.
 // Cards never take the focus (WS_EX_NOACTIVATE). They close after a few seconds, but not while the
 // mouse is over them. They slide in from the right and fade out (appearance.animations).
+// The cards stack above the card of ARSS (the Gitea feed notifier) when it is at the same corner.
 
 #include <d2d1.h>
 #include <dwrite.h>
@@ -88,6 +89,7 @@ private:
     bool animations_ = true;
     std::vector<std::unique_ptr<Card>> cards_;    // oldest first
     std::vector<std::unique_ptr<Card>> closing_;  // fading out; no longer in the stack
+    std::vector<RECT> arss_;                      // ARSS cards at the last restack
 };
 
 }  // namespace kamil

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <string_view>
 
 namespace kamil {
 
@@ -28,6 +29,47 @@ double now_ms() {
 }
 double ease_out(double t) { return 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t); }
 constexpr size_t kMaxCards = 4;
+
+// ARSS (the Gitea feed notifier) keeps its card at the same corner until it is read. The cards
+// stack above it instead of under it; the property on each card tells ARSS that it does not have
+// to move its card out of the way (versions before this one did).
+constexpr wchar_t kArssTitle[] = L"ARSS Notification";
+constexpr wchar_t kAvoidsArssProp[] = L"Kamil.AvoidsArss";
+
+BOOL CALLBACK collect_arss(HWND hwnd, LPARAM lp) {
+    wchar_t title[32] = {};
+    if (!IsWindowVisible(hwnd) || GetWindowTextW(hwnd, title, static_cast<int>(std::size(title))) == 0) return TRUE;
+    RECT r{};
+    if (std::wstring_view(title) == kArssTitle && GetWindowRect(hwnd, &r)) reinterpret_cast<std::vector<RECT>*>(lp)->push_back(r);
+    return TRUE;
+}
+
+std::vector<RECT> arss_cards() {
+    std::vector<RECT> rects;
+    EnumWindows(&collect_arss, reinterpret_cast<LPARAM>(&rects));
+    return rects;
+}
+
+bool same_rects(const std::vector<RECT>& a, const std::vector<RECT>& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const RECT& x, const RECT& y) { return EqualRect(&x, &y) != 0; });
+}
+
+// The bottom edge for a w x h card at x, above every rect it would cover (with `gap` between).
+// With no room left above `top_limit` the card keeps `bottom`.
+int bottom_above(const std::vector<RECT>& rects, int x, int w, int h, int bottom, int gap, int top_limit) {
+    int b = bottom;
+    for (int pass = 0; pass < 8; ++pass) {
+        bool moved = false;
+        for (const RECT& r : rects) {
+            if (x < r.right && x + w > r.left && b - h < r.bottom + gap && b + gap > r.top) {
+                b = r.top - gap;
+                moved = true;
+            }
+        }
+        if (!moved) break;
+    }
+    return b - h < top_limit ? bottom : b;
+}
 
 // Sizes in DIPs (Stitch review, 2026-12-08): 344 wide, coloured bar 3, content from x 44.
 constexpr float kWidth = 344.f, kBar = 3.f, kPadTop = 12.f, kPadBottom = 12.f, kContentX = 44.f, kPadRight = 16.f;
@@ -139,6 +181,7 @@ void Toasts::show(ToastSpec spec) {
     card->hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED, kToastClass, card->spec.title.c_str(), WS_POPUP, 0, 0, 10,
                                  10, nullptr, nullptr, instance_, card.get());
     if (!card->hwnd) return;
+    SetPropW(card->hwnd, kAvoidsArssProp, reinterpret_cast<HANDLE>(1));
     card->alpha = motion() ? 0 : 255;
     SetLayeredWindowAttributes(card->hwnd, 0, static_cast<BYTE>(card->alpha), LWA_ALPHA);
     // Our own motion only: no DWM show/hide transition on top (it left a fading ghost frame).
@@ -194,6 +237,7 @@ void Toasts::destroy(Card* c) {
     const bool was_stacked = !keep->closing;
     if (keep->hwnd) {
         SetWindowLongPtrW(keep->hwnd, GWLP_USERDATA, 0);
+        RemovePropW(keep->hwnd, kAvoidsArssProp);
         DestroyWindow(keep->hwnd);
     }
     if (was_stacked) restack();
@@ -265,6 +309,8 @@ void Toasts::restack() {
     const bool dpi_changed = dpi != dpi_;
     dpi_ = dpi;
     const float s = dpi_ / 96.f;
+    const int gap = static_cast<int>(std::lround(kGap * s));
+    arss_ = arss_cards();
     int bottom = work.bottom - static_cast<int>(std::lround(kMargin * s));
     for (auto it = cards_.rbegin(); it != cards_.rend(); ++it) {  // newest at the bottom
         Card& c = **it;
@@ -272,6 +318,7 @@ void Toasts::restack() {
         measure(c);
         const int w = static_cast<int>(std::lround(kWidth * s)), h = static_cast<int>(std::lround(c.height * s));
         const int x = work.right - static_cast<int>(std::lround(kMargin * s)) - w;
+        bottom = bottom_above(arss_, x, w, h, bottom, gap, work.top);
         bottom -= h;
         if (c.target) c.target->Resize(D2D1::SizeU(w, h));
         const POINT target{x, bottom};
@@ -294,7 +341,7 @@ void Toasts::restack() {
             animate(c, target, 255, kMoveMs);
         }
         c.placed = true;
-        bottom -= static_cast<int>(std::lround(kGap * s));
+        bottom -= gap;
     }
 }
 
@@ -425,11 +472,15 @@ LRESULT Toasts::handle(Card& c, UINT msg, WPARAM wp, LPARAM lp) {
                 step(c);  // may destroy the window: nothing after this
                 return 0;
             }
-            if (wp == kTimerLife && !c.hover) {
-                c.left_ms -= static_cast<int>(kTickMs);
-                if (c.left_ms <= 0) {
-                    close(&c);  // destroys the window: nothing after this
-                    return 0;
+            if (wp == kTimerLife) {
+                // The ARSS card came, moved or went: make room or take the room back.
+                if (!same_rects(arss_cards(), arss_)) restack();
+                if (!c.hover) {
+                    c.left_ms -= static_cast<int>(kTickMs);
+                    if (c.left_ms <= 0) {
+                        close(&c);  // destroys the window: nothing after this
+                        return 0;
+                    }
                 }
             }
             return 0;
