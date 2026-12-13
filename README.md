@@ -757,6 +757,22 @@ tag ile aynı olduğunu (`2.2.0.0`) denetler ve **Kamil 2.2.0** adlı bir GitHub
 `Kamil-2.2.0-x64.zip` ve `SHA256SUMS.txt`. Tag'in mesajı sürüm notu olur. Var olan bir tag'i (ör. `v2.1.0`)
 yayımlamak ya da release'ini yeniden derlemek için: Actions → **release** → *Run workflow* → tag.
 
+**Gitea'da:** Aynı iş `.gitea/workflows/release.yml` ile kendi Windows runner'ında yapılır. Gitea'ya `vX.Y.Z` tag'i
+push'lanınca aynı dosyalarla bir Gitea release'i açılır (Actions → **release** → *Run workflow* de çalışır).
+Runner makinesinde gerekenler:
+
+- Git ve Visual Studio 2022/2026 ya da Build Tools: *Desktop development with C++* ve *C++ CMake tools for Windows*.
+- `act_runner`, host modunda ve `windows` etiketiyle kayıtlı:
+  `act_runner register --instance https://gitea.sirket --token <runner token> --name kamil-win --labels windows:host`,
+  ardından `act_runner daemon` (ya da servis olarak).
+- Repoda (ya da organizasyonda) Actions açık olmalı.
+
+Workflow hiçbir action indirmez, runner'ın internete ihtiyacı yoktur. Adımlar `cmd` ile çalışır, PowerShell'in
+execution policy'si kısıtlı olsa da sorun çıkmaz. İşin kendi token'ı release açamıyorsa repoya yazma izni olan bir
+token'ı `RELEASE_TOKEN` secret'ı olarak ekle. Derleme `tools\ci\build-msvc.cmd` ile yapılır; bu dosya herhangi bir
+komut isteminden de çalışır (Developer Command Prompt gerekmez). Gitea, `.gitea/workflows` varken `.github/workflows`'u
+okumaz; GitHub da `.gitea`'yı okumaz.
+
 **Başka bir bilgisayarda (internetsiz) derlerken** tag'leri de getir: `git pull --tags` ya da `git fetch --tags`.
 Sadece yerel git okunur, ağ gerekmez. Tag bulunamazsa (tag'siz ya da sığ klon, `.git` yok) CMake uyarı verir
 ve sürüm `cmake/version.cmake` içindeki `KAMIL_FALLBACK_VERSION` olur. Commit, pull ya da yeni tag'den sonra

@@ -1,0 +1,72 @@
+# Gitea Actions: a Gitea release with Kamil.exe for every "vX.Y.Z" tag pushed to the Gitea
+# repository, built on your own Windows runner:
+#   git tag -a v2.2.0 -m "..."  &&  git push <gitea-remote> v2.2.0
+# The tag's message becomes the release notes. An existing tag can be released (or its release
+# rebuilt) by hand: Actions → release → Run workflow → tag.
+#
+# The runner: act_runner on Windows in host mode with the label "windows", e.g.
+#   act_runner register --instance https://gitea.example.com --token <runner token> --name kamil-win --labels windows:host
+# with Git and Visual Studio 2022/2026 (or Build Tools) installed: "Desktop development with C++"
+# and "C++ CMake tools for Windows". No action is downloaded, so the runner needs no internet.
+# Gitea reads only .gitea/workflows when it exists: the GitHub workflows in .github do not run here.
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g. v2.1.0)"
+        required: true
+
+jobs:
+  windows-msvc:
+    runs-on: windows
+    env:
+      TAG: ${{ inputs.tag || gitea.ref_name }}
+    defaults:
+      run:
+        # cmd, not powershell: the runner starts a powershell step as a script file, which Windows'
+        # execution policy (Restricted by default) can refuse. The .ps1 files below run with -ExecutionPolicy Bypass.
+        shell: cmd
+    steps:
+      - name: Check the tag
+        run: |
+          powershell -NoProfile -Command "if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { exit 1 }" || (echo Not a vX.Y.Z tag & exit /b 1)
+          echo Tag: %TAG%
+
+      # All tags with their history: the version comes from the nearest vX.Y.Z tag (cmake/version.cmake).
+      - name: Checkout
+        env:
+          SERVER: ${{ gitea.server_url }}
+          REPO: ${{ gitea.repository }}
+          # The job's own token, for a private repository; in this step's environment only.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: http.extraheader
+          GIT_CONFIG_VALUE_0: "Authorization: token ${{ gitea.token }}"
+        run: |
+          if exist kamil rmdir /s /q kamil
+          git init -q kamil || exit /b 1
+          git -C kamil fetch -q --force --tags "%SERVER%/%REPO%.git" || exit /b 1
+          git -C kamil -c advice.detachedHead=false checkout -q --force "refs/tags/%TAG%" || exit /b 1
+          git -C kamil describe --tags --long || exit /b 1
+
+      - name: Build and test
+        working-directory: kamil
+        run: call tools\ci\build-msvc.cmd x64-release || exit /b 1
+
+      - name: Package
+        working-directory: kamil
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci\package.ps1 -Tag %TAG% || exit /b 1
+
+      - name: Publish the release
+        working-directory: kamil
+        env:
+          SERVER: ${{ gitea.server_url }}
+          REPO: ${{ gitea.repository }}
+          # A RELEASE_TOKEN secret (a token with repository write access) is used when the job's
+          # own token may not create releases.
+          GITEA_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN || gitea.token }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci\gitea-release.ps1 -Server %SERVER% -Repo %REPO% -Tag %TAG% -Dir dist -NotesFile release-notes.md || exit /b 1

@@ -1,6 +1,7 @@
 # A GitHub Release with Kamil.exe for every "vX.Y.Z" tag pushed:
 #   git tag -a v2.2.0 -m "..."  &&  git push origin v2.2.0
-# The tag's message becomes the release notes. An existing tag can be released (or its release
+# The tag's message becomes the release notes. Packing is shared with the Gitea workflow
+# (.gitea/workflows/release.yml): tools/ci/package.ps1. An existing tag can be released (or its release
 # rebuilt) by hand: Actions → release → Run workflow → tag.
 
 name: release
@@ -51,30 +52,10 @@ jobs:
       - name: Test
         run: ctest --preset x64-release
 
-      # The exe built from the tag must carry exactly that version (X.Y.Z.0), or Kur / Güncelle
-      # would compare the wrong numbers.
-      - name: Check the exe version
-        shell: pwsh
-        run: |
-          $v = (Get-Item out/build/x64-release/Kamil.exe).VersionInfo
-          $got = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"
-          $want = "$($env:TAG.Substring(1)).0"
-          if ($got -ne $want) { throw "Kamil.exe is $got, the tag says $want" }
-          Write-Host "Kamil.exe $got"
-
+      # Checks that Kamil.exe carries exactly the tag's version (X.Y.Z.0), then dist/ and release-notes.md.
       - name: Package
         shell: pwsh
-        run: |
-          $version = $env:TAG.Substring(1)
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item out/build/x64-release/Kamil.exe dist/Kamil.exe
-          Compress-Archive -Path dist/Kamil.exe -DestinationPath "dist/Kamil-$version-x64.zip" -Force
-          Push-Location dist
-          Get-ChildItem Kamil.exe, "Kamil-$version-x64.zip" | ForEach-Object {
-            "$((Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
-          } | Set-Content -Encoding ascii SHA256SUMS.txt
-          Pop-Location
-          Get-Content dist/SHA256SUMS.txt
+        run: ./tools/ci/package.ps1 -Tag $env:TAG
 
       - uses: actions/upload-artifact@v4
         with:
@@ -89,22 +70,11 @@ jobs:
           $version = $env:TAG.Substring(1)
           $files = @("dist/Kamil.exe", "dist/Kamil-$version-x64.zip", "dist/SHA256SUMS.txt")
 
-          $message = (git tag -l --format='%(contents)' $env:TAG | Out-String).Trim()
-          if (-not $message) { $message = "Kamil $version" }
-          $notes = @"
-          $message
-
-          ---
-          **Kurulum:** ``Kamil.exe``'yi indirip çalıştır (ek DLL gerekmez). Listenin en üstündeki **Kamil: Kur**
-          onu ``%LOCALAPPDATA%\Programs\Kamil`` klasörüne kopyalar; kurulu kopya daha eskiyse **Kamil: Güncelle** görünür.
-          "@
-          Set-Content -Encoding utf8 notes.md $notes
-
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             Write-Host "Release $env:TAG exists: replacing its files"
             gh release upload $env:TAG @files --clobber
           } else {
-            gh release create $env:TAG @files --title "Kamil $version" --notes-file notes.md --verify-tag
+            gh release create $env:TAG @files --title "Kamil $version" --notes-file release-notes.md --verify-tag
           }
           if ($LASTEXITCODE -ne 0) { throw "gh failed ($LASTEXITCODE)" }
