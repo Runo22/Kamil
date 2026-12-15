@@ -238,7 +238,7 @@ derler, Kamil bitişi izler ve sonucu gösterir. Projeler VS'te **Open Folder** 
 | `Alt+C` | **Configure**: VS'te CMake configure (Generate Cache) |
 | `Alt+B` | **Build**: VS'te Build All; çıktı canlı olarak [Kamil Console](#kamil-console)'a akar |
 | `Alt+D` | **Debug**: VS'te derle → programı duraklatılmış başlat → VS debugger'ını bağla → devam (`main`'deki breakpoint'ler de tutar) |
-| `Alt+R` | **Çalıştır**: son derlenen exe'yi argümanlarla Kamil Console'da başlat |
+| `Alt+R` | **Çalıştır**: son derlenen exe'yi argümanlarla Kamil Console'da başlat. Seçili preset henüz derlenmemişse diğer preset'lerin derlediği exe'ler (en yenisi üstte) listelenir; birini seçip onu çalıştırırsın |
 | `Enter` | Klasörü `dev.repo_action` ile aç (varsayılan: Visual Studio) |
 | `Ctrl+K` | Eylem paneli |
 
@@ -252,8 +252,9 @@ Eylemler başlıklı bölümler halinde gelir:
 - **Proje:** son build başarısızsa en üstte **İlk hataya git** (dosya, açık olan Visual Studio'da o satırda açılır) ·
   **Configure** · **Build** · **Debug** · **Run** (son build başarısızsa `⚠ eski` uyarısıyla) · **Build klasörünü aç**
   (seçili preset'in `binaryDir`'i, ör. `out\build\x64-debug`) · **Preset** seç · **Hedef** seç (birden çok exe varsa) ·
-  **COM port** seç · **Argümanlar** · diğer preset'lerin build'lerini ayrı ayrı çalıştır · Rebuild · Önbelleği silip
-  yeniden yapılandır.
+  **COM port** seç · **Argümanlar** · diğer preset'lerin build'lerini ayrı ayrı çalıştır (seçili preset derlenmemiş,
+  hatta configure edilmemiş olsa da; argümanlardaki `{preset}` `{config}` o preset'e göre dolar) · Rebuild · Önbelleği
+  silip yeniden yapılandır.
 - **Aç:** Visual Studio, VS Code, Gezgin, terminal, Git Bash, Git GUI.
 - **Git** ve **Kopyala:** yol, dal adı.
 

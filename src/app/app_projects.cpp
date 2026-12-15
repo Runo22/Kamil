@@ -71,6 +71,53 @@ std::filesystem::path first_exe(const CMakeTarget& t) {
     return t.artifacts.empty() ? std::filesystem::path() : t.artifacts.front();
 }
 
+// The run arguments of `tmpl` for one preset's build of one target.
+std::wstring expand_args(const std::string& tmpl, const std::wstring& com, const std::string& preset, const std::string& target,
+                         const std::string& config, const std::wstring& project) {
+    const std::map<std::string, std::string> values{
+        {"com", narrow(com)}, {"preset", preset}, {"target", target}, {"config", config}, {"project", narrow(project)}};
+    return widen(expand_placeholders(tmpl, values));
+}
+
+// A program built by a preset other than the selected one.
+struct OtherBuild {
+    std::wstring preset;
+    std::wstring target;
+    std::filesystem::path exe;
+    std::filesystem::file_time_type built;
+};
+
+// The programs the other presets have built, newest first: they still run while the selected preset
+// is not built, or not even configured. Only the selected target's; when the selected preset has no
+// target list yet, the remembered target's, and failing that every program.
+std::vector<OtherBuild> other_builds(const ProjectView& v) {
+    std::vector<OtherBuild> all;
+    for (size_t i = 0; i < v.presets.size(); ++i) {
+        if (i == v.preset) continue;
+        for (const auto& t : read_codemodel(v.presets[i].binary_dir).targets) {
+            if (t.type != "EXECUTABLE") continue;
+            const auto exe = first_exe(t);
+            if (!file_exists(exe)) continue;
+            std::error_code ec;
+            const auto built = std::filesystem::last_write_time(exe, ec);
+            all.push_back({widen(v.presets[i].name), widen(t.name), exe, ec ? std::filesystem::file_time_type{} : built});
+        }
+    }
+    const bool known = !v.executables.empty();
+    const std::string wanted = known ? narrow(v.target_name()) : v.choice.target;
+    std::vector<OtherBuild> out;
+    for (const auto& b : all)
+        if (wanted.empty() || iequals_ascii(narrow(b.target), wanted)) out.push_back(b);
+    if (out.empty() && !known) out = std::move(all);
+    std::stable_sort(out.begin(), out.end(), [](const OtherBuild& a, const OtherBuild& b) { return a.built > b.built; });
+    return out;
+}
+
+// The selected preset's program cannot run but another preset's can: Run offers those instead.
+bool offer_other_builds(const ProjectView& v) {
+    return !file_exists(v.exe) && (v.problem.empty() || v.executables.empty()) && !v.presets.empty();
+}
+
 }  // namespace
 
 std::wstring ProjectView::preset_name() const { return active() ? widen(active()->name) : std::wstring(); }
@@ -171,10 +218,7 @@ ProjectView build_project_view(const std::wstring& root, const ProjectChoice& ch
     }
 
     v.args_template = v.choice.args.empty() ? default_args : v.choice.args;
-    const std::map<std::string, std::string> values{
-        {"com", narrow(v.com)}, {"preset", narrow(v.preset_name())}, {"target", narrow(v.target_name())},
-        {"config", v.model.configuration}, {"project", narrow(v.name)}};
-    v.args = widen(expand_placeholders(v.args_template, values));
+    v.args = expand_args(v.args_template, v.com, narrow(v.preset_name()), narrow(v.target_name()), v.model.configuration, v.name);
     if (v.problem.empty() && v.args_template.find("{com}") != std::string::npos && v.com.empty())
         v.problem = ports.empty() ? loc(L"The arguments need {com} but no serial port is connected", L"Argümanlar {com} istiyor ama bağlı seri port yok")
                                   : loc(L"No COM port selected", L"COM port seçilmedi");
@@ -405,10 +449,15 @@ std::vector<Item> App::project_actions(const Item& repo) {
                                                 (j->second.kind == VsJob::Kind::Build || j->second.kind == VsJob::Kind::Rebuild) &&
                                                 j->second.label == preset && file_exists(v.exe))
         stale = loc(L"⚠ old: build failed", L"⚠ eski: build başarısız");
-    list.push_back(make_action(L"proj-run", fmt(loc(L"Run {}", L"Çalıştır {}"), target), file_exists(v.exe) ? v.exe.wstring() : std::wstring(),
-                               kGlyphPlay,
-                               !problem.empty() ? problem
-                                                : sub({stale, file_exists(v.exe) ? ago(v.exe) : std::wstring(loc(L"not built", L"derlenmemiş")), v.args})));
+    // Builds of the other presets: run them side by side, or instead while this preset is not built.
+    const std::vector<OtherBuild> others = other_builds(v);
+    const bool offer_others = offer_other_builds(v) && !others.empty();
+    auto run_title = [&](const std::wstring& t) { return t.empty() ? std::wstring(loc(L"Run", L"Çalıştır")) : fmt(loc(L"Run {}", L"Çalıştır {}"), t); };
+    list.push_back(make_action(L"proj-run", run_title(target), file_exists(v.exe) ? v.exe.wstring() : std::wstring(), kGlyphPlay,
+                               offer_others ? fmt(loc(L"not built for {}: pick another preset's build", L"{} için derlenmemiş: başka preset'in build'ini seç"),
+                                                  preset)
+                               : !problem.empty() ? problem
+                                                  : sub({stale, file_exists(v.exe) ? ago(v.exe) : std::wstring(loc(L"not built", L"derlenmemiş")), v.args})));
     if (const ConfigurePreset* a = v.active()) {
         // "out\build\x64-debug" rather than the whole path: the end is what tells presets apart.
         std::error_code ec;
@@ -432,18 +481,9 @@ std::vector<Item> App::project_actions(const Item& repo) {
                                v.args.empty() ? std::wstring(loc(L"{com}, {preset}, {target}, {config} can be used", L"{com}, {preset}, {target}, {config} kullanılabilir"))
                                               : L"→ " + v.args));
 
-    // The same target as built by the other presets: run them side by side.
-    for (size_t i = 0; i < v.presets.size(); ++i) {
-        if (i == v.preset || target.empty()) continue;
-        const CodeModel other = read_codemodel(v.presets[i].binary_dir);
-        for (const auto& t : other.targets) {
-            if (t.type != "EXECUTABLE" || widen(t.name) != target) continue;
-            const auto exe = first_exe(t);
-            if (!file_exists(exe)) continue;
-            list.push_back(make_action(L"proj-run:" + widen(v.presets[i].name), fmt(loc(L"Run {}", L"Çalıştır {}"), target), exe.wstring(), kGlyphPlay,
-                                       sub({widen(v.presets[i].name), ago(exe)})));
-        }
-    }
+    for (const auto& b : others)
+        list.push_back(make_action(L"proj-run:" + b.preset + L"|" + b.target, run_title(b.target), b.exe.wstring(), kGlyphPlay,
+                                   sub({b.preset, ago(b.exe)})));
     list.push_back(make_action(L"proj-rebuild", L"Rebuild", devenv, kGlyphRefresh, vs_label + L" Rebuild All"));
     list.push_back(make_action(L"proj-reconfigure", loc(L"Delete cache and reconfigure", L"Önbelleği sil ve yeniden yapılandır"), {}, kGlyphRefresh,
                                vs_label + L" Delete Cache and Reconfigure"));
@@ -499,8 +539,26 @@ bool App::run_project_action(const Item& repo, const std::wstring& action) {
         return true;
     }
     if (action == L"proj-run") {
+        // Not built for the selected preset: a list of what the other presets have built, if anything.
+        const ProjectView& v = project_view(repo.path, true);
+        if (offer_other_builds(v)) {
+            if (const auto others = other_builds(v); !others.empty()) {
+                std::vector<Item> items;
+                for (const auto& b : others) {
+                    Item it = make_action(L"proj-run:" + b.preset + L"|" + b.target, fmt(loc(L"Run {}", L"Çalıştır {}"), b.target), b.exe.wstring(),
+                                          kGlyphPlay, b.preset + L"     " + ago(b.exe));
+                    it.completion = b.preset;
+                    items.push_back(std::move(it));
+                }
+                const std::wstring what = v.target_name().empty() ? v.name : v.target_name();
+                launcher_.show_list(repo, std::move(items),
+                                    fmt(loc(L"{} is not built for {}: run another preset's build", L"{}, {} için derlenmemiş: başka preset'in build'ini çalıştır"),
+                                        what, v.preset_name()));
+                return true;
+            }
+        }
         launcher_.hide();
-        run_project_exe(repo, {});
+        run_project_exe(repo, {}, {});
         return true;
     }
     if (action == L"proj-goto-error") {
@@ -525,9 +583,11 @@ bool App::run_project_action(const Item& repo, const std::wstring& action) {
         run_detached(tools_.explorer, quote_arg(dir.wstring()), dir.wstring(), false, dir.filename().wstring());
         return true;
     }
-    if (action.rfind(L"proj-run:", 0) == 0) {
+    if (action.rfind(L"proj-run:", 0) == 0) {  // proj-run:<preset>|<target> (a target name has no '|')
+        const std::wstring value = action.substr(9);
+        const size_t bar = value.rfind(L'|');
         launcher_.hide();
-        run_project_exe(repo, action.substr(9));
+        run_project_exe(repo, value.substr(0, bar), bar == std::wstring::npos ? std::wstring() : value.substr(bar + 1));
         return true;
     }
 
@@ -616,19 +676,36 @@ bool App::run_project_action(const Item& repo, const std::wstring& action) {
     return false;
 }
 
-void App::run_project_exe(const Item& repo, const std::wstring& preset_override) {
+void App::run_project_exe(const Item& repo, const std::wstring& preset_override, const std::wstring& target_override) {
     const ProjectView& v = project_view(repo.path, true);
     std::filesystem::path exe = v.exe;
     std::wstring preset = v.preset_name();
+    std::wstring target = v.target_name();
+    std::wstring args = v.args;
     if (!preset_override.empty()) {
+        // Another preset's build: its own program, and the arguments expanded for that preset.
+        const std::string wanted = narrow(target_override.empty() ? target : target_override);
+        exe.clear();
         for (const auto& p : v.presets) {
             if (widen(p.name) != preset_override) continue;
-            for (const auto& t : read_codemodel(p.binary_dir).targets)
-                if (t.type == "EXECUTABLE" && t.name == narrow(v.target_name())) exe = first_exe(t);
-            preset = preset_override;
+            const CodeModel model = read_codemodel(p.binary_dir);
+            for (const auto& t : model.targets) {
+                if (t.type != "EXECUTABLE" || !iequals_ascii(t.name, wanted)) continue;
+                exe = first_exe(t);
+                target = widen(t.name);
+                args = expand_args(v.args_template, v.com, p.name, t.name, model.configuration, v.name);
+            }
+        }
+        preset = preset_override;
+        if (exe.empty()) {
+            notify(loc(L"Could not run", L"Çalıştırılamadı"),
+                   fmt(loc(L"The {} preset has no build of {}.", L"{} preset'inde {} derlenmemiş."), preset, widen(wanted)), Tray::Balloon::Warning);
+            return;
         }
     }
-    if (!v.problem.empty() && (v.executables.empty() || v.problem.find(L"COM") != std::wstring::npos)) {
+    // The selected preset's problems stop its own program only; a missing COM port stops every run.
+    const bool com_problem = v.problem.find(L"COM") != std::wstring::npos;
+    if (!v.problem.empty() && ((preset_override.empty() && v.executables.empty()) || com_problem)) {
         notify(loc(L"Could not run", L"Çalıştırılamadı"), v.problem, Tray::Balloon::Warning);
         return;
     }
@@ -638,19 +715,19 @@ void App::run_project_exe(const Item& repo, const std::wstring& preset_override)
                Tray::Balloon::Warning);
         return;
     }
+    const std::wstring label = target + L" [" + preset + L"]" + (v.com.empty() ? L"" : L" " + v.com);
     if (store_.current()->get_string(keys::kRunIn) == "kamil") {
         const Item repo_copy = repo;
-        const std::wstring preset_copy = preset_override;
-        start_in_console(v.target_name() + L" [" + preset + L"]" + (v.com.empty() ? L"" : L" " + v.com), exe.wstring() + L"  " + v.args, repo.path,
-                         exe.wstring(), v.args, exe.parent_path().wstring(), [this, repo_copy, preset_copy] { run_project_exe(repo_copy, preset_copy); });
+        const std::wstring preset_copy = preset_override, target_copy = target_override;
+        start_in_console(label, exe.wstring() + L"  " + args, repo.path, exe.wstring(), args, exe.parent_path().wstring(),
+                         [this, repo_copy, preset_copy, target_copy] { run_project_exe(repo_copy, preset_copy, target_copy); });
         show_console(true);
         return;
     }
-    const std::wstring title = L"Kamil ▸ " + v.target_name() + L" [" + preset + L"]" + (v.com.empty() ? L"" : L" " + v.com);
     std::wstring error;
-    auto proc = launch_process(exe.wstring(), v.args, exe.parent_path().wstring(), title, false, &error);
+    auto proc = launch_process(exe.wstring(), args, exe.parent_path().wstring(), L"Kamil ▸ " + label, false, &error);
     if (!proc) {
-        notify(fmt(loc(L"{} could not be started", L"{} başlatılamadı"), v.target_name()), error, Tray::Balloon::Error);
+        notify(fmt(loc(L"{} could not be started", L"{} başlatılamadı"), target), error, Tray::Balloon::Error);
         return;
     }
     CloseHandle(static_cast<HANDLE>(proc->thread));

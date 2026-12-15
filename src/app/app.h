@@ -320,7 +320,9 @@ private:
     bool quick_action(const Item& item, wchar_t key);
     std::wstring project_context(const std::wstring& root);
     void submit_vs(VsJob::Kind kind, const Item& repo);
-    void run_project_exe(const Item& repo, const std::wstring& preset_override);
+    // The selected preset's program, or with `preset_override` another preset's build of
+    // `target_override` (empty: the selected target).
+    void run_project_exe(const Item& repo, const std::wstring& preset_override, const std::wstring& target_override);
     void on_vs_event(const VsEvent& e);
     const std::vector<ComPort>& com_ports();
     std::wstring job_status() const;
