@@ -1521,8 +1521,7 @@ float LauncherWindow::draw_setting_control(ID2D1DeviceContext* dc, ID2D1SolidCol
             for (size_t i = 0; i < swatches; ++i) {
                 uint32_t v = 0;
                 const std::wstring& hex = row.choices[i + 1];
-                std::string narrow(hex.begin(), hex.end());
-                parse_hex_color(narrow, &v);
+                parse_hex_color(narrow(hex), &v);
                 brush->SetColor(rgb(v));
                 const D2D1_RECT_F& r = rects[i + 1];
                 dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F((r.left + r.right) / 2.f, mid), d / 2.f, d / 2.f), brush);
