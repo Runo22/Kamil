@@ -100,6 +100,9 @@ struct FileState {
 };
 using FileChecks = std::vector<std::pair<std::wstring, FileState>>;
 
+// Target of a Command result that is an answer to copy: a spelling, the meaning of an error code.
+inline constexpr std::wstring_view kCopyText = L"copy-text:";
+
 // Expands %VARIABLES% in a path.
 std::wstring expand_env(const std::wstring& raw);
 
@@ -143,6 +146,8 @@ private:
     void set_apps(std::vector<Item> apps);
     void rebuild_items();
     void run_query(const std::wstring& query);
+    bool error_query(const std::wstring& query, std::vector<Hit>& hits);  // "err 5"
+    void add_error_hits(uint32_t code, bool asked, std::vector<Hit>& hits);  // in front of `hits`
 
     void on_activate(const Item& item, LaunchMode mode);
     std::vector<Item> actions_for(const Item& item) const;
@@ -463,6 +468,7 @@ private:
     };
     std::optional<InstallOffer> install_offer_;
     std::optional<Item> install_item_;          // "Kamil: Install / Upgrade", first in the list when offered
+    std::vector<Item> error_items_;             // "err 5", "0xC0000135": what the code means
     std::optional<Item> conv_item_;             // "120 kt": the conversion card's item (ItemKind::Conversion)
     std::optional<Conversion> conv_;            // ... and what it shows (preview, Ctrl+K copies)
     std::vector<ConanPackage> conan_;           // dev.conan: packages of the Conan cache

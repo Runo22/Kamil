@@ -103,7 +103,17 @@ void App::on_console_output(const ConsoleOutput& out) {
     ConsoleTab* tab = console_.tab(out.tab);
     const bool ok = out.exit_code == 0;
     const std::wstring elapsed = tab ? clock_text(GetTickCount64() - tab->started) : std::wstring();
-    console_.finish(out.tab, ok, fmt(loc(L"■ exit code {}   {}", L"■ çıkış kodu {}   {}"), std::to_wstring(static_cast<long>(out.exit_code)), elapsed));
+    // A crash ends a program with an NTSTATUS, often without a word in the output: "-1073741515 (0xC0000135)".
+    std::wstring code = std::to_wstring(static_cast<long>(out.exit_code)), short_code = code;
+    if (out.exit_code >= 0x80000000) {
+        wchar_t hex[16];
+        swprintf(hex, 16, L"0x%08lX", out.exit_code);
+        short_code = hex;
+        code += L" (" + short_code + L")";
+    }
+    const std::wstring hint = exit_code_hint(out.exit_code);
+    if (!hint.empty()) console_.note(out.tab, L"✗ " + hint);
+    console_.finish(out.tab, ok, fmt(loc(L"■ exit code {}   {}", L"■ çıkış kodu {}   {}"), code, elapsed));
     auto it = console_runs_.find(out.tab);
     if (it == console_runs_.end()) return;
     it->second.proc.reset();
@@ -114,9 +124,8 @@ void App::on_console_output(const ConsoleOutput& out) {
             for (size_t i = tab->buffer.size(); i-- > 0 && last.empty();)
                 if (tab->buffer.line(i).kind != ConsoleLine::Kind::Note) last = std::wstring(trim(std::wstring_view(tab->buffer.line(i).text)));
         notify(ok ? fmt(loc(L"✓ {} done", L"✓ {} tamam"), it->second.notify_name)
-                  : fmt(loc(L"✗ {} failed (exit code {})", L"✗ {} başarısız (çıkış kodu {})"), it->second.notify_name,
-                        std::to_wstring(static_cast<long>(out.exit_code))),
-               last + (last.empty() ? L"" : L"\n") + loc(L"Output: Kamil: Console", L"Çıktı: Kamil: Console"),
+                  : fmt(loc(L"✗ {} failed (exit code {})", L"✗ {} başarısız (çıkış kodu {})"), it->second.notify_name, short_code),
+               (hint.empty() ? last : hint) + (hint.empty() && last.empty() ? L"" : L"\n") + loc(L"Output: Kamil: Console", L"Çıktı: Kamil: Console"),
                ok ? Tray::Balloon::Info : Tray::Balloon::Error);
     }
     if (it->second.on_done) {

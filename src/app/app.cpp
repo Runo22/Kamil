@@ -415,6 +415,14 @@ void App::reload_settings(bool initial) {
     if (body.substr(0, 3) == "\xEF\xBB\xBF") body.remove_prefix(3);  // UTF-8 BOM (Notepad)
     const auto before = store_.current();
     LoadResult r = load_settings_text(store_.schema(), body, "settings.yaml");
+    // Its problems are told in the language the file itself asks for, also the first time it is read.
+    if (const Lang asked = r.parse_failed ? language() : parse_language(r.settings->get_string(keys::kLanguage));
+        asked != language() && !r.diagnostics.empty()) {
+        const Lang now_used = language();  // apply_settings() has to notice the change
+        set_language(asked);
+        r = load_settings_text(store_.schema(), body, "settings.yaml");
+        set_language(now_used);
+    }
     if (!r.parse_failed) store_.replace(r.settings);
     else r.settings = store_.current();
     diagnostics_ = r.diagnostics;
@@ -740,13 +748,14 @@ void App::run_query(const std::wstring& query) {
     bool plain_search = false;
     // "main.cpp:120" opens a file at a line; "C:\x\" lists a folder; otherwise the normal search.
     if (!spell_query(query, hits) && !location_query(query, hits) && !browse_query(query, hits)) {
-        if (!remote_query(query, hits) && !conan_query(query, hits)) {
+        if (!error_query(query, hits) && !remote_query(query, hits) && !conan_query(query, hits)) {
             hits = search(items_, query, usage_, search_options_);
             add_file_hits(query, hits);
             plain_search = true;
         }
         if (trim(std::wstring_view(query)).empty()) add_clipboard_hit(hits);
         if (plain_search) add_install_hit(hits);
+        if (plain_search && looks_like_error_code(query)) add_error_hits(*parse_error_code(query), false, hits);
     }
     QueryPerformanceCounter(&t1);
     QueryPerformanceFrequency(&freq);
@@ -812,6 +821,44 @@ void App::run_query(const std::wstring& query) {
     launcher_.set_results(std::move(hits), std::move(sections), std::move(card));
 }
 
+// "err 5", "hata 0x80070005": only what the code means.
+bool App::error_query(const std::wstring& query, std::vector<Hit>& hits) {
+    auto rest = scoped_query(query, L"err");
+    if (!rest) rest = scoped_query(query, L"hata");
+    const auto code = rest ? parse_error_code(*rest) : std::nullopt;
+    if (!code) return false;  // "err log" is an ordinary search
+    add_error_hits(*code, true, hits);
+    return true;
+}
+
+void App::add_error_hits(uint32_t code, bool asked, std::vector<Hit>& hits) {
+    error_items_.clear();
+    const std::vector<ErrorMeaning> meanings = error_meanings(code);
+    error_items_.reserve(meanings.size());  // hits point into it
+    wchar_t hex[16];
+    swprintf(hex, 16, L"0x%08X", code);
+    for (const ErrorMeaning& m : meanings) {
+        const std::wstring text = m.hint.empty() ? error_code_text(m.kind, m.code) : m.hint;
+        if (text.empty() && m.name.empty() && !asked) continue;  // 0x80001234 may be an address
+        const bool small = m.kind == ErrorMeaning::Kind::Win32 || m.kind == ErrorMeaning::Kind::Errno;
+        const std::wstring number = small ? std::to_wstring(m.code) : std::wstring(hex);
+        Item it;
+        it.kind = ItemKind::Command;
+        it.key = std::wstring(L"error:") + error_kind_name(m.kind) + L":" + number;
+        it.title = !text.empty() ? text : !m.name.empty() ? m.name : loc(L"Windows has no text for this code", L"Windows'ta bu kodun açıklaması yok");
+        it.subtitle = std::wstring(error_kind_name(m.kind)) + L" " + number;
+        // The same error in its other form: the HRESULT of a Win32 code, the number an exit code is shown as.
+        if (m.kind == ErrorMeaning::Kind::Win32 && m.code) it.subtitle += L"  ·  0x8007" + std::wstring(hex + 6);
+        if (m.kind == ErrorMeaning::Kind::NtStatus) it.subtitle += L"  ·  " + std::to_wstring(static_cast<int32_t>(m.code));
+        if (!m.name.empty()) it.subtitle += L"  ·  " + m.name;
+        it.target = std::wstring(kCopyText) + number + (m.name.empty() ? L"" : L" " + m.name) + (text.empty() ? L"" : L": " + text);
+        it.glyph = 0xE783;  // MDL2 Error
+        it.prepare();
+        error_items_.push_back(std::move(it));
+    }
+    for (size_t i = 0; i < error_items_.size(); ++i) hits.insert(hits.begin() + static_cast<std::ptrdiff_t>(i), Hit{&error_items_[i], 0, {}});
+}
+
 // ---------------------------------------------------------------------------------------------
 // Actions
 
@@ -821,7 +868,7 @@ void App::on_activate(const Item& item, LaunchMode mode) {
         launcher_.hide();
         return;
     }
-    if (search_options_.learning && item.key.rfind(L"spell:", 0) != 0) {  // "yaz <word>" results are not learned
+    if (search_options_.learning && item.key.rfind(L"spell:", 0) != 0 && item.key.rfind(L"error:", 0) != 0) {  // answers are not learned
         usage_.record(item.key, fold(trim(std::wstring_view(launcher_.query()))), now_unix());
         schedule_usage_save();
     }
@@ -906,8 +953,8 @@ void App::run_command(const std::wstring& id) {
         open_spell(read_clipboard_text(hwnd_));
         return;
     }
-    if (id.rfind(L"spell-copy:", 0) == 0) {
-        copy_to_clipboard(hwnd_, id.substr(11));
+    if (id.rfind(kCopyText, 0) == 0) {
+        copy_to_clipboard(hwnd_, id.substr(kCopyText.size()));
         return;
     }
     if (id.rfind(L"spell-open:", 0) == 0) {
@@ -1161,7 +1208,8 @@ std::vector<Item> App::actions_for(const Item& item) const {
                 actions = remote_actions(item);
                 break;
             }
-            actions.push_back(make_action(L"run", loc(L"Run", L"Çalıştır"), {}, kGlyphPlay, item.subtitle));
+            if (item.target.rfind(kCopyText, 0) == 0) actions.push_back(make_action(L"run", loc(L"Copy", L"Kopyala"), {}, kGlyphCopy, item.target.substr(kCopyText.size())));
+            else actions.push_back(make_action(L"run", loc(L"Run", L"Çalıştır"), {}, kGlyphPlay, item.subtitle));
             break;
         case ItemKind::File:
         case ItemKind::Folder:
@@ -1423,7 +1471,7 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
                 f.hints = {{L"Enter", via == RemoteVia::Folder ? loc(L"Open", L"Aç") : loc(L"Connect", L"Bağlan"), Do::Activate},
                            {L"Ctrl+K", loc(L"Other ways", L"Diğer yollar"), Do::Actions}};
             }
-            else f.hints = {{L"Enter", loc(L"Run", L"Çalıştır"), Do::Activate}, more};
+            else f.hints = {{L"Enter", selected->target.rfind(kCopyText, 0) == 0 ? loc(L"Copy", L"Kopyala") : loc(L"Run", L"Çalıştır"), Do::Activate}, more};
             break;
         case ItemKind::File: {
             f.left = with_job(selected->subtitle);

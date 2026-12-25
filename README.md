@@ -121,6 +121,16 @@ Hesapta `^`, onaltılık/ikilik sayılar ya da bit işlemleri varsa *xor*, yoksa
 `10-5` ya da `7/24` bir ad da olabileceği için kart çıkar ama ilk sonuç seçili kalır; başına `=` koyarsan (`= 10-5`)
 hesap olduğu kesindir. Tam sayılar 64 bit ve kayıpsızdır; `Ctrl+K` onluk, onaltılık, ikilik ve sekizlik karşılığı kopyalar.
 
+### Hata kodları
+
+`err 5`, `hata 0x80070005`, `err -1073741515`: kodun açıklaması, adı ve diğer yazılışı çıkar; `Enter` hepsini kopyalar
+(`0x80070005 E_ACCESSDENIED: …`). Win32, HRESULT, NTSTATUS ve küçük sayılarda C'nin `errno` kodları tanınır; açıklama
+Windows'un kendisinden gelir. `0x80070005`, `0xC0000135` ya da `-1073741515` gibi bir kod `err` yazmadan da tanınır.
+
+Programların çökerken döndürdüğü kodlar ayrıca sade dille açıklanır (`0xC0000135`: *Gereken bir DLL yok*,
+`0xC0000005`: *Erişim ihlali*). Kamil Console'da çalışan bir program böyle bir kodla biterse aynı açıklama çıktının
+sonunda ve bildirimde de görünür.
+
 ### Ne aranır, nasıl eşleşir
 
 - **Uygulamalar:** Başlat Menüsü ve Store uygulamaları, kendi ikonlarıyla.

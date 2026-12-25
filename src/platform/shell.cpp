@@ -17,6 +17,26 @@ std::wstring win32_error_message(DWORD error) {
     return msg;
 }
 
+std::wstring error_code_text(ErrorMeaning::Kind kind, uint32_t code) {
+    if (kind == ErrorMeaning::Kind::Errno) return {};
+    const bool nt = kind == ErrorMeaning::Kind::NtStatus;  // those texts are in ntdll.dll
+    wchar_t* buf = nullptr;
+    const DWORD n = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_IGNORE_INSERTS |
+                                       (nt ? FORMAT_MESSAGE_FROM_HMODULE : FORMAT_MESSAGE_FROM_SYSTEM),
+                                   nt ? GetModuleHandleW(L"ntdll.dll") : nullptr, code, 0, reinterpret_cast<wchar_t*>(&buf), 0, nullptr);
+    std::wstring text;
+    for (const wchar_t c : std::wstring_view(buf, n)) {
+        const bool space = c == L'\r' || c == L'\n' || c == L'\t' || c == L' ';
+        if (!space) text += c;
+        else if (!text.empty() && text.back() != L' ') text += L' ';
+    }
+    LocalFree(buf);
+    // "{Access Denied} A process has requested ...": the caption of a message box in front.
+    if (!text.empty() && text[0] == L'{')
+        if (const size_t end = text.find(L"} "); end != std::wstring::npos && end + 2 < text.size()) text.erase(0, end + 2);
+    return std::wstring(trim(std::wstring_view(text)));
+}
+
 // ---------------------------------------------------------------------------------------------
 
 Executor::Executor() : thread_([this] { run(); }) {}

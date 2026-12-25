@@ -303,19 +303,19 @@ bool App::spell_query(const std::wstring& query, std::vector<Hit>& hits) {
     const auto issues = spell_session_.check(text);
     const std::wstring copy = loc(L"Enter: copy", L"Enter: kopyala");
     if (issues.empty()) {
-        add(text, loc(L"✓ Spelled correctly · Enter: copy", L"✓ Doğru yazılmış · Enter: kopyala"), L"spell-copy:" + text);
+        add(text, loc(L"✓ Spelled correctly · Enter: copy", L"✓ Doğru yazılmış · Enter: kopyala"), std::wstring(kCopyText) + text);
         return true;
     }
     const bool one_word = text.find(L' ') == std::wstring::npos && issues.size() == 1 && issues[0].start == 0 && issues[0].length == text.size();
     if (one_word) {
         const auto suggestions = spell_session_.suggestions(text, issues[0], 7);
-        for (const auto& s : suggestions) add(s, copy, L"spell-copy:" + s);
-        if (suggestions.empty()) add(text, loc(L"No suggestions", L"Öneri yok"), L"spell-copy:" + text);
+        for (const auto& s : suggestions) add(s, copy, std::wstring(kCopyText) + s);
+        if (suggestions.empty()) add(text, loc(L"No suggestions", L"Öneri yok"), std::wstring(kCopyText) + text);
         return true;
     }
     size_t fixed = 0;
     const std::wstring corrected = spell_session_.fix_all(text, &fixed);
-    add(corrected, fmt(loc(L"{} fixed · Enter: copy", L"{} düzeltildi · Enter: kopyala"), std::to_wstring(fixed)), L"spell-copy:" + corrected);
+    add(corrected, fmt(loc(L"{} fixed · Enter: copy", L"{} düzeltildi · Enter: kopyala"), std::to_wstring(fixed)), std::wstring(kCopyText) + corrected);
     add(loc(L"Open in the spell check window", L"Yazım denetimi penceresinde aç"), text, L"spell-open:" + text);
     return true;
 }

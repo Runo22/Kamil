@@ -8,6 +8,7 @@
 #include <string>
 #include <thread>
 
+#include "core/error_code.h"
 #include "core/item.h"
 #include "platform/win.h"
 
@@ -35,6 +36,9 @@ private:
     bool stop_ = false;
     std::thread thread_;
 };
+
+// Windows' text for an error code, on one line; empty when it has none.
+std::wstring error_code_text(ErrorMeaning::Kind kind, uint32_t code);
 
 struct Notification {
     enum class Level { Info, Warning, Error } level = Level::Info;
