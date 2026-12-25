@@ -26,12 +26,14 @@ appearance:
   max_rows: 8
 )"},
     {"settings", "Settings", "Ayarlar",
-     R"(Tray icon → **Edit settings** opens `settings.yaml`; it applies the moment you save.
+     R"(`Ctrl+,` (or **⚙** → Settings) opens the settings page: every setting with a switch or a choice, `Ctrl+Z` undoes, the search at the top finds one.
+- It writes to `settings.yaml`, which you can also edit yourself (**⚙** → Edit settings.yaml, `Ctrl+O` on a setting); it applies the moment you save.
 - A wrong value is reported in a balloon with its line number; the rest keeps working.
 - Write Windows paths in **single quotes**: `'D:\src'`.
 - **Kamil: Settings examples** opens `settings.example.yaml`: every setting with its explanation, always up to date (your own `settings.yaml` is never rewritten, so new settings are not added to it).
 - Copy only what you change into `settings.yaml`; everything else keeps its default.)",
-     R"(Tray simgesi → **Ayarları düzenle** `settings.yaml`'ı açar; kaydettiğin anda uygulanır.
+     R"(`Ctrl+,` (ya da **⚙** → Ayarlar) ayarlar sayfasını açar: her ayar bir anahtar ya da seçimle, `Ctrl+Z` geri alır, üstteki arama ayarı bulur.
+- Sayfa `settings.yaml`'a yazar; dosyayı kendin de düzenleyebilirsin (**⚙** → settings.yaml'ı düzenle, bir ayarda `Ctrl+O`), kaydettiğin anda uygulanır.
 - Hatalı değer, satır numarasıyla balonda bildirilir; gerisi çalışmaya devam eder.
 - Windows yollarını **tek tırnakla** yaz: `'D:\src'`.
 - **Kamil: Ayar örnekleri** `settings.example.yaml`'ı açar: her ayar açıklamasıyla, her zaman güncel (kendi `settings.yaml`'ın yeniden yazılmaz, yeni ayarlar ona eklenmez).

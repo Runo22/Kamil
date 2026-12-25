@@ -338,8 +338,8 @@ void App::announce_update(bool existing_user) {
     std::ofstream(file, std::ios::binary | std::ios::trunc) << current << "\n";
     if (!existing_user) return;  // a new user gets the full settings.yaml anyway
     notify(loc(L"Kamil was updated", L"Kamil güncellendi"),
-           loc(L"What's new and settings examples: tray menu → Help (or Kamil: Help).",
-               L"Yenilikler ve ayar örnekleri: tray menüsü → Yardım (ya da Kamil: Yardım)."),
+           loc(L"What each feature does, with settings examples: ⚙ → Help page (or Kamil: Help).",
+               L"Özellikler ve ayar örnekleri: ⚙ → Yardım sayfası (ya da Kamil: Yardım)."),
            Tray::Balloon::Info);
 }
 

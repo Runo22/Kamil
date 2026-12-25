@@ -301,7 +301,7 @@ Schema build() {
               {"Used when a project has no arguments of its own. Placeholders {com} {preset} {target} {config} {project}. Example: --port {com} --baud 115200",
                "Projede argüman girilmemişse kullanılır. {com} {preset} {target} {config} {project} yer tutucuları. Örnek: --port {com} --baud 115200"}));
     s.add(def(keys::kVsConfigureCommand, Kind::String, "", {"VS configure command", "VS configure komutu"},
-              {"Empty: found in the VS command table. If not found, copy the name from the 'Kamil: Test Visual Studio connection' report",
+              {"Empty: found in the VS command table. If not found, copy the name from the 'Kamil: Test VS connection' report",
                "Boş: VS komut tablosundan otomatik bulunur. Bulunamazsa 'Kamil: VS bağlantısını test et' raporundaki adı yazın"}));
     s.add(def(keys::kVsReconfigureCommand, Kind::String, "", {"VS delete cache + reconfigure command", "VS önbelleği sil + yeniden yapılandır komutu"},
               {"Empty: found automatically (a command containing DeleteCache)", "Boş: otomatik bulunur (adında DeleteCache geçen komut)"}));
