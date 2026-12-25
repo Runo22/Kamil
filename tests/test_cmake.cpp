@@ -30,7 +30,7 @@ TEST(cmake_presets_visual_studio_template) {
     write(src / "CMakePresets.json", R"({
   "version": 3,
   "configurePresets": [
-    { "name": "windows-base", "hidden": true, "generator": "Ninja",
+    { "name": "windows-base", "displayName": "Base", "hidden": true, "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "cacheVariables": { "CMAKE_C_COMPILER": "cl.exe" },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
@@ -62,6 +62,8 @@ TEST(cmake_presets_visual_studio_template) {
     CHECK(r.presets[1].binary_dir == (src / "out" / "build" / "x64-release").lexically_normal().make_preferred());
     CHECK(r.presets[2].binary_dir == (src / "build" / "custom").lexically_normal().make_preferred());
     CHECK_EQ(r.presets[3].display_name, std::string("Benim"));
+    CHECK_EQ(r.presets[0].display_name, std::string("x64 Debug"));
+    CHECK(r.presets[2].display_name.empty());  // a parent's displayName is not inherited (CMake's rule)
 
     // The Linux preset appears on Linux, with $env{} expanded.
     const fs::path build_root = fs::temp_directory_path() / "builds";  // absolute on every platform
@@ -132,7 +134,9 @@ TEST(cmake_file_api_and_active_preset) {
     presets[1].name = "x64-release";
     presets[1].binary_dir = release;
     CHECK(guess_active_preset(presets) == std::optional<size_t>(0));
+    CHECK(!is_configured(release));  // the query alone does not count
     write(release / "CMakeCache.txt", "# newer configure\n");
+    CHECK(is_configured(release));
     // Explicit times: file systems differ in timestamp resolution.
     fs::last_write_time(release / "CMakeCache.txt",
                         fs::last_write_time(reply / "index-2026-10-07T10-00-00-0000.json") + std::chrono::seconds(10));
@@ -165,6 +169,20 @@ TEST(cmake_build_log_summary) {
     auto ok = summarize_build_log("  [3/3] Linking CXX executable app\\SensorUI.exe\r\nBuild All succeeded.\r\n");
     CHECK(!ok.failed());
     CHECK(ok.reported_success);
+
+    // A cross-compiling preset (GCC / Clang) built in Visual Studio: its messages have another form.
+    auto gcc = summarize_build_log(
+        "FAILED: main.cpp.obj\n"
+        "D:/src/fw/main.cpp:12:5: error: 'x' was not declared in this scope\n"
+        "D:/src/fw/main.cpp:3:1: warning: unused variable 'y' [-Wunused-variable]\n"
+        "ninja: build stopped: subcommand failed.\n");
+    CHECK_EQ(gcc.errors, 1);
+    CHECK_EQ(gcc.warnings, 1);
+    CHECK_EQ(gcc.issues.size(), 2u);
+    if (gcc.issues.size() == 2) {
+        CHECK_EQ(gcc.issues[0].file, std::string("D:/src/fw/main.cpp"));
+        CHECK_EQ(gcc.issues[0].line, 12);
+    }
 }
 
 #include "core/project_state.h"

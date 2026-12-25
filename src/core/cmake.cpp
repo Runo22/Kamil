@@ -210,7 +210,8 @@ private:
         auto take = [](std::string& dst, const std::string& src) {
             if (dst.empty()) dst = src;
         };
-        take(out.display_name, p.display_name);
+        // Everything is inherited except the name, hidden, inherits, description and displayName.
+        if (visiting.size() == 1) out.display_name = p.display_name;
         take(out.generator, p.generator);
         if (out.binary_dir.empty() && !p.binary_dir.empty()) {
             out.binary_dir = p.binary_dir;
@@ -339,6 +340,11 @@ bool write_codemodel_query(const fs::path& build_dir) {
     if (fs::exists(file, ec)) return true;
     std::ofstream(file, std::ios::binary).flush();
     return fs::exists(file, ec);
+}
+
+bool is_configured(const fs::path& build_dir) {
+    std::error_code ec;
+    return fs::is_regular_file(build_dir / "CMakeCache.txt", ec);
 }
 
 namespace {
@@ -585,7 +591,7 @@ BuildSummary summarize_build_log(std::string_view log) {
         if (line.find("Build All failed") != std::string_view::npos || line.find("Rebuild All failed") != std::string_view::npos)
             s.reported_failure = true;
         BuildIssue issue;
-        if (!parse_issue(line, &issue)) continue;
+        if (!parse_gcc_issue(line, &issue) && !parse_issue(line, &issue)) continue;  // GCC / Clang presets built in VS too
         if (!seen.insert(std::string(line)).second) continue;  // Ninja and the compiler may echo the same line
         if (issue.error) {
             ++s.errors;

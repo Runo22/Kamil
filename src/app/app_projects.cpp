@@ -187,7 +187,9 @@ ProjectView build_project_view(const std::wstring& root, const ProjectChoice& ch
     }
 
     const auto& bin = v.presets[v.preset].binary_dir;
-    write_codemodel_query(bin);  // so the next configure in VS produces the target list for Kamil too
+    // So the next configure produces the target list for Kamil too. Not for a preset that was never
+    // configured: looking at a project must not create folders in it (submit_vs asks then).
+    if (is_configured(bin)) write_codemodel_query(bin);
     v.model = read_codemodel(bin);
     for (const auto& t : v.model.targets)
         if (t.type == "EXECUTABLE") v.executables.push_back(t);
@@ -460,10 +462,9 @@ std::vector<Item> App::project_actions(const Item& repo) {
                                                   : sub({stale, file_exists(v.exe) ? ago(v.exe) : std::wstring(loc(L"not built", L"derlenmemiş")), v.args})));
     if (const ConfigurePreset* a = v.active()) {
         // "out\build\x64-debug" rather than the whole path: the end is what tells presets apart.
-        std::error_code ec;
         std::wstring shown = a->binary_dir.lexically_relative(repo.path).wstring();
         if (shown.empty() || shown.rfind(L"..", 0) == 0) shown = a->binary_dir.wstring();
-        const bool exists = std::filesystem::is_directory(a->binary_dir, ec);
+        const bool exists = is_configured(a->binary_dir);
         list.push_back(make_action(L"proj-outdir", loc(L"Open build folder", L"Build klasörünü aç"), {}, kGlyphFolder,
                                    sub({exists ? std::wstring() : std::wstring(loc(L"not configured yet", L"henüz configure edilmemiş")), shown})));
     }
@@ -753,6 +754,8 @@ void App::submit_vs(VsJob::Kind kind, const Item& repo) {
     job.dte_version = vs_choice() == "vs2022" ? L"17.0" : L"18.0";
     if (!job.devenv.empty()) job.dte_version = job.devenv == tools_.devenv_2022 ? L"17.0" : L"18.0";
     job.label = v.preset_name();
+    // VS configures this folder now. A guessed preset that was never configured may not be VS's own.
+    if (v.active() && (!v.preset_guessed || is_configured(v.active()->binary_dir))) write_codemodel_query(v.active()->binary_dir);
     job.wait_ms = static_cast<uint32_t>(s->get_int(keys::kVsWaitSeconds) * 1000);
     job.build_first = s->get_bool(keys::kBuildBeforeDebug);
     job.exe = v.exe.wstring();

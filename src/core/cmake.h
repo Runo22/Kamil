@@ -60,8 +60,11 @@ struct CodeModel {
 
 // Reads the newest File API reply in `build_dir`.
 CodeModel read_codemodel(const std::filesystem::path& build_dir);
-// Asks CMake to produce a codemodel on its next configure (Visual Studio already does this).
+// Asks CMake to produce a codemodel on its next configure (Visual Studio already does this). Creates
+// the build folder when it is missing: only for a folder that is configured, or about to be.
 bool write_codemodel_query(const std::filesystem::path& build_dir);
+// CMake has configured `build_dir` (it has a CMakeCache.txt).
+bool is_configured(const std::filesystem::path& build_dir);
 
 struct BuildIssue {
     std::string file;
