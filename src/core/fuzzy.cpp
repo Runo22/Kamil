@@ -157,9 +157,24 @@ std::optional<int> FuzzyMatcher::match_token(std::wstring_view token, std::wstri
     return best;
 }
 
-bool FuzzyMatcher::scattered(std::wstring_view original, std::wstring_view folded, const std::vector<uint16_t>& positions) const {
+bool FuzzyMatcher::numbers_whole(std::wstring_view folded) const {
     for (const auto& t : tokens_)
-        if (std::all_of(t.begin(), t.end(), [](wchar_t c) { return is_digit(c); }) && folded.find(t) == std::wstring_view::npos) return true;
+        if (std::all_of(t.begin(), t.end(), [](wchar_t c) { return is_digit(c); }) && folded.find(t) == std::wstring_view::npos) return false;
+    return true;
+}
+
+void FuzzyMatcher::highlight(std::wstring_view original, std::wstring_view folded, std::vector<uint16_t>* positions) const {
+    if (match(original, folded, positions)) return;
+    positions->clear();
+    for (const auto& t : tokens_)
+        if (const size_t at = folded.substr(0, kMaxTarget).find(t); at != std::wstring_view::npos)
+            for (size_t i = 0; i < t.size(); ++i) positions->push_back(static_cast<uint16_t>(at + i));
+    std::sort(positions->begin(), positions->end());
+    positions->erase(std::unique(positions->begin(), positions->end()), positions->end());
+}
+
+bool FuzzyMatcher::scattered(std::wstring_view original, std::wstring_view folded, const std::vector<uint16_t>& positions) const {
+    if (!numbers_whole(folded)) return true;
     const size_t tokens = tokens_.size();
     size_t runs = 0, mid_word = 0;
     for (size_t i = 0; i < positions.size(); ++i) {

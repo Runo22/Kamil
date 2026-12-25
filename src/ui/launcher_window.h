@@ -235,6 +235,8 @@ public:
     uint64_t hidden_at() const { return hidden_at_; }
     const std::wstring& query() const { return edit_.text(); }
     TypeFilter type_filter() const { return type_filter_; }
+    // A second line under "No results", e.g. which folders were searched; call before set_results().
+    void set_empty_hint(std::wstring text) { empty_hint_ = std::move(text); }
     // Number of results per type, shown in the filter menu; call before set_results().
     void set_type_counts(const TypeCounts& counts) { type_counts_ = counts; }
     void set_version_text(std::wstring text) { version_text_ = std::move(text); }  // "Kamil 2.1.0.40 (1a2b3c4)": the ⚙ menu's last line
@@ -257,6 +259,7 @@ public:
     // Lets the user edit one line of text; Enter calls `done`, Esc returns to the results.
     void prompt(const Item& parent, std::wstring placeholder, std::wstring initial, std::wstring help,
                 std::function<void(const std::wstring&)> done);
+    void back_to_results() { close_actions(); }  // from a panel, a list or a prompt
     void refresh_footer();  // re-query the footer (e.g. git status arrived)
 
     // Settings page in place of the results (opens the window if needed); `key` is selected.
@@ -455,6 +458,7 @@ private:
 
     TypeFilter type_filter_ = TypeFilter::All;
     TypeCounts type_counts_{};
+    std::wstring empty_hint_;
     bool app_menu_open_ = false;
     int app_menu_sel_ = -1;      // highlighted command (keyboard or mouse); -1: none
     bool gear_hover_ = false;

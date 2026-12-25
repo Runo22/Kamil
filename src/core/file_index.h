@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -27,31 +28,49 @@ struct IndexRoot {
 };
 
 struct IndexOptions {
-    std::vector<std::wstring> exclude_dirs;  // folded globs matched against directory names
+    std::vector<std::wstring> exclude_dirs;  // folded globs matched against directory names: not entered
+    // Build outputs ("out", "build"): entered after everything else and listed after everything else. They
+    // win over exclude_dirs. What only a compiler reads (.obj, CMakeFiles) is left out below them.
+    std::vector<std::wstring> last_dirs;
     size_t max_entries = 300'000;
+    size_t max_last = 100'000;  // of these, below last_dirs
 };
 
 class FileIndex {
 public:
-    // Walks the roots. `cancel` may abort a long scan (the partial index is returned).
+    FileIndex() = default;
+    FileIndex(FileIndex&&) = default;
+    FileIndex& operator=(FileIndex&&) = default;
+    FileIndex(const FileIndex&) = delete;  // dir_keys_ points into dir_ids_
+    FileIndex& operator=(const FileIndex&) = delete;
+
+    // Walks the roots level by level, all of them at the same time: when max_entries cuts it short, the
+    // deepest folders are missing and not a whole root. `cancel` may abort a long scan (the partial index is
+    // returned).
     static FileIndex build(const std::vector<IndexRoot>& roots, const IndexOptions& options,
                            const std::atomic<bool>* cancel = nullptr);
 
     // An index of the given paths without touching the disk (benchmarks and tests). Paths are
     // "dir\\name"; every distinct dir must be listed before its files.
-    static FileIndex from_paths(const std::vector<std::wstring>& paths, const IndexRoot& root);
+    static FileIndex from_paths(const std::vector<std::wstring>& paths, const IndexRoot& root, const IndexOptions& options = {});
 
     size_t size() const { return entries_.size() - removed_; }  // live entries
-    bool truncated() const { return truncated_; }
+    bool truncated() const { return truncated_; }               // max_entries was reached before the last folder
     const std::vector<IndexRoot>& roots() const { return roots_; }
 
-    // Incremental updates from a directory watcher. A file is added only when its folder is part
+    // Incremental updates from a directory watcher. A file or folder is added only when its folder is part
     // of the index (so excluded folders and the depth limit keep working) and its name passes the
     // root's include globs. Returns whether the index changed.
     bool add_file(std::wstring_view path);
-    bool remove(std::wstring_view path);
-    // True when `path` is a folder of the index: changes to it need a rescan of that subtree.
+    bool add_folder(std::wstring_view path);  // without its contents
+    bool remove(std::wstring_view path);      // a folder: with everything below it
+    // Whether a new entry of this name could be added at all, without touching the disk: its folder is in
+    // the index and the name is not one that is always left out.
+    bool wants(std::wstring_view path) const;
+    // True when `path` is a folder of the index whose contents are listed in it.
     bool is_indexed_dir(std::wstring_view path) const;
+    // ... and it is a build output or below one (IndexOptions::last_dirs).
+    bool is_last_dir(std::wstring_view path) const;
     // True when `path` lies under one of the roots (changes there are relevant at all).
     bool under_root(std::wstring_view path) const;
     // The entry of a full path (folded compare), if it is in the index: no disk access.
@@ -61,22 +80,36 @@ public:
     // roots + options is stored; a cache built with other settings is not loaded.
     static uint64_t config_hash(const std::vector<IndexRoot>& roots, const IndexOptions& options);
     std::string serialize(uint64_t config_hash) const;
-    static std::optional<FileIndex> deserialize(std::string_view data, uint64_t config_hash, const std::vector<IndexRoot>& roots);
+    static std::optional<FileIndex> deserialize(std::string_view data, uint64_t config_hash, const std::vector<IndexRoot>& roots,
+                                                const IndexOptions& options);
 
     struct Match {
-        uint32_t entry;
-        int score;
+        uint32_t entry = 0;
+        int score = 0;
+        bool scattered = false;  // letters picked from all over the name (FuzzyMatcher::scattered): a last resort
     };
     // Narrowing while typing: a query that extends the previous one can only match entries the
-    // previous one matched, so only those are searched again.
+    // previous one matched, so only those are searched again. Not across the start of another word: it may
+    // be the file's name, while the words so far are its folder ("sensor m").
     struct SearchState {
         std::wstring query;  // folded query of `matched`
+        size_t words = 0;
         uint64_t generation = 0;
         std::vector<uint32_t> matched;
     };
-    // Best `limit` entries for the query: fuzzy score on the name + folder priority + a small
-    // bonus for runnable scripts. Sorted best first. Large indexes are searched on several threads.
-    std::vector<Match> search(const FuzzyMatcher& matcher, size_t limit, SearchState* state = nullptr) const;
+    enum class Want { All, Files, Folders };
+    struct Totals {  // every match, also those beyond the limit; scattered ones are not counted
+        size_t files = 0, folders = 0;
+    };
+    // Best `limit` entries for the query: fuzzy score on the name + folder priority + a small bonus for
+    // runnable scripts. Of several words some may be in the folders above instead ("sensor main" finds
+    // sensor\main.cpp). Sorted best first, then the shorter name, then the shorter path; scattered matches
+    // come last. Large indexes are searched on several threads.
+    std::vector<Match> search(const FuzzyMatcher& matcher, size_t limit, SearchState* state = nullptr, Want want = Want::All,
+                              Totals* totals = nullptr) const;
+    // The same for some entries only, unsorted: files that are used often must not get lost among many of
+    // their name.
+    std::vector<Match> match(const FuzzyMatcher& matcher, std::span<const uint32_t> entries) const;
 
     std::wstring_view name(uint32_t e) const;
     std::wstring_view folded_name(uint32_t e) const;
@@ -84,10 +117,11 @@ public:
     std::wstring path(uint32_t e) const;
     bool is_dir(uint32_t e) const { return entries_[e].flags & kDir; }
     bool is_script(uint32_t e) const { return entries_[e].flags & kScript; }
+    bool is_last(uint32_t e) const { return entries_[e].flags & kLast; }
     int bonus(uint32_t e) const { return entries_[e].bonus; }
 
 private:
-    enum : uint8_t { kDir = 1, kScript = 2, kRemoved = 4 };
+    enum : uint8_t { kDir = 1, kScript = 2, kRemoved = 4, kLast = 8 };
     struct Entry {
         uint32_t name_off;
         uint16_t name_len;
@@ -96,21 +130,38 @@ private:
         uint32_t dir;
         uint64_t mask;
     };
+    struct Words;  // the query's words, and which of them each folder has
 
-    void add(uint32_t dir, std::wstring_view name, bool is_dir, int bonus);
-    uint32_t add_dir(std::wstring path, uint16_t root);
+    void add(uint32_t dir, std::wstring_view name, bool is_dir, int bonus, bool last);
+    void attach(const Entry& e);
+    uint32_t add_dir(std::wstring path, uint16_t root, bool last);
     std::optional<uint32_t> find_entry(std::wstring_view path) const;
-    const std::vector<uint32_t>& children(uint32_t dir) const;
+    std::optional<uint32_t> dir_id(std::wstring_view path) const;
+    template <typename F>
+    void for_each_child(uint32_t dir, F&& f) const;
+    // `hidden`: it matches, but only with a number torn apart.
+    std::optional<Match> score(const FuzzyMatcher& matcher, Words& words, uint32_t entry, bool* hidden) const;
+    // Whether a folder of this name is part of the index: nullopt: no, true: listed last.
+    std::optional<bool> enters(std::wstring_view folded_name, bool below_last) const;
+    // The root that takes a file of this name in this folder; nullptr: none does.
+    const IndexRoot* accepting_root(std::wstring_view dir, std::wstring_view folded_name) const;
 
     std::wstring names_;   // original names, back to back
     std::wstring folded_;  // folded names at the same offsets
     std::vector<std::wstring> dirs_;
     std::vector<Entry> entries_;
-    std::vector<uint16_t> dir_root_;                      // root index of every dir
-    std::unordered_map<std::wstring, uint32_t> dir_ids_;  // normalized folded dir -> id
-    // Entries per folder, built lazily for the few folders that receive incremental updates.
-    mutable std::unordered_map<uint32_t, std::vector<uint32_t>> children_;
+    struct Dir {
+        uint16_t root = 0;
+        bool last = false;
+        bool gone = false;                  // removed since the scan
+        uint32_t first = 0, count = 0;      // its entries that lie together (a scan adds a folder at a time)
+        const std::wstring* key = nullptr;  // folded path, owned by dir_ids_
+    };
+    std::vector<Dir> dir_info_;
+    std::unordered_map<std::wstring, uint32_t> dir_ids_;            // normalized folded dir -> id
+    std::unordered_map<uint32_t, std::vector<uint32_t>> extra_;     // entries of a folder that were added later
     std::vector<IndexRoot> roots_;
+    std::vector<std::wstring> exclude_dirs_, last_dirs_;
     size_t removed_ = 0;
     static uint64_t new_generation();
     uint64_t generation_ = new_generation();  // changes whenever the entries change (invalidates SearchState)

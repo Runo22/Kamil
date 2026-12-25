@@ -13,6 +13,7 @@ namespace {
 
 constexpr int kAliasBoost = 100'000;
 constexpr int kKeywordPenalty = 20;
+constexpr int kScatteredPenalty = 60;  // "taze" in "settings.yaml'ı düzenle": behind every real match, unless it is used
 
 }  // namespace
 
@@ -26,7 +27,9 @@ int learning_bonus(double frecency, double affinity) {
 bool hit_better(const Hit& a, const Hit& b) {
     if (a.score != b.score) return a.score > b.score;
     if (a.item->title.size() != b.item->title.size()) return a.item->title.size() < b.item->title.size();
-    return a.item->title < b.item->title;
+    if (a.item->title != b.item->title) return a.item->title < b.item->title;
+    if (a.item->path.size() != b.item->path.size()) return a.item->path.size() < b.item->path.size();
+    return a.item->path < b.item->path;
 }
 
 std::wstring normalize_folder(std::wstring_view path) {
@@ -77,20 +80,26 @@ size_t order_recent(std::vector<Hit>& hits, const UsageStore& usage, size_t star
 }
 
 std::vector<Hit> search(std::span<const Item> items, std::wstring_view query, const UsageStore& usage,
-                        const SearchOptions& opt) {
+                        const SearchOptions& opt, KindCounts* counts) {
     std::vector<Hit> hits;
     FuzzyMatcher matcher(query);
+    if (counts) counts->fill(0);
+    auto wanted = [&](const Item& item) {
+        if (counts) ++(*counts)[static_cast<size_t>(item.kind)];
+        return (opt.kinds & kind_bit(item.kind)) != 0;
+    };
 
     if (matcher.empty()) {
         if (!opt.frequent_when_empty) return hits;
-        const auto keys = usage.top(opt.limit, opt.now_unix);
+        const auto keys = usage.top(opt.kinds == kAllKinds ? opt.limit : opt.limit * 20, opt.now_unix);
         if (keys.empty()) return hits;
         std::unordered_map<std::wstring_view, const Item*> by_key;
         by_key.reserve(items.size());
         for (const auto& it : items) by_key.emplace(it.key, &it);
         for (const auto& k : keys) {
             auto found = by_key.find(k);
-            if (found == by_key.end()) continue;
+            if (found == by_key.end() || !wanted(*found->second)) continue;
+            if (hits.size() == opt.limit) break;
             hits.push_back(Hit{found->second, static_cast<int>(usage.frecency(k, opt.now_unix) * 100), {}});
         }
         return hits;
@@ -98,14 +107,19 @@ std::vector<Hit> search(std::span<const Item> items, std::wstring_view query, co
 
     const uint64_t qmask = matcher.mask();
     const std::wstring& folded_query = matcher.folded_query();
+    std::vector<uint16_t> positions;
 
     for (const auto& item : items) {
         std::optional<int> score;
-        if ((item.mask & qmask) == qmask) score = matcher.match(item.title, item.title_folded);
+        if ((item.mask & qmask) == qmask && (score = matcher.match(item.title, item.title_folded, &positions)))
+            if (matcher.scattered(item.title, item.title_folded, positions)) *score -= kScatteredPenalty;
         // Keywords match a little weaker than the title itself.
-        if (!score && !item.keywords_folded.empty() && (item.keywords_mask & qmask) == qmask)
+        // They are many words that are not shown: each word of the query must be in them in one piece.
+        if (!score && !item.keywords_folded.empty() && (item.keywords_mask & qmask) == qmask &&
+            std::all_of(matcher.words().begin(), matcher.words().end(),
+                        [&](const std::wstring& w) { return item.keywords_folded.find(w) != std::wstring::npos; }))
             if (auto k = matcher.match(item.keywords, item.keywords_folded)) score = *k - kKeywordPenalty;
-        if (!score) continue;
+        if (!score || !wanted(item)) continue;
         int total = *score;
         if (opt.learning)
             total += learning_bonus(usage.frecency(item.key, opt.now_unix), usage.affinity(folded_query, item.key, opt.now_unix));
@@ -121,7 +135,7 @@ std::vector<Hit> search(std::span<const Item> items, std::wstring_view query, co
         for (const auto& item : items) {
             if (item.title_folded != a.target_folded) continue;
             const bool present = std::any_of(hits.begin(), hits.end(), [&](const Hit& h) { return h.item == &item; });
-            if (!present) hits.push_back(Hit{&item, kAliasBoost, {}});
+            if (!present && (opt.kinds & kind_bit(item.kind))) hits.push_back(Hit{&item, kAliasBoost, {}});
         }
     }
 
@@ -129,7 +143,11 @@ std::vector<Hit> search(std::span<const Item> items, std::wstring_view query, co
     std::partial_sort(hits.begin(), hits.begin() + static_cast<std::ptrdiff_t>(count), hits.end(), hit_better);
     hits.resize(count);
 
-    for (auto& h : hits) matcher.match(h.item->title, h.item->title_folded, &h.positions);
+    for (auto& h : hits) {
+        if (matcher.match(h.item->title, h.item->title_folded, &h.positions))
+            h.scattered = matcher.scattered(h.item->title, h.item->title_folded, h.positions);
+        else h.positions.clear();  // found by its keywords
+    }
     return hits;
 }
 

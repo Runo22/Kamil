@@ -41,9 +41,13 @@ appearance:
      nullptr},
     {"files", "Files, folders and bookmarks", "Dosyalar, klasörler ve yer imleri",
      R"(Files under `search.folders` are found as you type; scripts run with `Enter` (`Alt+E` edits).
+- Words may also be folder names: `sensor main` finds `sensor\src\main.cpp`. Build outputs (`search.last_dirs`: out, build …) come last.
+- Not found? `Ctrl+P` to **Files**: an empty list says which folders were searched.
 - **Bookmarks** give any folder or file a name, hidden folders too (`~\.conan`); the `keyword` puts it first.
 - **Aliases**: typing the alias exactly puts that app first.)",
      R"(`search.folders` altındaki dosyalar yazdıkça bulunur; script'ler `Enter` ile çalışır (`Alt+E` düzenler).
+- Kelimeler klasör adı da olabilir: `sensor main`, `sensor\src\main.cpp`'yi bulur. Build çıktıları (`search.last_dirs`: out, build …) en sonda gelir.
+- Bulunmadı mı? `Ctrl+P` ile **Dosyalar**: boş liste hangi klasörlerin arandığını yazar.
 - **Yer imleri** herhangi bir klasöre ya da dosyaya ad verir, gizli klasörlere de (`~\.conan`); `keyword` onu en üste getirir.
 - **Takma adlar**: takma ad tam yazılınca o uygulama en üste gelir.)",
      R"(search:
@@ -137,6 +141,7 @@ appearance:
      R"(Computers in your LAN by IP address or name, offline. `ip` lists them, `ip office` filters, a whole IP address or the name alone finds them too.
 - `Enter` opens the way you used last for that address: TeamViewer, Remote Desktop or the shared folders (`\\192.168.1.50` in Explorer). `Ctrl+K` lists all three, plus full screen, file transfer, copy the address and the TeamViewer password.
 - With `remote.lan`, the last octet is enough: `ip 50` is 192.168.1.50, `ip 2.50` is 192.168.2.50 (one result per prefix), also for addresses that are not saved.
+- `tw` lists the TeamViewer connections: saved devices and every address you connected to before; `Ctrl+K` → **Save with a name…** keeps one. `rdp` does the same for Remote Desktop.
 - `tw 50` always uses TeamViewer, `rdp 50` Remote Desktop, also with a computer name that is not saved: `rdp newpc`.
 - The rows say whether the computer answers: *online*, *not answering* (it is on, but that way is closed) or *unreachable*. Kamil asks only the listed computers; `remote.show_state: false` turns it off.
 - **TeamViewer asks for the password by IP even when you are signed in.** So that it does not: on the other computer accept *Incoming LAN connections* and set a **personal password** (Options → Security; the random one in its window changes every time), then `Ctrl+K` → **Save TeamViewer password…** here. One password can serve all addresses.
@@ -145,6 +150,7 @@ appearance:
      R"(Yerel ağdaki bilgisayarlara IP adresi ya da adla, internetsiz. `ip` listeler, `ip ofis` süzer; tam bir IP adresi ya da yalnız adı da bulur.
 - `Enter` o adres için en son kullandığınız yolu açar: TeamViewer, Uzak Masaüstü ya da paylaşılan klasörler (Gezgin'de `\\192.168.1.50`). `Ctrl+K` üçünü de listeler; ayrıca tam ekran, dosya aktarımı, adresi kopyala ve TeamViewer şifresi.
 - `remote.lan` varsa son oktet yeter: `ip 50` 192.168.1.50, `ip 2.50` 192.168.2.50 olur (her önek için bir sonuç); kayıtlı olmayan adresler için de.
+- `tw` TeamViewer bağlantılarını listeler: kayıtlı cihazlar ve daha önce bağlandığınız her adres; `Ctrl+K` → **Ad verip kaydet…** birini saklar. `rdp` Uzak Masaüstü için aynısını yapar.
 - `tw 50` her zaman TeamViewer, `rdp 50` Uzak Masaüstü kullanır; kayıtlı olmayan bir bilgisayar adıyla da: `rdp yenipc`.
 - Satırlar bilgisayarın durumunu gösterir: *açık*, *yanıt vermiyor* (açık ama o yol kapalı) ya da *ulaşılamıyor*. Kamil yalnızca listelenen bilgisayarlara sorar; `remote.show_state: false` kapatır.
 - **IP ile bağlanınca TeamViewer, hesaba giriş yapılmış olsa da şifre sorar.** Sormaması için karşı bilgisayarda *Gelen LAN bağlantıları: kabul et* seçili olsun ve bir **kişisel şifre** belirleyin (Seçenekler → Güvenlik; penceresindeki rastgele şifre her seferinde değişir), sonra burada `Ctrl+K` → **TeamViewer şifresini kaydet…**. Tek bir şifre bütün adresler için de kaydedilebilir.

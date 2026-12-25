@@ -93,6 +93,12 @@ struct ProjectView {
 ProjectView build_project_view(const std::wstring& root, const ProjectChoice& choice, const std::string& default_args,
                                const std::vector<ComPort>& ports);
 
+// The index a scan built; `scan` is App::file_scan_ of that time.
+struct FilesReady {
+    std::shared_ptr<std::atomic<bool>> scan;
+    FileIndex index;
+};
+
 // Whether a remote computer answers (platform/net_probe.h), asked off the UI thread.
 struct HostChecked {
     std::wstring host;
@@ -168,8 +174,9 @@ private:
 
     // Files and scripts (app_files.cpp)
     void scan_files();
-    void on_files_ready(std::unique_ptr<FileIndex> index);
+    void on_files_ready(std::unique_ptr<FilesReady> ready);
     void on_fs_changes(const std::vector<FsChange>& changes);
+    void apply_fs_change(const FsChange& change, bool replay, bool* changed, bool* rescan);
     void save_index_cache();
 
     // Custom commands (app_commands.cpp)
@@ -220,7 +227,9 @@ private:
     void record_query_time(double ms);
     // probe: look whether a folder is a CMake project (false for network paths: never touched on the UI thread).
     Item make_file_item(const std::wstring& path, bool is_dir, bool probe = true) const;
-    void add_file_hits(const std::wstring& query, std::vector<Hit>& hits);
+    // `counts`: the number of matches of each type for the filter menu, whatever `filter` and the limit leave out.
+    void add_file_hits(const std::wstring& query, TypeFilter filter, bool has_card, std::vector<Hit>& hits, TypeCounts& counts);
+    std::wstring searched_places() const;
     void run_detached(std::wstring exe, std::wstring args, std::wstring dir, bool admin, std::wstring title, const wchar_t* verb = nullptr);
     std::wstring python_for(bool windowed) const;
     void run_script(const Item& item, bool admin);
@@ -277,6 +286,8 @@ private:
     RemoteVia remote_way(const std::wstring& host) const;  // what Enter uses: the way used last, else `with`
     // `forced`: "tw" / "rdp" rows; none: the way used last.
     Item make_remote_item(const std::wstring& host, const std::wstring& name, std::optional<RemoteVia> forced, bool saved) const;
+    std::vector<std::wstring> known_hosts(std::optional<RemoteVia> via) const;
+    void save_remote_device(const std::wstring& host, const std::wstring& name);
     void add_remote_items(std::vector<Item>& items) const;
     bool remote_of(const Item& item, RemoteVia* via, std::wstring* host) const;  // false: not a remote result
     const RemoteDevice* remote_device(const std::wstring& host) const;
@@ -439,12 +450,13 @@ private:
     std::unique_ptr<FileIndex> file_index_;
     FileIndex::SearchState file_search_;  // previous keystroke's matches (narrowing while typing)
     std::vector<Item> query_items_;  // file results of the current query (the launcher points into it)
-    std::thread file_scan_;
-    std::atomic<bool> file_scan_cancel_{false};
+    std::shared_ptr<std::atomic<bool>> file_scan_;  // the running scan (nullptr: none); true: give it up
+    bool file_scan_again_ = false;                  // something it may have missed: scan once more
+    std::vector<FsChange> fs_during_scan_;          // changes since it started
     ULONGLONG files_scanned_at_ = 0;
     ULONGLONG files_scan_ms_ = 0;      // duration of the last full scan
     uint64_t index_hash_ = 0;          // settings the current file index was built for
-    size_t index_roots_ = 0, watched_roots_ = 0;
+    std::vector<std::filesystem::path> index_roots_;  // the folders searched
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
     enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics

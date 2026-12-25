@@ -181,10 +181,20 @@ Schema build() {
     }
     {
         auto d = def(keys::kExcludeDirs, Kind::GlobList,
-                     Value::List{"node_modules", "__pycache__", "venv", "out", "build", "bin", "obj", "packages", "dist"},
+                     Value::List{"node_modules", "__pycache__", "venv", "packages"},
                      {"Skipped folders", "Aranmayacak klasörler"},
                      {"Folder names (patterns) not entered while indexing; names starting with '.' are always skipped",
                       "Dosya indekslenirken taranmayacak klasör adları (desen); '.' ile başlayanlar zaten atlanır"});
+        d.apply = Apply::Reindex;
+        s.add(std::move(d));
+    }
+    {
+        auto d = def(keys::kLastDirs, Kind::GlobList, Value::List{"out", "build", "bin", "obj", "dist", "cmake-build-*"},
+                     {"Folders listed last", "En sonda çıkan klasörler"},
+                     {"Folder names (patterns) whose files come after all other results: build outputs. They are searched even if "
+                      "exclude_dirs has the same name (as older settings files do); object files and CMakeFiles are left out. [] turns this off",
+                      "Dosyaları diğer bütün sonuçlardan sonra çıkan klasör adları (desen): build çıktıları. Aynı ad exclude_dirs'te de "
+                      "olsa (eski ayar dosyalarındaki gibi) aranırlar; obj dosyaları ve CMakeFiles alınmaz. [] bunu kapatır"});
         d.apply = Apply::Reindex;
         s.add(std::move(d));
     }
@@ -405,8 +415,8 @@ Schema build() {
         auto d = def(keys::kRemoteDevices, Kind::ObjectList, Value::Objects{}, {"Remote devices", "Uzak cihazlar"},
                      {"Computers you open with TeamViewer, Windows Remote Desktop or as shared folders, offline in the LAN by IP "
                       "address or computer name (no TeamViewer IDs). 'ip' lists them, 'ip office' filters, 'ip 50' opens any "
-                      "address, and a whole IP address or the name finds them in the normal search too; 'tw' and 'rdp' force "
-                      "TeamViewer or Remote Desktop. Enter uses the way used last for that host; Ctrl+K: all three ways, file "
+                      "address, and a whole IP address or the name finds them in the normal search too; 'tw' and 'rdp' list "
+                      "the TeamViewer / Remote Desktop ones, 'tw office' opens it that way. Enter uses the way used last for that host; Ctrl+K: all three ways, file "
                       "transfer, full screen, copy the address, the "
                       "TeamViewer password. Passwords are never written here: TeamViewer's are kept in the Windows Credential "
                       "Manager ('Save password' asks in a Windows dialog), Remote Desktop remembers its own ('Remember me'). "
@@ -414,8 +424,8 @@ Schema build() {
                       "its personal password (the random one changes)",
                       "TeamViewer, Windows Uzak Masaüstü ya da paylaşılan klasör olarak açtığınız bilgisayarlar; yerel ağda internetsiz, "
                       "IP adresi ya da bilgisayar adıyla (TeamViewer ID'si yok). 'ip' listeler, 'ip ofis' süzer, 'ip 50' herhangi bir "
-                      "adresi açar; tam bir IP adresi ya da ad normal aramada da bulur; 'tw' ve 'rdp' TeamViewer'ı ya da Uzak "
-                      "Masaüstü'nü zorlar. Enter o host için en son kullanılan yolu kullanır; Ctrl+K: üç yol, dosya aktarımı, tam "
+                      "adresi açar; tam bir IP adresi ya da ad normal aramada da bulur; 'tw' ve 'rdp' TeamViewer / Uzak Masaüstü "
+                      "olanları listeler, 'tw ofis' o yolla açar. Enter o host için en son kullanılan yolu kullanır; Ctrl+K: üç yol, dosya aktarımı, tam "
                       "ekran, adresi kopyala, TeamViewer şifresi. "
                       "Şifre buraya asla yazılmaz: TeamViewer'ınki Windows Kimlik Bilgisi Yöneticisi'nde saklanır ('Şifreyi kaydet' "
                       "bir Windows penceresinde sorar), Uzak Masaüstü kendininkini hatırlar ('Beni hatırla'). IP ile TeamViewer "

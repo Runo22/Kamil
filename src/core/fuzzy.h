@@ -26,6 +26,12 @@ public:
     // launcher_window); two or more pieces starting mid-word make it scattered. `positions` as
     // returned by match() for the same candidate.
     bool scattered(std::wstring_view original, std::wstring_view folded, const std::vector<uint16_t>& positions) const;
+    // The first half of that rule: every number of the query is in the name in one piece.
+    bool numbers_whole(std::wstring_view folded) const;
+    // The words of the query, folded.
+    const std::vector<std::wstring>& words() const noexcept { return tokens_; }
+    // The matched indices for highlighting when some words are not in the name (they are in its folder).
+    void highlight(std::wstring_view original, std::wstring_view folded, std::vector<uint16_t>* positions) const;
     uint64_t mask() const noexcept { return mask_; }
     const std::wstring& folded_query() const noexcept { return folded_query_; }
 

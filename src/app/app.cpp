@@ -9,6 +9,7 @@
 #include <cwchar>
 #include <cwctype>
 #include <fstream>
+#include <numeric>
 #include <sstream>
 
 #include "../res/resource.h"
@@ -266,10 +267,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
     update_key_hook();
     watcher_.stop();
     tray_.destroy();
-    if (file_scan_.joinable()) {
-        file_scan_cancel_ = true;
-        file_scan_.join();
-    }
+    if (file_scan_) *file_scan_ = true;
     if (warm_.joinable()) {
         warm_cancel_ = true;
         warm_.join();
@@ -540,7 +538,8 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
         if (p && prio && prio->as_int() != 0)
             search_options_.folder_boosts.push_back({normalize_folder(expand_env(widen(p->as_string()))), static_cast<int>(prio->as_int())});
     }
-    if (initial || touched(keys::kSearchFolders) || touched(keys::kFolderPriority) || touched(keys::kExcludeDirs) || touched(keys::kMaxFiles))
+    if (initial || touched(keys::kSearchFolders) || touched(keys::kFolderPriority) || touched(keys::kExcludeDirs) || touched(keys::kLastDirs) ||
+        touched(keys::kMaxFiles))
         scan_files();
     usage_.set_half_life_days(static_cast<double>(s.get_int(keys::kLearningHalfLife)) / 86'400'000.0);
 
@@ -747,14 +746,34 @@ void App::run_query(const std::wstring& query) {
     remote_listed_.clear();  // remote_query() fills it
     std::vector<Hit> hits;
     bool plain_search = false;
+    const bool empty_query = trim(std::wstring_view(query)).empty();
+    const TypeFilter filter = launcher_.type_filter();
+    TypeCounts counts{};
+    std::optional<Conversion> card;
     // "main.cpp:120" opens a file at a line; "C:\x\" lists a folder; otherwise the normal search.
     if (!spell_query(query, hits) && !location_query(query, hits) && !browse_query(query, hits)) {
         if (!error_query(query, hits) && !remote_query(query, hits) && !conan_query(query, hits)) {
-            hits = search(items_, query, usage_, search_options_);
-            add_file_hits(query, hits);
+            // "120 kt", "0x1F", "1733600000": a conversion card above the results (only under "All").
+            if (filter == TypeFilter::All) {
+                ConversionOptions options;
+                options.decimal_comma = language() == Lang::Tr;
+                options.utc_offset = &local_utc_offset;
+                card = convert(query, options);
+            }
+            // The type filter (Ctrl+P) is part of the search, so that it finds as much as "All" does.
+            SearchOptions options = search_options_;
+            if (filter != TypeFilter::All) {
+                options.kinds = 0;
+                for (const ItemKind k : {ItemKind::App, ItemKind::File, ItemKind::Folder, ItemKind::Command, ItemKind::Repo})
+                    if (type_filter_of(k) == filter) options.kinds |= kind_bit(k);
+            }
+            KindCounts kinds{};
+            hits = search(items_, query, usage_, options, &kinds);
+            for (size_t k = 0; k < kinds.size(); ++k) counts[static_cast<size_t>(type_filter_of(static_cast<ItemKind>(k)))] += kinds[k];
+            add_file_hits(query, filter, card.has_value(), hits, counts);
             plain_search = true;
         }
-        if (trim(std::wstring_view(query)).empty()) add_clipboard_hit(hits);
+        if (empty_query) add_clipboard_hit(hits);
         if (plain_search) add_install_hit(hits);
         if (plain_search && looks_like_error_code(query)) add_error_hits(*parse_error_code(query), false, hits);
     }
@@ -762,23 +781,15 @@ void App::run_query(const std::wstring& query) {
     QueryPerformanceFrequency(&freq);
     if (!query.empty()) record_query_time(static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart));
 
-    // Type filter (Ctrl+P): count every kind for the menu, then keep the chosen one.
-    TypeCounts counts{};
-    counts[0] = hits.size();
-    for (const auto& h : hits) ++counts[static_cast<size_t>(type_filter_of(h.item->kind))];
-    const TypeFilter filter = launcher_.type_filter();
-    if (filter != TypeFilter::All)
-        hits.erase(std::remove_if(hits.begin(), hits.end(), [&](const Hit& h) { return type_filter_of(h.item->kind) != filter; }), hits.end());
-    launcher_.set_type_counts(counts);
-
-    // "120 kt", "0x1F", "1733600000": a conversion card above the results (only under "All").
-    std::optional<Conversion> card;
-    if (plain_search && filter == TypeFilter::All) {
-        ConversionOptions options;
-        options.decimal_comma = language() == Lang::Tr;
-        options.utc_offset = &local_utc_offset;
-        card = convert(query, options);
+    // The lists that are not a search by name ("ip", "C:\\x\\") are counted and filtered as they are.
+    if (!plain_search) {
+        for (const auto& h : hits) ++counts[static_cast<size_t>(type_filter_of(h.item->kind))];
     }
+    if (filter != TypeFilter::All) std::erase_if(hits, [&](const Hit& h) { return type_filter_of(h.item->kind) != filter; });
+    counts[0] = std::accumulate(counts.begin() + 1, counts.end(), size_t{0});
+    launcher_.set_type_counts(counts);
+    launcher_.set_empty_hint(plain_search && !empty_query && (filter == TypeFilter::File || filter == TypeFilter::Folder) ? searched_places() : std::wstring());
+
     if (card) {
         Item it;
         it.kind = ItemKind::Conversion;
@@ -799,7 +810,7 @@ void App::run_query(const std::wstring& query) {
     // Headings: the empty list is "most likely now" + "recently used"; a search is one "Results"
     // group in the learned order (grouping by kind would undo the ranking).
     std::vector<ListSection> sections;
-    if (trim(std::wstring_view(query)).empty()) {
+    if (empty_query) {
         size_t start = 0;
         if (hits.size() > start && install_item_ && hits[start].item == &*install_item_) {
             sections.push_back({start, loc(L"New build", L"Yeni build")});
@@ -817,7 +828,10 @@ void App::run_query(const std::wstring& query) {
         if (card) sections.push_back({0, card->calculation ? loc(L"Calculation", L"Hesap") : loc(L"Conversion", L"Dönüşüm")});
         const std::wstring title = filter == TypeFilter::All ? std::wstring(loc(L"Results", L"Sonuçlar")) : std::wstring(type_filter_name(filter));
         // A plain search needs no heading: only below the card, or with the filter's name and count.
-        if (hits.size() > first && (card || filter != TypeFilter::All)) sections.push_back({first, title, std::to_wstring(hits.size() - first)});
+        if (hits.size() > first && (card || filter != TypeFilter::All)) {
+            const size_t shown = hits.size() - first, found = filter == TypeFilter::All ? shown : counts[static_cast<size_t>(filter)];
+            sections.push_back({first, title, std::to_wstring(shown) + (found > shown ? L" / " + std::to_wstring(found) : L"")});  // "50 / 312"
+        }
     }
     launcher_.set_results(std::move(hits), std::move(sections), std::move(card));
 }
@@ -869,7 +883,8 @@ void App::on_activate(const Item& item, LaunchMode mode) {
         launcher_.hide();
         return;
     }
-    if (search_options_.learning && item.key.rfind(L"spell:", 0) != 0 && item.key.rfind(L"error:", 0) != 0) {  // answers are not learned
+    if (search_options_.learning && item.key.rfind(L"spell:", 0) != 0 && item.key.rfind(L"error:", 0) != 0 &&
+        item.key.rfind(L"hint:", 0) != 0) {  // answers are not learned
         usage_.record(item.key, fold(trim(std::wstring_view(launcher_.query()))), now_unix());
         schedule_usage_save();
     }
@@ -952,6 +967,10 @@ void App::run_command(const std::wstring& id) {
     }
     if (id == L"spell") {
         open_spell(read_clipboard_text(hwnd_));
+        return;
+    }
+    if (id == L"remote-devices") {
+        open_setting_in_file(keys::kRemoteDevices);
         return;
     }
     if (id.rfind(kCopyText, 0) == 0) {
@@ -1609,7 +1628,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (wp == kHotkeyId) {
                 // Folders that cannot be watched (e.g. some network shares): rescan when the window opens.
-                if (!launcher_.visible() && watched_roots_ < index_roots_ && GetTickCount64() - files_scanned_at_ > 120'000) scan_files();
+                if (!launcher_.visible() && fs_watcher_.watched() < index_roots_.size() && GetTickCount64() - files_scanned_at_ > 120'000) scan_files();
                 if (!launcher_.visible()) {
                     remember_foreground();
                     before_show();
@@ -1684,7 +1703,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_KAMIL_FILES_READY:
-            on_files_ready(std::unique_ptr<FileIndex>(reinterpret_cast<FileIndex*>(lp)));
+            on_files_ready(std::unique_ptr<FilesReady>(reinterpret_cast<FilesReady*>(lp)));
             return 0;
         case WM_KAMIL_CONSOLE: {
             std::unique_ptr<ConsoleOutput> out(reinterpret_cast<ConsoleOutput*>(lp));

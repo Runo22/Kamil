@@ -97,7 +97,7 @@ void App::add_conan_items(std::vector<Item>& items) const {
 bool App::conan_query(const std::wstring& query, std::vector<Hit>& hits) {
     if (conan_.empty()) return false;
     const auto rest = scoped_query(query, L"conan");
-    if (!rest) return false;
+    if (!rest || (rest->empty() && launcher_.type_filter() != TypeFilter::All)) return false;  // "conan" among files only: an ordinary search
     std::vector<Hit> packages;
     const FuzzyMatcher matcher(*rest);
     for (const auto& it : items_) {
@@ -122,7 +122,8 @@ bool App::conan_query(const std::wstring& query, std::vector<Hit>& hits) {
     // "conan": keyword matches (the Conan cache bookmark) stay on top, the packages follow, then
     // everything else (a project's own conan folder ...).
     std::vector<Hit> normal = search(items_, query, usage_, search_options_);
-    add_file_hits(query, normal);
+    TypeCounts counts{};  // counted from the list
+    add_file_hits(query, TypeFilter::All, false, normal, counts);
     std::vector<Hit> top, rest_hits;
     for (auto& h : normal) {
         if (h.item->key.rfind(L"conan:", 0) == 0) continue;

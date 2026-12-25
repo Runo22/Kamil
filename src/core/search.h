@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -28,8 +29,14 @@ struct FolderBoost {
 std::wstring normalize_folder(std::wstring_view path);
 int folder_bonus(std::wstring_view path_folded, const std::vector<FolderBoost>& boosts);
 
+// A set of item kinds (Ctrl+P: only files, only apps ...), one bit for each.
+constexpr uint32_t kind_bit(ItemKind kind) { return 1u << static_cast<unsigned>(kind); }
+inline constexpr uint32_t kAllKinds = ~0u;
+using KindCounts = std::array<size_t, 8>;  // by ItemKind
+
 struct SearchOptions {
     size_t limit = 50;
+    uint32_t kinds = kAllKinds;  // part of the search and not of the result: `limit` counts only these
     bool frequent_when_empty = true;
     bool learning = true;
     int64_t now_unix = 0;
@@ -41,11 +48,12 @@ struct Hit {
     const Item* item = nullptr;
     int score = 0;
     std::vector<uint16_t> positions;  // matched character indices in item->title (for highlighting)
+    bool scattered = false;           // only letters from all over the title (FuzzyMatcher::scattered)
 };
 
 // Score added for what the user picked before (frecency + "this prefix -> this item").
 int learning_bonus(double frecency, double affinity);
-// Result order: score, then shorter title, then title.
+// Result order: score, then shorter title, then title, then the shorter path.
 bool hit_better(const Hit& a, const Hit& b);
 
 // Adds `hit` unless an item with the same key is already listed. Then the listed hit stays (with its
@@ -63,8 +71,9 @@ std::optional<std::wstring> scoped_query(std::wstring_view query, std::wstring_v
 size_t order_recent(std::vector<Hit>& hits, const UsageStore& usage, size_t start, size_t frequent);
 
 // Ranks `items` for `query`. Score = fuzzy match + learned affinity + frecency (+ alias boost).
-// With an empty query it returns the most frequently/recently used items.
+// With an empty query it returns the most frequently/recently used items. `counts` receives the number of
+// matches of every kind, whatever options.kinds and the limit leave out.
 std::vector<Hit> search(std::span<const Item> items, std::wstring_view query, const UsageStore& usage,
-                        const SearchOptions& options);
+                        const SearchOptions& options, KindCounts* counts = nullptr);
 
 }  // namespace kamil

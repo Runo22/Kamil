@@ -309,7 +309,7 @@ void LauncherWindow::layout() {
         const float room = static_cast<float>(work_px_.bottom - origin_px_.y) / px(1.f) - margin_ - 8.f;
         fit_view = std::clamp(room - input_h_ - 1.f - 2.f * pad_ - footer_h_, row_h_, max_view);
     }
-    view_h_ = empty_notice() ? row_h_ : std::min(content_h_, fit_view);
+    view_h_ = empty_notice() ? row_h_ + (empty_hint_.empty() ? 0.f : std::round(s(22.f))) : std::min(content_h_, fit_view);
     visible_rows_ = hits_.empty() ? 0 : std::max<size_t>(1, static_cast<size_t>(view_h_ / row_h_));
     scroll_y_ = std::clamp(scroll_y_, 0.f, std::max(0.f, content_h_ - view_h_));
     panel_h_ = input_h_ + (view_h_ > 0 ? 1.f + 2.f * pad_ + view_h_ : 0.f) + footer_h_;
@@ -1479,6 +1479,17 @@ void LauncherWindow::render() {
             DWRITE_TEXT_METRICS m{};
             tl->GetMetrics(&m);
             dc->DrawTextLayout(D2D1::Point2F(text_x, list_top + (row_h_ - m.height) / 2.f), tl.Get(), brush.Get());
+        }
+        if (!empty_hint_.empty() && fmt_subtitle_) {
+            const std::wstring hint = short_path(empty_hint_);
+            ComPtr<IDWriteTextLayout> hl;
+            dw->CreateTextLayout(hint.c_str(), static_cast<UINT32>(hint.size()), fmt_subtitle_.Get(), x0 + list_w_ - 16.f - text_x, std::round(s(22.f)), &hl);
+            if (hl) {
+                DWRITE_TEXT_METRICS m{};
+                hl->GetMetrics(&m);
+                brush->SetColor(pal_.text_tertiary);
+                dc->DrawTextLayout(D2D1::Point2F(text_x, list_top + row_h_ - 4.f + (std::round(s(22.f)) - m.height) / 2.f), hl.Get(), brush.Get());
+            }
         }
     }
     if (!page && !entries_.empty()) {

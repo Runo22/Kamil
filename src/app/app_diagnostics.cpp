@@ -112,8 +112,9 @@ void App::write_diagnostics() {
     line(L"Projects", std::to_wstring(repos_.size()) + L" (" + std::to_wstring(cmake) + L" CMake)");
     if (file_index_) {
         line(L"Indexed files and folders", std::to_wstring(file_index_->size()) + (file_index_->truncated() ? L" (truncated: raise search.max_files)" : L""));
-        line(L"Search folders", std::to_wstring(index_roots_) + L", live-watched: " + std::to_wstring(watched_roots_));
-        line(L"Last full scan", ms_text(static_cast<double>(files_scan_ms_)));
+        line(L"Search folders", std::to_wstring(index_roots_.size()) + L", live-watched: " + std::to_wstring(fs_watcher_.watched()));
+        for (const auto& r : index_roots_) line(L"", r.wstring());
+        line(L"Last full scan", ms_text(static_cast<double>(files_scan_ms_)) + (file_scan_ ? L" (another one is running)" : L""));
     } else {
         line(L"Indexed files and folders", L"none (no search.folders, or the first scan is running)");
     }

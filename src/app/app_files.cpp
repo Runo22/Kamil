@@ -79,15 +79,19 @@ void App::scan_files() {
     }
     IndexOptions opt;
     for (const auto& g : s->get_list(keys::kExcludeDirs)) opt.exclude_dirs.push_back(fold(widen(g)));
+    for (const auto& g : s->get_list(keys::kLastDirs)) opt.last_dirs.push_back(fold(widen(g)));
     opt.max_entries = static_cast<size_t>(s->get_int(keys::kMaxFiles));
 
-    if (file_scan_.joinable()) {
-        file_scan_cancel_ = true;
-        file_scan_.join();
+    const uint64_t hash = FileIndex::config_hash(roots, opt);
+    if (file_scan_ && hash == index_hash_) {  // these folders are being scanned: once more afterwards
+        file_scan_again_ = true;
+        return;
     }
+    if (file_scan_) *file_scan_ = true;  // other folders: its result is not wanted any more
+    file_scan_again_ = false;
+    fs_during_scan_.clear();
     // New settings (or the first scan): show the index saved for these settings right away and
     // watch the roots; the scan below then brings it up to date.
-    const uint64_t hash = FileIndex::config_hash(roots, opt);
     if (hash != index_hash_) {
         index_hash_ = hash;
         file_index_.reset();
@@ -95,29 +99,55 @@ void App::scan_files() {
         if (in) {
             std::ostringstream ss;
             ss << in.rdbuf();
-            if (auto cached = FileIndex::deserialize(ss.str(), hash, roots)) {
+            if (auto cached = FileIndex::deserialize(ss.str(), hash, roots, opt)) {
                 file_index_ = std::make_unique<FileIndex>(std::move(*cached));
                 log_line("[files] cached index loaded: " + std::to_string(file_index_->size()) + " entries");
             }
         }
         std::vector<std::filesystem::path> paths;
         for (const auto& r : roots) paths.push_back(r.path);
-        index_roots_ = roots.size();
-        watched_roots_ = fs_watcher_.start(paths, hwnd_);
-        log_line("[files] watching " + std::to_string(watched_roots_) + " of " + std::to_string(index_roots_) + " folders");
+        index_roots_ = std::move(paths);
+        fs_watcher_.start(index_roots_, hwnd_);
     }
-    file_scan_cancel_ = false;
     files_scanned_at_ = GetTickCount64();
     const HWND target = hwnd_;
-    file_scan_ = std::thread([this, roots = std::move(roots), opt = std::move(opt), target] {
+    // Detached: a network folder that does not answer holds up neither the window nor quitting.
+    file_scan_ = std::make_shared<std::atomic<bool>>(false);
+    std::thread([scan = file_scan_, roots = std::move(roots), opt = std::move(opt), target] {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-        auto* index = new FileIndex(FileIndex::build(roots, opt, &file_scan_cancel_));
-        if (file_scan_cancel_) {
-            delete index;
-            return;
+        auto* ready = new FilesReady{scan, FileIndex::build(roots, opt, scan.get())};
+        if (*scan) delete ready;
+        else post_owned(target, WM_KAMIL_FILES_READY, ready);
+    }).detach();
+}
+
+// `replay`: the change happened a while ago, during a scan.
+void App::apply_fs_change(const FsChange& c, bool replay, bool* changed, bool* rescan) {
+    switch (c.type) {
+        case FsChange::Type::Overflow:
+            *rescan = true;
+            break;
+        case FsChange::Type::Added: {
+            if (!file_index_->wants(c.path)) break;  // most of what a build writes: without a look at the disk
+            const DWORD attr = GetFileAttributesW(c.path.c_str());
+            if (attr == INVALID_FILE_ATTRIBUTES) break;  // already gone again
+            if (attr & FILE_ATTRIBUTE_DIRECTORY) {
+                if (!file_index_->add_folder(c.path)) break;
+                *changed = true;
+                // Moved here with its contents (or filled in the meantime): only a scan finds those.
+                std::error_code ec;
+                if (file_index_->is_indexed_dir(c.path) && !file_index_->is_last_dir(c.path) && !std::filesystem::is_empty(c.path, ec) && !ec)
+                    *rescan = true;
+            } else {
+                *changed |= file_index_->add_file(c.path);
+            }
+            break;
         }
-        post_owned(target, WM_KAMIL_FILES_READY, index);
-    });
+        case FsChange::Type::Removed:
+            if (replay && GetFileAttributesW(c.path.c_str()) != INVALID_FILE_ATTRIBUTES) break;  // it is back
+            *changed |= file_index_->remove(c.path);
+            break;
+    }
 }
 
 void App::on_fs_changes(const std::vector<FsChange>& changes) {
@@ -126,30 +156,15 @@ void App::on_fs_changes(const std::vector<FsChange>& changes) {
         if (_wcsicmp(name.c_str(), L"CMakeLists.txt") == 0 || _wcsicmp(name.c_str(), L"CMakePresets.json") == 0)
             cmake_dirs_.erase(std::filesystem::path(c.path).parent_path().wstring());
     }
+    // A running scan may have passed this folder already: its index gets the change too, when it is ready.
+    if (file_scan_) {
+        constexpr size_t kMaxReplay = 5000;
+        if (fs_during_scan_.size() + changes.size() <= kMaxReplay) fs_during_scan_.insert(fs_during_scan_.end(), changes.begin(), changes.end());
+        else file_scan_again_ = true;
+    }
     if (!file_index_) return;
     bool changed = false, rescan = false;
-    for (const auto& c : changes) {
-        switch (c.type) {
-            case FsChange::Type::Overflow:
-                rescan = true;
-                break;
-            case FsChange::Type::Added: {
-                const DWORD attr = GetFileAttributesW(c.path.c_str());
-                if (attr == INVALID_FILE_ATTRIBUTES) break;  // already gone again
-                if (attr & FILE_ATTRIBUTE_DIRECTORY) {
-                    // A new folder (possibly with content, e.g. moved in): rescan if it is inside the index.
-                    if (file_index_->is_indexed_dir(std::filesystem::path(c.path).parent_path().wstring())) rescan = true;
-                } else {
-                    changed |= file_index_->add_file(c.path);
-                }
-                break;
-            }
-            case FsChange::Type::Removed:
-                if (file_index_->is_indexed_dir(c.path)) rescan = true;
-                changed |= file_index_->remove(c.path);
-                break;
-        }
-    }
+    for (const auto& c : changes) apply_fs_change(c, false, &changed, &rescan);
     if (rescan) SetTimer(hwnd_, kTimerFileRescan, 2000, nullptr);  // debounced: folder operations come in bursts
     if (changed) SetTimer(hwnd_, kTimerSaveIndex, 30'000, nullptr);
 }
@@ -172,14 +187,24 @@ void App::save_index_cache() {
     });
 }
 
-void App::on_files_ready(std::unique_ptr<FileIndex> index) {
+void App::on_files_ready(std::unique_ptr<FilesReady> ready) {
+    if (ready->scan != file_scan_) return;  // of a scan that was given up
+    file_scan_.reset();
     files_scan_ms_ = GetTickCount64() - files_scanned_at_;
-    log_line("[files] scan: " + std::to_string(index->size()) + " entries in " + std::to_string(files_scan_ms_) + " ms" +
-             (index->truncated() ? " (truncated at search.max_files)" : ""));
-    file_index_ = std::move(index);
+    file_index_ = std::make_unique<FileIndex>(std::move(ready->index));
+    log_line("[files] scan: " + std::to_string(file_index_->size()) + " entries in " + std::to_string(files_scan_ms_) + " ms, watching " +
+             std::to_string(fs_watcher_.watched()) + " of " + std::to_string(index_roots_.size()) + " folders" +
+             (file_index_->truncated() ? " (truncated at search.max_files)" : ""));
+    bool changed = false, rescan = file_scan_again_;
+    for (const auto& c : fs_during_scan_) apply_fs_change(c, true, &changed, &rescan);
+    fs_during_scan_.clear();
+    file_scan_again_ = false;
+    if (rescan) SetTimer(hwnd_, kTimerFileRescan, 2000, nullptr);
     SetTimer(hwnd_, kTimerSaveIndex, 5000, nullptr);
-    // A visible list keeps its selection; the new index is used from the next keystroke on.
-    if (!launcher_.visible()) run_query(launcher_.query());
+    if (launcher_.visible() && (launcher_.in_action_panel() || launcher_.in_settings())) return;  // the next keystroke uses it
+    const std::wstring keep = launcher_.moved_key();
+    run_query(launcher_.query());
+    launcher_.select_key(keep);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -464,8 +489,7 @@ bool App::location_query(const std::wstring& query, std::vector<Hit>& hits) {
     // The file index: files with this name, the ones whose folders match the written path first
     // (a path from a CI log or another machine still finds the local copy).
     if (file_index_ && !name_matcher.empty()) {
-        for (const auto& m : file_index_->search(name_matcher, cap * 4)) {
-            if (file_index_->is_dir(m.entry)) continue;
+        for (const auto& m : file_index_->search(name_matcher, cap * 4, nullptr, FileIndex::Want::Files)) {
             const std::wstring path = file_index_->path(m.entry);
             const int fit = location_match(path, written);
             if (fit > 0) add(path, 1000 * fit + m.score);
@@ -609,19 +633,21 @@ void App::on_files_checked(std::unique_ptr<FileChecks> checks) {
     }
 }
 
-void App::add_file_hits(const std::wstring& query, std::vector<Hit>& hits) {
+void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_card, std::vector<Hit>& hits, TypeCounts& counts) {
     query_items_.clear();
     const size_t limit = search_options_.limit;
-    query_items_.reserve(limit);  // hits point into query_items_: it must never reallocate
-    FuzzyMatcher matcher(query);
+    const FuzzyMatcher matcher(query);
+    const bool all = filter == TypeFilter::All;
+    const int64_t now = search_options_.now_unix;
 
     if (matcher.empty()) {
         // Frequently used files show up in the empty list just like apps.
         if (!search_options_.frequent_when_empty) return;
+        query_items_.reserve(limit);  // hits point into query_items_: it must never reallocate
         // Every window opens with this list: no disk here. The file index (memory) knows most files;
         // the rest come from file_states_, checked in the background (shown from the next refresh on).
         std::vector<std::wstring> paths;
-        for (const auto& key : usage_.top(limit, search_options_.now_unix)) {
+        for (const auto& key : usage_.top(all ? limit : limit * 20, now)) {
             if (key.rfind(L"file:", 0) != 0 || query_items_.size() >= limit) continue;
             const std::wstring path = key.substr(5);
             paths.push_back(path);
@@ -629,9 +655,11 @@ void App::add_file_hits(const std::wstring& query, std::vector<Hit>& hits) {
             if (auto e = file_index_ ? file_index_->lookup(path) : std::nullopt) state = {true, file_index_->is_dir(*e)};
             else if (auto it = file_states_.find(path); it != file_states_.end()) state = it->second;
             if (!state.exists) continue;
+            ++counts[static_cast<size_t>(state.is_dir ? TypeFilter::Folder : TypeFilter::File)];
+            if (!all && filter != (state.is_dir ? TypeFilter::Folder : TypeFilter::File)) continue;
             if (std::any_of(hits.begin(), hits.end(), [&](const Hit& h) { return h.item->key == key; })) continue;  // a bookmark
             query_items_.push_back(make_file_item(path, state.is_dir, !may_block(path)));
-            hits.push_back(Hit{&query_items_.back(), static_cast<int>(usage_.frecency(key, search_options_.now_unix) * 100), {}});
+            hits.push_back(Hit{&query_items_.back(), static_cast<int>(usage_.frecency(key, now) * 100), {}});
         }
         check_frequent_files(std::move(paths));
         std::sort(hits.begin(), hits.end(), hit_better);
@@ -640,29 +668,78 @@ void App::add_file_hits(const std::wstring& query, std::vector<Hit>& hits) {
     }
     if (!file_index_) return;
 
+    // The type filter is part of the search: applied to the best results of all types, it would only show
+    // what is left of them ("Files" stayed empty while fifty folders matched better).
+    using Want = FileIndex::Want;
+    const Want want = filter == TypeFilter::File ? Want::Files : all ? Want::All : Want::Folders;
+    const bool nothing_wanted = filter == TypeFilter::App || filter == TypeFilter::Command;  // only the numbers for the menu
+    FileIndex::Totals totals;
+    std::vector<FileIndex::Match> matches = file_index_->search(matcher, nothing_wanted ? 0 : limit, &file_search_, want, &totals);
+    counts[static_cast<size_t>(TypeFilter::File)] += totals.files;
+    counts[static_cast<size_t>(TypeFilter::Folder)] += totals.folders;
+    if (nothing_wanted) return;
+
+    // Files that are used often must not get lost among many of the same name (main.cpp).
+    if (search_options_.learning) {
+        std::vector<uint32_t> used;
+        for (const auto& key : usage_.top(500, now)) {
+            if (key.rfind(L"file:", 0) != 0) continue;
+            const auto e = file_index_->lookup(std::wstring_view(key).substr(5));
+            if (!e || (want != Want::All && file_index_->is_dir(*e) != (want == Want::Folders))) continue;
+            if (std::none_of(matches.begin(), matches.end(), [&](const FileIndex::Match& m) { return m.entry == *e; })) used.push_back(*e);
+        }
+        for (const auto& m : file_index_->match(matcher, used)) matches.push_back(m);
+    }
+
+    query_items_.reserve(matches.size());
     const std::wstring folded_query = matcher.folded_query();
-    for (const auto& m : file_index_->search(matcher, limit, &file_search_)) {
+    // Letters picked from all over the name ("sensorcfg" for sensor_config.h) are a last resort: when nothing
+    // else is found, and at the end of the list when only files are asked for.
+    const bool last_resort = !all || (!has_card && std::all_of(hits.begin(), hits.end(), [](const Hit& h) { return h.scattered; }) &&
+                                      std::all_of(matches.begin(), matches.end(), [](const FileIndex::Match& m) { return m.scattered; }));
+    for (const auto& m : matches) {
+        if (m.scattered && !last_resort) continue;
         const std::wstring path = file_index_->path(m.entry);
         // Projects from dev.project_roots are already in the list.
         if (file_index_->is_dir(m.entry) && std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return r.path == path; }))
             continue;
         query_items_.push_back(make_file_item(path, file_index_->is_dir(m.entry)));
         const Item& item = query_items_.back();
-        int score = m.score;
-        if (search_options_.learning)
-            score += learning_bonus(usage_.frecency(item.key, search_options_.now_unix),
-                                    usage_.affinity(folded_query, item.key, search_options_.now_unix));
-        Hit hit{&item, score, {}};
-        matcher.match(item.title, item.title_folded, &hit.positions);
-        if (matcher.scattered(item.title, item.title_folded, hit.positions)) {  // letters picked from all over the name
+        if (!all && type_filter_of(item.kind) != filter) {  // a folder that is a project, or the other way round
             query_items_.pop_back();
             continue;
         }
+        int score = m.score - (m.scattered ? 10'000 : 0);
+        if (search_options_.learning) score += learning_bonus(usage_.frecency(item.key, now), usage_.affinity(folded_query, item.key, now));
+        Hit hit{&item, score, {}};
+        matcher.highlight(item.title, item.title_folded, &hit.positions);
         // A bookmarked file is listed once, under the bookmark's name.
         if (!add_unique_hit(hits, std::move(hit))) query_items_.pop_back();
     }
     std::sort(hits.begin(), hits.end(), hit_better);
     if (hits.size() > limit) hits.resize(limit);
+}
+
+// For an empty list of files: where Kamil has looked.
+std::wstring App::searched_places() const {
+    if (!file_index_) return loc(L"The folders are being scanned…", L"Klasörler taranıyor…");
+    std::wstring list;
+    const std::wstring home = home_dir();
+    for (const auto& r : file_index_->roots()) {
+        std::wstring path = r.path.wstring();
+        if (!home.empty() && path.size() > home.size() && _wcsnicmp(path.c_str(), home.c_str(), home.size()) == 0 && path[home.size()] == L'\\')
+            path = L"~" + path.substr(home.size());
+        if (!r.include.empty()) {  // "D:\\src (only *.py, *.bat, …)"
+            path += loc(L" (only ", L" (yalnız ");
+            for (size_t i = 0; i < r.include.size() && i < 3; ++i) path += (i ? L", " : L"") + r.include[i];
+            path += r.include.size() > 3 ? L", …)" : L")";
+        }
+        list += (list.empty() ? L"" : L", ") + path;
+    }
+    if (list.empty()) return loc(L"No folder is searched yet: add one to search.folders", L"Henüz aranan klasör yok: search.folders'a ekle");
+    std::wstring out = fmt(loc(L"Searched: {}  ·  {} files and folders", L"Aranan: {}  ·  {} dosya ve klasör"), list, std::to_wstring(file_index_->size()));
+    if (file_index_->truncated()) out += loc(L"  ·  the index is full (search.max_files)", L"  ·  indeks doldu (search.max_files)");
+    return out;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -4,9 +4,10 @@
 // removed entries to a window as WM_KAMIL_FS_CHANGES (lParam: std::vector<FsChange>*). Used to
 // keep the file index current without rescanning.
 
+#include <atomic>
 #include <filesystem>
+#include <memory>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "platform/win.h"
@@ -21,27 +22,24 @@ struct FsChange {
 
 class TreeWatcher {
 public:
-    ~TreeWatcher();
-    // Watches up to 63 roots on one thread. Returns how many roots could be watched (missing or
-    // inaccessible folders are skipped).
-    size_t start(const std::vector<std::filesystem::path>& roots, HWND target);
-    void stop();
+    ~TreeWatcher() { stop(); }
+    // One thread for each root, which also opens it: a network folder that does not answer holds up neither
+    // the window, nor quitting, nor the other roots. A missing one is tried again every minute.
+    void start(const std::vector<std::filesystem::path>& roots, HWND target);
+    void stop();                // does not wait for the threads; nothing is posted from here on
+    size_t watched() const { return shared_ ? shared_->watched.load() : 0; }  // roots watched at the moment
 
 private:
-    struct Root {
-        std::wstring path;
-        HANDLE dir = INVALID_HANDLE_VALUE;
-        HANDLE event = nullptr;
-        OVERLAPPED ov{};
-        std::vector<DWORD> buffer;  // DWORD aligned, as ReadDirectoryChangesW requires
+    struct Shared {  // lives as long as the last thread
+        HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        std::atomic<size_t> watched{0};
+        ~Shared() {
+            if (stop) CloseHandle(stop);
+        }
     };
-    void run();
-    bool arm(Root& r);
-
-    std::vector<Root> roots_;
-    HWND target_ = nullptr;
-    HANDLE stop_event_ = nullptr;
-    std::thread thread_;
+    static void run(Shared& shared, const std::wstring& path, HWND target);
+    static void watch(Shared& shared, const std::wstring& path, HANDLE dir, HWND target);
+    std::shared_ptr<Shared> shared_;
 };
 
 }  // namespace kamil

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <filesystem>
 
 #include "core/fuzzy.h"
@@ -228,6 +229,82 @@ TEST(search_ranks_and_learns) {
 
     hits = search(items, L"notlar", usage, opt);
     CHECK(!hits.empty() && hits[0].item->title == widen("Çalışma Notları"));
+}
+
+TEST(search_one_kind) {
+    // Many better results of other kinds: asked for files only, the file is found.
+    std::vector<Item> items;
+    auto add = [&](ItemKind kind, const std::wstring& title, const std::wstring& path) {
+        Item it;
+        it.kind = kind;
+        it.key = std::to_wstring(items.size());
+        it.title = title;
+        it.path = path;
+        it.prepare();
+        items.push_back(std::move(it));
+    };
+    for (int i = 0; i < 20; ++i) add(ItemKind::App, L"Report " + std::to_wstring(i), {});
+    add(ItemKind::File, L"my old report.txt", L"C:\\w\\my old report.txt");
+    UsageStore usage;
+    SearchOptions opt;
+    opt.limit = 5;
+    KindCounts counts{};
+    auto has_file = [](const std::vector<Hit>& hits) {
+        return std::any_of(hits.begin(), hits.end(), [](const Hit& h) { return h.item->kind == ItemKind::File; });
+    };
+    CHECK(!has_file(search(items, L"report", usage, opt, &counts)));
+    CHECK_EQ(counts[static_cast<size_t>(ItemKind::App)], 20u);
+    CHECK_EQ(counts[static_cast<size_t>(ItemKind::File)], 1u);
+    opt.kinds = kind_bit(ItemKind::File);
+    const auto files = search(items, L"report", usage, opt, &counts);
+    CHECK(files.size() == 1 && has_file(files));
+    CHECK_EQ(counts[static_cast<size_t>(ItemKind::App)], 20u);  // the other counts stay known
+    // The empty search too: the files used most, not what is left of the things used most.
+    for (int i = 0; i < 20; ++i)
+        for (int k = 0; k < 3; ++k) usage.record(std::to_wstring(i), L"", 1'800'000'000);
+    usage.record(L"20", L"", 1'800'000'000);
+    opt.now_unix = 1'800'000'000;
+    CHECK(has_file(search(items, L"", usage, opt)));
+}
+
+TEST(search_scattered_behind_real_matches) {
+    std::vector<Item> items(3);
+    const wchar_t* const titles[] = {L"Kamil: settings.yaml'\u0131 d\u00fczenle", L"old_taze_notes_of_the_last_year.txt", L"Kamil: Klas\u00f6r"};
+    for (size_t i = 0; i < 3; ++i) {
+        items[i].key = items[i].title = titles[i];
+        items[i].prepare();
+    }
+    items[2].keywords = L"user home profile taxi zone maze";  // the letters t a z e, but no such word
+    items[2].prepare();
+    UsageStore usage;
+    SearchOptions opt;
+    opt.now_unix = 1'800'000'000;
+    auto hits = search(items, L"taze", usage, opt);
+    CHECK_EQ(hits.size(), 2u);
+    CHECK(hits[0].item == &items[1] && !hits[0].scattered && hits[1].scattered);
+    for (int i = 0; i < 5; ++i) usage.record(items[0].key, L"taze", opt.now_unix);  // picked before for this search
+    hits = search(items, L"taze", usage, opt);
+    CHECK(hits[0].item == &items[0]);
+    CHECK(search(items, L"maze", usage, opt).front().item == &items[2]);  // a whole keyword still finds it
+}
+
+TEST(search_same_name_shorter_path_first) {
+    std::vector<Item> items(3);
+    const wchar_t* const paths[] = {L"D:\\work\\archive\\2024\\main.cpp", L"D:\\work\\main.cpp", L"D:\\work\\b\\main.cpp"};
+    for (size_t i = 0; i < 3; ++i) {
+        items[i].kind = ItemKind::File;
+        items[i].key = items[i].path = paths[i];
+        items[i].title = L"main.cpp";
+        items[i].prepare();
+    }
+    UsageStore usage;
+    SearchOptions opt;
+    opt.now_unix = 1'800'000'000;
+    auto hits = search(items, L"main", usage, opt);
+    CHECK(hits.size() == 3 && hits[0].item == &items[1] && hits[1].item == &items[2]);
+    usage.record(paths[0], L"main", opt.now_unix);  // the one that is used wins over the shorter one
+    hits = search(items, L"main", usage, opt);
+    CHECK(hits[0].item == &items[0]);
 }
 
 TEST(search_empty_query_shows_frequent) {

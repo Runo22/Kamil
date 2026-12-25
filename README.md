@@ -138,6 +138,7 @@ sonunda ve bildirimde de görünür.
 - **Uygulamalar:** Başlat Menüsü ve Store uygulamaları, kendi ikonlarıyla.
 - **Projeler:** `dev.project_roots` altındaki git depoları ve CMake projeleri (dal adıyla).
 - **Dosyalar ve klasörler:** `search.folders` altındaki her şey (Everything gerekmez); yeni dosyalar anında görünür.
+  `build`, `out` gibi klasörlerdekiler en sonda çıkar (bkz. [Dosyalar ve script'ler](#dosyalar-ve-scriptler)).
 - **Yer imleri:** `search.bookmarks` ile kendi adını verdiğin klasör, dosya ve script'ler; gizli klasörler dahil
   (bkz. [Yer imleri](#yer-imleri-searchbookmarks)).
 - **Bilinen klasörler:** kullanıcı klasörün, Downloads, Desktop, Documents, Pictures, Music, Videos, AppData Roaming /
@@ -149,6 +150,10 @@ sonunda ve bildirimde de görünür.
 Eşleştirme bulanıktır: harflerin sırayla geçmesi yeter, kelime başları ve baş harfler öne çıkar (`ws` → *Windows
 Security*, `vsc` → *Visual Studio Code*). Türkçe karakterler katlanır: `calisma` → *Çalışma Planı*. Dahili komutlar iki
 dilde de bulunur (`settings` = `ayarlar`, `jobs` = `iptal`).
+
+Birden çok kelimede bazıları **klasörün adı** olabilir: `sensor main` → `sensor\src\main.cpp`. Aynı adlı dosyalarda önce sık
+açtığın, sonra yolu en kısa olan gelir. Harfleri ada dağılmış eşleşmeler (`sensorcfg` → `sensor_config.h`) daha iyisi yoksa
+gösterilir; *Dosyalar* filtresinde ise her zaman, listenin sonunda.
 
 Kamil seçimlerinden öğrenir: bir yazışta sık seçtiğin sonuç o yazışta en üste çıkar (`search.learning`; veriler sadece
 bu bilgisayarda, `usage.tsv`). Sıfırlamak için *Kamil: Forget what was learned*. Takma ad tanımlayabilirsin:
@@ -407,6 +412,10 @@ remote:
 
 - `ip` cihazları listeler (en çok kullanılan üstte), `ip ofis` süzer. Tam bir IP adresi (`192.168.1.50`) ya da cihaz
   adı önek olmadan da bulunur. Kayıtlı olmayan bir bilgisayar adı da yazılabilir: `rdp yenipc`.
+- **`tw` yazınca TeamViewer bağlantıların** listelenir: `remote.devices`'taki TeamViewer cihazları, daha önce TeamViewer ile
+  bağlandığın adresler ve şifresi kayıtlı olanlar. `rdp` de Uzak Masaüstü için aynısını yapar. Adresi yazıp bağlanman yeter
+  (`tw 192.168.1.50`), bir dahaki `tw`'de listededir; `Ctrl+K` → *Ad verip kaydet…* onu adıyla `remote.devices`'a yazar,
+  *Listeden kaldır* çıkarır.
 - Satırın sağında bilgisayarın durumu yazar: **● açık** (Enter'ın kullanacağı yol bağlantı kabul ediyor), **○ yanıt
   vermiyor** (bilgisayar açık ama o yol kapalı; nedeni alt bilgide), **○ ulaşılamıyor**. Kamil bunun için liste açıkken
   yalnızca listelenen bilgisayarların 5938 (TeamViewer), 3389 (Uzak Masaüstü) ve 445 (paylaşım) portlarına bağlanıp
@@ -416,7 +425,7 @@ remote:
   bir satır olarak `ui-state.tsv`'de tutulur.
 - `Ctrl+K` üç yolu listeler, Enter'ın kullandığı en üstte; ayrıca *Uzak Masaüstü, tam ekran*, *TeamViewer dosya
   aktarımı*, *Adresi kopyala*, *TeamViewer şifresini kaydet… / sil*, *Tüm adreslere tek TeamViewer şifresi…*.
-- `tw 50` her zaman TeamViewer, `rdp 50` her zaman Uzak Masaüstü kullanır (o da son seçim olur).
+- `tw 50` ya da `tw ofis` her zaman TeamViewer, `rdp 50` her zaman Uzak Masaüstü kullanır (o da son seçim olur).
 - **Son oktet:** `remote.lan` önekleriyle `ip 50` → 192.168.1.50 ve 10.0.5.50 (her önek bir satır, ayardaki sırayla),
   `ip 2.50` → 192.168.2.50. Kayıtlı olmayan adresler de böyle açılır; `host: 50` da aynı kuralla tamamlanır (ilk önek).
 - **TeamViewer:** `TeamViewer.exe -i <IP>`; TeamViewer ID'leri kullanılmaz. Karşı bilgisayarda TeamViewer →
@@ -557,6 +566,15 @@ komutlar **Kamil Console** penceresinde sekme sekme toplanır. Açmak için: *Ka
 
 `search.folders` altındaki dosya ve klasörler aramada çıkar, `priority` kadar öne alınır. Klasörler izlenir: yeni, silinen
 ve yeniden adlandırılan dosyalar anında güncellenir. İndeks diske kaydedilir; Kamil açılır açılmaz arama yapılabilir.
+
+- **Build çıktıları en sonda:** `search.last_dirs` (varsayılan `out`, `build`, `bin`, `obj`, `dist`, `cmake-build-*`)
+  klasörlerindeki dosyalar aranır ama diğer bütün sonuçlardan sonra çıkar; sık açtığın bir `.exe` yine yukarı gelir. Obj
+  dosyaları ve `CMakeFiles` alınmaz. Aynı ad `exclude_dirs`'te de yazılı olsa (eski ayar dosyalarındaki gibi) geçerlidir;
+  hiç istemiyorsan `last_dirs: []`.
+- **Hiç aranmayanlar:** `search.exclude_dirs` (`node_modules`, `__pycache__`, `venv`, `packages`) ve adı `.` ile başlayan
+  klasörler. `.gitignore`, `.clang-format` gibi dosyalar aranır.
+- *Dosyalar* filtresinde (`Ctrl+P`) sonuç yoksa altında **nerelerin arandığı** yazar: klasör eksikse `search.folders`'a ekle.
+- `search.max_files` dolarsa en derindeki klasörler dışarıda kalır; bunu aynı satır ve *Diagnostics* söyler.
 
 ```yaml
 search:
@@ -736,7 +754,7 @@ spell:
 | VS'e gönderilen komut olmuyor | *Kamil: VS jobs* işin neyi beklediğini gösterir; takılan işi oradan iptal et. *Kamil: Test VS connection* raporu ve `kamil.log` ayrıntıyı verir. |
 | "Visual Studio … yönetici olarak çalışıyor" | Normal çalışan Kamil, yönetici olarak açılmış VS'i yönetemez (Windows kısıtı). VS'i normal aç ya da Kamil'i de yönetici olarak çalıştır. |
 | "Visual Studio bulunamadı" / *Open in Visual Studio* uyarı veriyor | `dev.devenv_path` ile `devenv.exe` yolunu ver. |
-| Dosya / script aramada çıkmıyor | Klasörü `search.folders`'a ekle; `exclude_dirs` ve `depth` ayarlarına bak; indeks `max_files`'ta kesildiyse *Diagnostics* söyler. Adı `.` ile başlayan (gizli) klasörler hiç taranmaz: onları `search.bookmarks` ile ekle ya da klasörde `\` ile gez. |
+| Dosya / script aramada çıkmıyor | `Ctrl+P` ile *Dosyalar*'ı seç: sonuç yoksa altında aranan klasörler yazar. Klasörü `search.folders`'a ekle; `exclude_dirs`, `include` ve `depth` ayarlarına bak; indeks `max_files`'ta kesildiyse *Diagnostics* söyler. Adı `.` ile başlayan (gizli) klasörler hiç taranmaz: onları `search.bookmarks` ile ekle ya da klasörde `\` ile gez. |
 | Program çıktısı geç geliyor / Türkçe karakterler bozuk | Python'a `PYTHONUNBUFFERED` verilir; diğer programlar çıktıyı kendileri tamponluyor olabilir. Kodlama UTF-8 veya OEM olarak otomatik seçilir. |
 | Kamil kapandı | Bir sonraki açılışta balon çıkar; döküm (`crash-*.dmp`) önbellek klasöründedir. *Diagnostics* raporuyla birlikte gönder. |
 

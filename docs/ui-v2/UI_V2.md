@@ -228,3 +228,18 @@ Bütün kod okundu; pencere Wine'da gerçekten çalıştırılarak denendi (Visu
   klasörü (`dev.project_roots`) yeniden taramada ve çıkışta pencereyi bekletebiliyordu.
 - **Eklenenler:** hesap kartı, `err <kod>`, konsolda `Ctrl+F`, çökme kodlarının açıklaması, sağ tıkla eylemler, uzak
   cihazların durumu, yeni dalda ilk `git push`.
+
+### Dosya araması ve `tw` (2026-12-25, sahibin geri bildirimi: "tekil dosya bulma bozulmuş")
+
+Kaybolan dosyaların nedenleri ve yapılanlar:
+
+- Harfleri dağılmış eşleşmeler (2026-12-08'de eklenen kural) dosya sonuçlarından tamamen atılıyordu; tek aday bu olunca
+  liste boş kalıyordu. Artık son çare: daha iyisi yoksa, *Dosyalar* filtresinde hep sonda.
+- Tür filtresi, bütün türlerin en iyi 50 sonucuna **sonradan** uygulanıyordu; dosya ilk 50'ye giremezse filtre boş kalıyordu.
+  Filtre artık aramanın içinde; menüdeki sayılar gerçek eşleşme sayısı, başlıkta "50 / 312".
+- Aynı adlı yüzlerce dosyada hangi 50'sinin geleceği rastgeleydi ve öğrenme bundan sonra uygulanıyordu: sık açılanlar hep
+  aday, sonra kısa yol önce.
+- Tarama sürerken oluşan dosyalar kayboluyordu; değişiklikler artık yeni indekse de uygulanıyor. Yeni klasör taranmadan eklenir.
+- `max_files` dolunca sonraki klasörler hiç taranmıyordu; artık bütün klasörler düzey düzey birlikte taranır.
+- Sahibin fikri: `out` / `build` içindekiler atılmak yerine en sonda (`search.last_dirs`, `exclude_dirs`'i ezer).
+- `tw`: TeamViewer bağlantılarının listesi; daha önce bağlanılan ve şifresi kayıtlı adresler dahil, *Ad verip kaydet…*.

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -110,7 +111,7 @@ TEST(file_index_incremental_and_cache) {
     // Disk cache round trip keeps the incremental state; other settings reject it.
     const uint64_t hash = FileIndex::config_hash({r}, opt);
     const std::string blob = idx.serialize(hash);
-    auto loaded = FileIndex::deserialize(blob, hash, {r});
+    auto loaded = FileIndex::deserialize(blob, hash, {r}, opt);
     CHECK(loaded.has_value());
     CHECK_EQ(loaded->size(), idx.size());
     CHECK_EQ(count(*loaded, L"newscript"), 1u);
@@ -118,8 +119,8 @@ TEST(file_index_incremental_and_cache) {
     CHECK(loaded->add_file((root / "tools" / "later.py").wstring()));  // still updatable after loading
     IndexOptions other = opt;
     other.max_entries = 10;
-    CHECK(!FileIndex::deserialize(blob, FileIndex::config_hash({r}, other), {r}).has_value());
-    CHECK(!FileIndex::deserialize(blob.substr(0, blob.size() / 2), hash, {r}).has_value());
+    CHECK(!FileIndex::deserialize(blob, FileIndex::config_hash({r}, other), {r}, other).has_value());
+    CHECK(!FileIndex::deserialize(blob.substr(0, blob.size() / 2), hash, {r}, opt).has_value());
 
     fs::remove_all(root);
 }
@@ -146,4 +147,239 @@ TEST(file_index_narrowing_matches_full_search) {
     CHECK(!state.matched.empty());
     // A query that does not extend the previous one searches everything again.
     CHECK(!idx.search(FuzzyMatcher(L"calisma"), 5, &state).empty());
+}
+
+namespace {
+
+std::vector<std::wstring> found(const FileIndex& idx, std::wstring_view q, size_t limit = 50, FileIndex::Want want = FileIndex::Want::All,
+                                FileIndex::Totals* totals = nullptr) {
+    std::vector<std::wstring> out;
+    for (const auto& m : idx.search(FuzzyMatcher(q), limit, nullptr, want, totals)) out.push_back(fs::path(idx.path(m.entry)).generic_wstring());
+    return out;
+}
+
+bool contains(const std::vector<std::wstring>& list, std::wstring_view path) { return std::find(list.begin(), list.end(), path) != list.end(); }
+
+IndexRoot root_at(const wchar_t* path) {
+    IndexRoot r;
+    r.path = path;
+    return r;
+}
+
+// An empty folder in the temp directory; removed at the end.
+struct TempTree {
+    fs::path root;
+    explicit TempTree(const char* name) : root(fs::temp_directory_path() / name) {
+        fs::remove_all(root);
+        fs::create_directories(root);
+    }
+    ~TempTree() {
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+    fs::path touch(const fs::path& rel) const {
+        fs::create_directories((root / rel).parent_path());
+        std::ofstream(root / rel) << "x";
+        return root / rel;
+    }
+    std::wstring at(const char* rel) const { return (root / rel).generic_wstring(); }
+};
+
+}  // namespace
+
+TEST(file_index_shortened_name) {
+    // Letters from all over the name: not junk to be dropped but a last resort. The file must be found.
+    const FileIndex idx = FileIndex::from_paths({L"C:/w/sensor/sensor_config.h", L"C:/w/notes/about_sensorcfg.txt", L"C:/w/log/AC_180626-203635_O_ks.png"},
+                                                root_at(L"C:/w"));
+    const auto one = found(idx, L"snsrconfig");
+    CHECK(one.size() == 1 && one[0] == L"C:/w/sensor/sensor_config.h");
+    const auto both = idx.search(FuzzyMatcher(L"sensorcfg"), 10);
+    CHECK_EQ(both.size(), 2u);
+    CHECK(idx.name(both[0].entry) == L"about_sensorcfg.txt" && !both[0].scattered);  // in one piece: first
+    CHECK(idx.name(both[1].entry) == L"sensor_config.h" && both[1].scattered);
+    CHECK(found(idx, L"120").empty());  // a number is never put together from 1 and 20
+}
+
+TEST(file_index_same_name) {
+    std::vector<std::wstring> paths;
+    for (int i = 0; i < 200; ++i) paths.push_back(L"C:/w/sdk/examples/example" + std::to_wstring(i) + L"/main.cpp");
+    paths.push_back(L"C:/w/sdk/examples/ble/peripheral/with/a/long/path/main.cpp");
+    paths.push_back(L"C:/w/motor/main.cpp");
+    const FileIndex idx = FileIndex::from_paths(paths, root_at(L"C:/w"));
+    const auto list = found(idx, L"main.cpp", 50);
+    CHECK_EQ(list.size(), 50u);
+    CHECK(list[0] == L"C:/w/motor/main.cpp");  // the shortest path first
+    CHECK(list[1] == L"C:/w/sdk/examples/example0/main.cpp" && list[2] == L"C:/w/sdk/examples/example1/main.cpp");
+    // One beyond the limit still gets its score: the App adds the files that are used often.
+    const auto used = idx.lookup(L"C:/w/sdk/examples/ble/peripheral/with/a/long/path/main.cpp");
+    CHECK(used.has_value());
+    const uint32_t entries[] = {used.value_or(0)};
+    const auto m = idx.match(FuzzyMatcher(L"main.cpp"), entries);
+    CHECK(m.size() == 1 && m[0].score == idx.search(FuzzyMatcher(L"main.cpp"), 1)[0].score);
+    CHECK(idx.match(FuzzyMatcher(L"other"), entries).empty());
+}
+
+TEST(file_index_words_in_folders) {
+    const FileIndex idx = FileIndex::from_paths({L"C:/w/sensor/main.cpp", L"C:/w/motor/main.cpp", L"C:/w/motor/sensor_main.cpp", L"C:/w/sensor/readme.md"},
+                                                root_at(L"C:/w"));
+    const auto list = found(idx, L"sensor main");
+    CHECK_EQ(list.size(), 2u);
+    CHECK(list[0] == L"C:/w/motor/sensor_main.cpp");  // both words in the name
+    CHECK(list[1] == L"C:/w/sensor/main.cpp");
+    CHECK(found(idx, L"main motor") == (std::vector<std::wstring>{L"C:/w/motor/main.cpp", L"C:/w/motor/sensor_main.cpp"}));
+    CHECK(found(idx, L"sensor motor").size() == 1u);  // one word at least is in the name: sensor_main.cpp
+    CHECK(found(idx, L"w sensor main").size() >= 1u);  // the search folder's own name counts too
+    CHECK(found(idx, L"sensor xyz").empty());
+    // Typed letter by letter: the same as at once. The folder first, the file first, a word inside a folder's name.
+    const FileIndex more = FileIndex::from_paths({L"C:/w/sensor/main.cpp", L"C:/w/mysensor/main.cpp", L"C:/w/motor/main.cpp", L"C:/w/motor/sensor_main.cpp",
+                                                  L"C:/w/12_a/x.txt", L"C:/w/x/1_2_a.txt"},
+                                                 root_at(L"C:/w"));
+    for (const std::wstring typed : {L"sensor main", L"main motor", L"main sensor", L"mo se ma", L"12a", L"x 12"}) {
+        FileIndex::SearchState state;
+        for (size_t n = 1; n <= typed.size(); ++n) {
+            const FuzzyMatcher m(std::wstring_view(typed).substr(0, n));
+            const auto narrowed = more.search(m, 10, &state), full = more.search(m, 10);
+            CHECK_EQ(narrowed.size(), full.size());
+            for (size_t i = 0; i < std::min(narrowed.size(), full.size()); ++i) CHECK_EQ(narrowed[i].entry, full[i].entry);
+        }
+    }
+    CHECK_EQ(found(more, L"sensor main").size(), 3u);
+}
+
+TEST(file_index_types) {
+    const TempTree t("kamil_test_index_types");
+    for (int i = 0; i < 30; ++i) t.touch(fs::path("sensor" + std::to_string(i)) / "x.txt");  // thirty folders of that name
+    t.touch("docs/my sensor notes.txt");
+    IndexRoot r;
+    r.path = t.root;
+    const FileIndex idx = FileIndex::build({r}, {});
+    FileIndex::Totals totals;
+    CHECK(!contains(found(idx, L"sensor", 20, FileIndex::Want::All, &totals), t.at("docs/my sensor notes.txt")));  // pushed out by the folders ...
+    CHECK_EQ(totals.folders, 30u);
+    CHECK_EQ(totals.files, 1u);
+    const auto files = found(idx, L"sensor", 20, FileIndex::Want::Files);
+    CHECK(files.size() == 1 && files[0] == t.at("docs/my sensor notes.txt"));  // ... but found when files are asked for
+    CHECK_EQ(found(idx, L"sensor", 20, FileIndex::Want::Folders).size(), 20u);
+}
+
+TEST(file_index_build_outputs_last) {
+    const TempTree t("kamil_test_index_last");
+    t.touch("app/src/firmware.cpp");
+    t.touch("app/docs/old firmware notes.txt");
+    t.touch("app/out/build/x64-debug/firmware.exe");
+    t.touch("app/out/build/x64-debug/firmware.pdb");
+    t.touch("app/out/build/x64-debug/CMakeFiles/firmware.dir/firmware.cpp.obj");
+    t.touch("app/out/build/x64-debug/node_modules/firmware.js");
+    t.touch("app/node_modules/firmware.js");
+    IndexRoot r;
+    r.path = t.root;
+    r.max_depth = 8;
+    IndexOptions opt;
+    opt.exclude_dirs = {L"node_modules", L"out", L"build"};  // as in settings files written before last_dirs
+    CHECK_EQ(found(FileIndex::build({r}, opt), L"firmware").size(), 2u);
+    opt.last_dirs = {L"out", L"build"};
+    const FileIndex idx = FileIndex::build({r}, opt);
+    const auto list = found(idx, L"firmware");
+    CHECK_EQ(list.size(), 4u);  // no object file, nothing from node_modules
+    if (list.size() == 4) {
+        CHECK(contains({list[0], list[1]}, t.at("app/src/firmware.cpp")) && contains({list[0], list[1]}, t.at("app/docs/old firmware notes.txt")));
+        CHECK(list[2] == t.at("app/out/build/x64-debug/firmware.exe"));
+    }
+    CHECK(found(idx, L"firmware.exe").front() == t.at("app/out/build/x64-debug/firmware.exe"));  // nothing else has that name
+    CHECK(idx.is_last_dir(t.at("app/out/build")) && !idx.is_last_dir(t.at("app/src")));
+    // They never take room from the others.
+    opt.max_last = 1;
+    CHECK(found(FileIndex::build({r}, opt), L"firmware").size() >= 2u);
+}
+
+TEST(file_index_limit_cuts_the_deepest) {
+    const TempTree t("kamil_test_index_limit");
+    for (int i = 0; i < 40; ++i) t.touch(fs::path("big/a/b/c/d") / ("deep" + std::to_string(i) + ".txt"));
+    t.touch("big/a/b/c/d/e/deeper.txt");
+    t.touch("big/top.txt");
+    t.touch("second/wanted.txt");
+    IndexRoot big, second;
+    big.path = t.root / "big";
+    second.path = t.root / "second";
+    IndexOptions opt;
+    opt.max_entries = 10;
+    const FileIndex idx = FileIndex::build({big, second}, opt);
+    CHECK(idx.truncated());
+    CHECK_EQ(found(idx, L"wanted").size(), 1u);  // the second search folder is not left out
+    CHECK_EQ(found(idx, L"top.txt").size(), 1u);
+}
+
+TEST(file_index_folder_inside_another) {
+    const TempTree t("kamil_test_index_nested");
+    t.touch("tools/scripts/flash.py");
+    t.touch("tools/scripts/flash.txt");
+    t.touch("tools/other.txt");
+    IndexRoot outer, inner;
+    outer.path = t.root;
+    inner.path = t.root / "tools" / "scripts";
+    inner.bonus = 60;
+    inner.include = {L"*.py"};
+    const FileIndex idx = FileIndex::build({outer, inner}, {});
+    FileIndex::Totals totals;
+    const auto list = found(idx, L"flash", 10, FileIndex::Want::All, &totals);
+    CHECK_EQ(list.size(), 2u);  // each file once
+    CHECK_EQ(totals.files, 2u);
+    CHECK(list[0] == t.at("tools/scripts/flash.py"));  // with the inner folder's priority
+    CHECK_EQ(found(idx, L"scripts").size(), 1u);
+}
+
+TEST(file_index_live_changes) {
+    const TempTree t("kamil_test_index_live");
+    t.touch("src/main.cpp");
+    t.touch("out/app.exe");
+    IndexRoot r;
+    r.path = t.root;
+    r.max_depth = 3;
+    IndexOptions opt;
+    opt.exclude_dirs = {L"node_modules"};
+    opt.last_dirs = {L"out"};
+    FileIndex idx = FileIndex::build({r}, opt);
+    // A new folder takes files at once, without a new scan.
+    CHECK(!idx.add_file(t.at("src/drivers/uart.cpp")));
+    CHECK(idx.add_folder(t.at("src/drivers")));
+    CHECK(!idx.add_folder(t.at("src/drivers")));
+    CHECK(idx.add_file(t.at("src/drivers/uart.cpp")));
+    CHECK_EQ(found(idx, L"uart").size(), 1u);
+    CHECK(!idx.add_folder(t.at("src/node_modules")) && !idx.add_folder(t.at("src/.git")));
+    CHECK(idx.add_folder(t.at("src/drivers/deeper")));
+    CHECK(!idx.is_indexed_dir(t.at("src/drivers/deeper")));  // beyond the depth: only its name
+    // Below a build folder: listed last, without what only the compiler reads. Asked before touching the disk.
+    CHECK(idx.wants(t.at("out/new.exe")) && !idx.wants(t.at("out/main.obj")) && !idx.wants(t.at("out/CMakeFiles")) && !idx.wants(t.at("elsewhere/x.txt")));
+    CHECK(idx.add_file(t.at("out/new.exe")));
+    CHECK(!idx.add_file(t.at("out/main.obj")));
+    CHECK(idx.is_last(idx.lookup(t.at("out/new.exe")).value()));
+    // A folder goes with everything in it, and can come back.
+    CHECK(idx.remove(t.at("src")));
+    CHECK(found(idx, L"uart").empty() && found(idx, L"main.cpp").empty());
+    CHECK(!idx.is_indexed_dir(t.at("src/drivers")));
+    CHECK(!idx.remove(t.at("src")));
+    CHECK(idx.add_folder(t.at("src")) && idx.add_file(t.at("src/main.cpp")));
+    CHECK_EQ(found(idx, L"main.cpp").size(), 1u);
+    // All of it survives the cache.
+    const uint64_t hash = FileIndex::config_hash({r}, opt);
+    auto loaded = FileIndex::deserialize(idx.serialize(hash), hash, {r}, opt);
+    CHECK(loaded.has_value());
+    if (!loaded) return;
+    CHECK_EQ(loaded->size(), idx.size());
+    CHECK(found(*loaded, L"main.cpp") == found(idx, L"main.cpp"));
+    CHECK(!loaded->is_indexed_dir(t.at("src/drivers")) && loaded->is_last_dir(t.at("out")));
+    CHECK(loaded->add_file(t.at("src/again.cpp")) && !loaded->add_file(t.at("out/x.obj")));
+}
+
+TEST(file_index_dot_files) {
+    const TempTree t("kamil_test_index_dot");
+    t.touch(".clang-format");
+    t.touch(".git/config");
+    t.touch("~$plan.docx");
+    t.touch("desktop.ini");
+    IndexRoot r;
+    r.path = t.root;
+    const FileIndex idx = FileIndex::build({r}, {});
+    CHECK_EQ(idx.size(), 1u);
+    CHECK_EQ(found(idx, L"clang-format").size(), 1u);
 }
