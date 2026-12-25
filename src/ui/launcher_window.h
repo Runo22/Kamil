@@ -240,6 +240,12 @@ public:
     void set_version_text(std::wstring text) { version_text_ = std::move(text); }  // "Kamil 2.1.0.40 (1a2b3c4)": the ⚙ menu's last line
     bool in_action_panel() const { return mode_ != Mode::Results; }
     size_t selected_index() const { return selected_; }
+    // The key of the row the user moved to (empty while the first row is selected), and selecting it
+    // again after the same search was refreshed: a scan that ends must not move the selection.
+    std::wstring moved_key() const;
+    void select_key(const std::wstring& key);
+    // A short message in place of the footer's context ("Copied: C:\\src").
+    void flash(std::wstring text, bool ok = true);
     // The item whose action panel / pick list is open, or nullptr.
     const Item* action_parent() const { return mode_ == Mode::Actions && visible() ? &action_parent_ : nullptr; }
 
@@ -298,7 +304,7 @@ private:
     void on_char(wchar_t ch);
     void text_changed();
     LineEdit& active_edit();  // the panel's filter while it is open, else the search box
-    void move_selection(int delta);
+    void move_selection(int delta, bool wrap = true);
     void ensure_visible();
     void activate(size_t index, LaunchMode mode);
     LaunchMode mode_from_keyboard() const;
@@ -483,6 +489,9 @@ private:
     POINT last_mouse_{};
     std::vector<std::pair<D2D1_RECT_F, FooterHint>> clickables_;  // DIPs: footer buttons and Alt+letter keys as drawn
     bool alt_held_ = false;
+    int wheel_ = 0;              // wheel movement not yet worth a row (touchpads send small steps)
+    std::wstring flash_;         // shown at the left of the footer for a moment
+    bool flash_ok_ = true;
     int hover_hint_ = -1;
     bool hover_armed_ = false;
 

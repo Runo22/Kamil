@@ -20,6 +20,8 @@ inline constexpr UINT kAltDelayMs = 200;
 // Frames of the small animations (selection glide, action panel): rounded up to the system timer.
 inline constexpr UINT_PTR kMotionTimer = 3;
 inline constexpr UINT_PTR kSettingsSendTimer = 4;  // a stepped number is sent once the key rests
+inline constexpr UINT_PTR kFlashTimer = 5;         // a short message in the footer
+inline constexpr UINT kFlashMs = 1800;
 inline constexpr UINT kFrameMs = 10;
 inline constexpr double kGlideMs = 110, kPanelInMs = 150;
 inline constexpr float kPanelRise = 8.f;

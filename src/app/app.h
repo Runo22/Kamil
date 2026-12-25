@@ -340,6 +340,8 @@ private:
     bool is_cmake_dir(const std::wstring& dir) const;  // cached is_cmake_project_root
     std::string vs_choice() const;
     void run_command(const std::wstring& id);
+    std::wstring copy_text(const Item& item) const;  // Ctrl+C on a result: its path, address or name
+    void show_launcher();                            // from the tray menu or a second start
     void toggle_from_tray();
     void show_tray_menu(POINT at);
     void notify(const std::wstring& title, const std::wstring& text, Tray::Balloon kind);

@@ -129,8 +129,22 @@ bool set_autostart(bool enabled, const std::filesystem::path& exe) {
     return st == ERROR_SUCCESS;
 }
 
+namespace {
+
+// Another program may hold the clipboard for a moment (Remote Desktop, TeamViewer and clipboard
+// managers read every copy): try again instead of losing this one.
+bool open_clipboard(HWND owner) {
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        if (OpenClipboard(owner)) return true;
+        Sleep(10);
+    }
+    return false;
+}
+
+}  // namespace
+
 bool copy_to_clipboard(HWND owner, const std::wstring& text) {
-    if (!OpenClipboard(owner)) return false;
+    if (!open_clipboard(owner)) return false;
     EmptyClipboard();
     const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
     HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
@@ -149,10 +163,10 @@ bool copy_to_clipboard(HWND owner, const std::wstring& text) {
 
 std::wstring read_clipboard_text(HWND owner) {
     std::wstring out;
-    if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(owner)) return out;
+    if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !open_clipboard(owner)) return out;
     if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
         if (const auto* p = static_cast<const wchar_t*>(GlobalLock(h))) {
-            out = p;
+            out.assign(p, wcsnlen(p, GlobalSize(h) / sizeof(wchar_t)));  // not every program ends its text
             GlobalUnlock(h);
         }
     }

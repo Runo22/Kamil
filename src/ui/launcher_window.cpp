@@ -478,6 +478,9 @@ void LauncherWindow::hide() {
     KillTimer(hwnd_, kCaretTimer);
     KillTimer(hwnd_, kAltTimer);
     KillTimer(hwnd_, kMotionTimer);
+    KillTimer(hwnd_, kFlashTimer);
+    flash_.clear();
+    wheel_ = 0;
     if (IsWindowVisible(hwnd_)) hidden_at_ = GetTickCount64();
     ShowWindow(hwnd_, SW_HIDE);
 }
@@ -534,15 +537,40 @@ void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection>
     }
 }
 
-void LauncherWindow::move_selection(int delta) {
+std::wstring LauncherWindow::moved_key() const {
+    if (mode_ != Mode::Results || !visible() || selected_ == 0 || selected_ >= hits_.size()) return {};
+    return hits_[selected_].item->key;
+}
+
+void LauncherWindow::select_key(const std::wstring& key) {
+    if (key.empty() || mode_ != Mode::Results) return;
+    for (size_t i = 0; i < hits_.size(); ++i) {
+        if (hits_[i].item->key != key) continue;
+        if (i == selected_) return;
+        selected_ = i;
+        ensure_visible();
+        render();
+        return;
+    }
+}
+
+void LauncherWindow::flash(std::wstring text, bool ok) {
+    if (!visible()) return;
+    flash_ = std::move(text);
+    flash_ok_ = ok;
+    SetTimer(hwnd_, kFlashTimer, kFlashMs, nullptr);
+    render();
+}
+
+void LauncherWindow::move_selection(int delta, bool wrap) {
     const bool panel = mode_ == Mode::Actions;
     const size_t count = panel ? ap_.hits.size() : hits_.size();
     if (count == 0) return;
     size_t& sel = panel ? ap_.selected : selected_;
     const int n = static_cast<int>(count);
     int next = static_cast<int>(sel) + delta;
-    if (delta == 1 && next >= n) next = 0;  // wrap with single steps only
-    else if (delta == -1 && next < 0) next = n - 1;
+    if (wrap && delta == 1 && next >= n) next = 0;  // wrap with single steps only
+    else if (wrap && delta == -1 && next < 0) next = n - 1;
     sel = static_cast<size_t>(std::clamp(next, 0, n - 1));
     ensure_visible();
     render();
@@ -1087,6 +1115,11 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 render();  // sets it again while something still moves
             }
             if (wp == kSettingsSendTimer) settings_flush();
+            if (wp == kFlashTimer) {
+                KillTimer(hwnd_, kFlashTimer);
+                flash_.clear();
+                render();
+            }
             return 0;
         case WM_MOUSEMOVE: {
             POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -1199,8 +1232,33 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 settings_wheel(GET_WHEEL_DELTA_WPARAM(wp));
                 return 0;
             }
-            move_selection(GET_WHEEL_DELTA_WPARAM(wp) > 0 ? -1 : 1);
+            {
+                // One row per notch. Touchpads and fine wheels send many small steps: they add up.
+                const int delta = GET_WHEEL_DELTA_WPARAM(wp);
+                if ((delta > 0) != (wheel_ > 0)) wheel_ = 0;
+                wheel_ += delta;
+                const int rows = wheel_ / WHEEL_DELTA;
+                wheel_ -= rows * WHEEL_DELTA;
+                if (rows) move_selection(-rows, false);
+            }
             return 0;
+        case WM_RBUTTONUP: {  // the actions of the row under the mouse, like Ctrl+K
+            const int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            if (app_menu_open_ || type_menu_open_) {
+                set_app_menu(false);
+                set_type_menu(false);
+                return 0;
+            }
+            if (mode_ == Mode::Actions) {
+                if (in_panel(x, y)) return 0;
+                close_actions();
+            }
+            if (const int row = mode_ == Mode::Results ? row_at(x, y) : -1; row >= 0) {
+                selected_ = static_cast<size_t>(row);
+                open_actions();
+            }
+            return 0;
+        }
         case WM_DPICHANGED:
             update_dpi(static_cast<float>(HIWORD(wp)));
             layout();
@@ -2942,16 +3000,18 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
         float suffix_w = 0;
         if ((mode_ == Mode::Results || mode_ == Mode::Actions) && !footer_.quiet) {
             suffix = layout_text(loc(L"shortcuts", L"kısayollar"), 200.f);
-            suffix_w = (footer_.left.empty() ? 0.f : 14.f) + keys_width({suffix_key}) + 6.f + text_width(suffix.Get());
+            suffix_w = (footer_.left.empty() && flash_.empty() ? 0.f : 14.f) + keys_width({suffix_key}) + 6.f + text_width(suffix.Get());
         }
-        const std::wstring context = short_path(footer_.left);
+        const std::wstring context = short_path(flash_.empty() ? footer_.left : flash_);
         if (suffix && quick.empty() && !context.empty()) {  // the F1 hint gives way to a long context
             auto full = layout_text(context, 4000.f);
             if (full && x + text_width(full.Get()) + suffix_w > left_r) suffix.Reset(), suffix_w = 0;
         }
         float used = 0;
         if (auto left = layout_text(context, std::max(10.f, left_r - x - suffix_w))) {
-            brush->SetColor(footer_.left.empty() ? pal_.text_tertiary : pal_.text_secondary);
+            brush->SetColor(!flash_.empty()          ? (flash_ok_ ? pal_.green : pal_.orange)
+                            : footer_.left.empty() ? pal_.text_tertiary
+                                                   : pal_.text_secondary);
             dc->DrawTextLayout(D2D1::Point2F(x, mid - height_of(left.Get()) / 2.f), left.Get(), brush.Get());
             used = std::min(text_width(left.Get()), std::max(10.f, left_r - x - suffix_w));
         }

@@ -356,7 +356,10 @@ void App::on_dir_listed(std::unique_ptr<DirListing> listing) {
     std::erase_if(browse_cache_, [&](const Listed& l) { return fold(l.listing->dir) == key; });
     browse_cache_.insert(browse_cache_.begin(), Listed{std::shared_ptr<const DirListing>(std::move(listing)), GetTickCount64()});
     if (browse_cache_.size() > 8) browse_cache_.resize(8);
-    if (launcher_.visible() && !launcher_.in_action_panel()) run_query(launcher_.query());
+    if (!launcher_.visible() || launcher_.in_action_panel()) return;
+    const std::wstring keep = launcher_.moved_key();
+    run_query(launcher_.query());
+    launcher_.select_key(keep);
 }
 
 bool App::browse_query(const std::wstring& query, std::vector<Hit>& hits) {
@@ -483,7 +486,7 @@ std::wstring clipboard_text_for_suggestion(HWND owner) {
     if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
         if (GlobalSize(h) <= 16384 * sizeof(wchar_t)) {
             if (const auto* p = static_cast<const wchar_t*>(GlobalLock(h))) {
-                out = p;
+                out.assign(p, wcsnlen(p, GlobalSize(h) / sizeof(wchar_t)));
                 GlobalUnlock(h);
             }
         }
@@ -876,6 +879,7 @@ bool App::run_file_action(const Item& item, const std::wstring& action) {
 // Solutions in the folder itself (not below it): Open Folder / CMake is the usual way, a
 // solution is offered next to it for the projects that also have one.
 void App::add_solution_actions(const std::wstring& dir, std::vector<Item>& list) const {
+    if (may_block(dir)) return;  // Ctrl+K must not wait for an unreachable server
     std::vector<std::wstring> solutions;
     std::error_code ec;
     for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {

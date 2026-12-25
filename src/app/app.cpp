@@ -162,7 +162,9 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
         icon_loader_->request(item.icon_cache_key(), source, size);
     };
     cb.copy_item = [this](const Item& item) {
-        copy_to_clipboard(hwnd_, item.path.empty() ? item.target : item.path);
+        const std::wstring text = copy_text(item);
+        if (copy_to_clipboard(hwnd_, text)) launcher_.flash(fmt(loc(L"Copied: {}", L"Kopyalandı: {}"), text));
+        else launcher_.flash(loc(L"Not copied: another program is using the clipboard", L"Kopyalanamadı: panoyu başka bir program kullanıyor"), false);
     };
     cb.actions_for = [this](const Item& item) { return actions_for(item); };
     cb.run_action = [this](const Item& parent, const Item& action) { run_action(parent, action.target); };
@@ -705,8 +707,10 @@ void App::rebuild_items() {
         }
         if (!excluded) items.push_back(app);
     }
+    const std::wstring keep = launcher_.moved_key();  // read before items_ changes: it points into it
     items_ = std::move(items);
     run_query(launcher_.query());  // the launcher holds pointers into items_: refresh them now
+    launcher_.select_key(keep);
 }
 
 namespace {
@@ -875,6 +879,22 @@ void App::on_activate(const Item& item, LaunchMode mode) {
             post_owned(target, WM_KAMIL_NOTIFY,
                        new Notification{Notification::Level::Error, fmt(loc(L"{} could not be opened", L"{} açılamadı"), item.title), err});
     });
+}
+
+std::wstring App::copy_text(const Item& item) const {
+    std::wstring host;
+    if (remote_of(item, nullptr, &host)) return host;
+    if (!item.path.empty()) return item.path;
+    if (item.kind == ItemKind::Command) return item.title;  // its target is an internal id ("user:0")
+    return item.target;
+}
+
+void App::show_launcher() {
+    if (!launcher_.visible()) {
+        remember_foreground();
+        before_show();
+    }
+    launcher_.show();
 }
 
 void App::run_command(const std::wstring& id) {
@@ -1176,7 +1196,7 @@ void App::run_action(const Item& parent, const std::wstring& action) {
         launcher_.hide();
         return;
     }
-    if (search_options_.learning) {
+    if (search_options_.learning && !parent.key.empty()) {  // no key: a file's folder, the file itself was recorded
         usage_.record(parent.key, {}, now_unix());
         schedule_usage_save();
     }
@@ -1470,7 +1490,7 @@ void App::show_tray_menu(POINT at) {
     use_default_menus(hwnd_);  // the spell window's menus keep their own look
 
     switch (cmd) {
-        case IDM_SHOW: launcher_.show(); break;
+        case IDM_SHOW: show_launcher(); break;
         case IDM_SETTINGS_PAGE: open_settings(); break;
         case IDM_ISSUES: run_command(L"settings"); break;
         case IDM_JOBS: show_jobs(); break;
@@ -1547,7 +1567,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_KAMIL_SHOW:
-            launcher_.show();
+            show_launcher();
             return 0;
         case WM_KAMIL_TRAY:
             switch (LOWORD(lp)) {
