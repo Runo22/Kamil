@@ -91,9 +91,11 @@ appearance:
     {"projects", "CMake projects and Visual Studio", "CMake projeleri ve Visual Studio",
      R"(Git repositories and CMake projects under `dev.project_roots` are results; `Ctrl+K` on one: Configure, Build, Debug, Run, presets, targets, COM port.
 - Quick keys on a project: `Alt+B` build, `Alt+D` debug, `Alt+R` run, `Alt+C` configure.
+- Their output is in the Kamil Console: `F8` next error, `Ctrl+F` find, `F5` run again.
 - **Kamil: VS jobs** lists and cancels running Visual Studio jobs.)",
      R"(`dev.project_roots` altındaki git depoları ve CMake projeleri sonuç olarak çıkar; birinde `Ctrl+K`: Configure, Build, Debug, Run, preset'ler, hedefler, COM port.
 - Projede hızlı tuşlar: `Alt+B` build, `Alt+D` debug, `Alt+R` çalıştır, `Alt+C` configure.
+- Çıktıları Kamil Console'dadır: `F8` sonraki hata, `Ctrl+F` ara, `F5` tekrar çalıştır.
 - **Kamil: VS işleri** çalışan Visual Studio işlerini listeler ve iptal eder.)",
      R"(dev:
   project_roots: ['D:\src', 'D:\work']

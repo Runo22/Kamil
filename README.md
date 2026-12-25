@@ -536,6 +536,8 @@ komutlar **Kamil Console** penceresinde sekme sekme toplanır. Açmak için: *Ka
 
 | Tuş / fare | İşlev |
 |---|---|
+| `Ctrl+F` | Çıktıda ara: eşleşmeler işaretlenir, kaç satırda geçtiği yazar (büyük/küçük harf ve Türkçe karakter ayrımı yok) |
+| `Enter` / `Shift+Enter`, `F3` / `Shift+F3` | Aramada sonraki / önceki satır; `Esc` aramayı kapatır |
 | `F8` / `Shift+F8` | Sonraki / önceki hataya git ve dosyayı o satırda aç |
 | Çift tıklama, `Enter` | Seçili satırdaki dosyayı aç |
 | `F5`, *Run again* | Aynı çalıştırmayı / build'i tekrarla |

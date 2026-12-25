@@ -41,6 +41,16 @@ public:
     std::optional<size_t> next_issue(size_t from, bool backwards) const;
     std::wstring text(size_t first, size_t last) const;  // lines [first, last], joined with CRLF
 
+    // Search; `needle` is folded (core/text.h).
+    bool contains(size_t line, std::wstring_view needle) const;
+    // The next / previous line that contains it (wraps around; `from` itself comes last).
+    std::optional<size_t> next_match(std::wstring_view needle, size_t from, bool backwards) const;
+    struct Matches {
+        size_t lines = 0;   // that contain it
+        size_t before = 0;  // of these, in front of a given line
+    };
+    Matches count_matches(std::wstring_view needle, size_t line) const;
+
 private:
     void put(wchar_t c);
     void end_line();

@@ -27,6 +27,10 @@ bool is_separator(wchar_t c) noexcept;  // characters that start a new "word" af
 // match a query if (item_mask & query_mask) == query_mask.
 uint64_t char_mask(std::wstring_view folded) noexcept;
 
+// Position of `needle` (already folded) in `text` from `from` on, comparing folded characters; npos: not
+// there. For long texts: nothing is copied.
+size_t find_folded(std::wstring_view text, std::wstring_view needle, size_t from = 0) noexcept;
+
 // Wildcard match ('*' any run, '?' one character). Both arguments should already be folded.
 bool glob_match(std::wstring_view pattern, std::wstring_view text) noexcept;
 

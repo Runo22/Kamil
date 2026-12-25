@@ -1,5 +1,7 @@
 #include "core/console_buffer.h"
 
+#include <algorithm>
+
 #include "core/cmake.h"
 #include "core/text.h"
 
@@ -132,6 +134,31 @@ std::wstring ConsoleBuffer::text(size_t first, size_t last) const {
         if (i != last) out += L"\r\n";
     }
     return out;
+}
+
+bool ConsoleBuffer::contains(size_t line, std::wstring_view needle) const {
+    return line < lines_.size() && find_folded(lines_[line].text, needle) != std::wstring_view::npos;
+}
+
+std::optional<size_t> ConsoleBuffer::next_match(std::wstring_view needle, size_t from, bool backwards) const {
+    const size_t n = lines_.size();
+    if (n == 0 || needle.empty()) return std::nullopt;
+    from = std::min(from, n - 1);
+    for (size_t step = 1; step <= n; ++step) {
+        const size_t i = backwards ? (from + n - step) % n : (from + step) % n;
+        if (contains(i, needle)) return i;
+    }
+    return std::nullopt;
+}
+
+ConsoleBuffer::Matches ConsoleBuffer::count_matches(std::wstring_view needle, size_t line) const {
+    Matches m;
+    for (size_t i = 0; i < lines_.size(); ++i) {
+        if (!contains(i, needle)) continue;
+        ++m.lines;
+        if (i < line) ++m.before;
+    }
+    return m;
 }
 
 bool is_valid_utf8(std::string_view s) {

@@ -260,6 +260,16 @@ std::string to_lower_ascii(std::string_view s) {
     return out;
 }
 
+size_t find_folded(std::wstring_view text, std::wstring_view needle, size_t from) noexcept {
+    if (needle.empty() || needle.size() > text.size()) return std::wstring_view::npos;
+    for (size_t i = from; i + needle.size() <= text.size(); ++i) {
+        size_t k = 0;
+        while (k < needle.size() && fold_char(text[i + k]) == needle[k]) ++k;
+        if (k == needle.size()) return i;
+    }
+    return std::wstring_view::npos;
+}
+
 std::string base64(std::string_view bytes) {
     static constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string out;

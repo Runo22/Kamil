@@ -64,6 +64,30 @@ TEST(console_strips_ansi_and_classifies) {
     CHECK(b.next_issue(3, true) == std::optional<size_t>(4));
 }
 
+TEST(console_find) {
+    ConsoleBuffer b;
+    b.append(L"Başlatılıyor\nport COM7\nİSTEK gönderildi\nport com7 kapandı\nson\n");
+    // Upper / lower case and accents do not matter, as in the launcher's search.
+    CHECK(b.contains(1, L"com7"));
+    CHECK(b.contains(2, L"istek"));
+    CHECK(b.contains(0, L"baslat"));
+    CHECK(!b.contains(4, L"port"));
+    CHECK(!b.contains(99, L"port"));
+    CHECK_EQ(b.next_match(L"port", 0, false).value_or(99), 1u);
+    CHECK_EQ(b.next_match(L"port", 1, false).value_or(99), 3u);
+    CHECK_EQ(b.next_match(L"port", 3, false).value_or(99), 1u);  // from the start again
+    CHECK_EQ(b.next_match(L"port", 1, true).value_or(99), 3u);
+    CHECK_EQ(b.next_match(L"son", 4, false).value_or(99), 4u);   // the only one: itself
+    CHECK_EQ(b.next_match(L"port", 1000, true).value_or(99), 3u);
+    CHECK(!b.next_match(L"yok", 0, false).has_value());
+    CHECK(!b.next_match(L"", 0, false).has_value());
+    CHECK(!ConsoleBuffer().next_match(L"a", 0, false).has_value());
+    const auto m = b.count_matches(L"port", 3);
+    CHECK_EQ(m.lines, 2u);
+    CHECK_EQ(m.before, 1u);
+    CHECK_EQ(b.count_matches(L"", 0).lines, 0u);
+}
+
 TEST(console_line_limit) {
     ConsoleBuffer b(3);
     b.append(L"a.cpp(1): error C1: x\nb\nc\nd\n");

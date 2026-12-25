@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/console_buffer.h"
+#include "core/line_edit.h"
 #include "platform/win.h"
 
 namespace kamil {
@@ -82,6 +83,15 @@ private:
     void open_line(ConsoleTab& t, size_t line);
     void jump_issue(bool backwards);
     void copy_selection();
+    // Find (Ctrl+F): a field in the header; Enter / F3 go from one line that contains the text to the next.
+    void open_find();
+    void close_find();
+    void find_changed();  // the text was edited: the first match from the selected line on
+    void find_next(bool backwards);
+    void show_match(ConsoleTab& t, size_t line);  // selects the line and scrolls to it, sideways too
+    void count_matches(const ConsoleTab& t);
+    bool find_key(WPARAM vk, bool ctrl, bool shift);  // true: the key was for the field
+    void on_char(wchar_t c);
     void on_key(WPARAM vk);
     void on_click(int x, int y, bool shift, bool double_click);
     int line_at(float y) const;
@@ -111,7 +121,7 @@ private:
 
     struct HitRect {
         D2D1_RECT_F rect;
-        int kind;   // 0 tab, 1 tab close, 2 stop, 3 rerun, 4 next error, 5 copy
+        int kind;   // enum Hit in console_window.cpp
         size_t index;
     };
     std::vector<HitRect> hits_;
@@ -120,6 +130,18 @@ private:
     bool dragging_thumb_ = false;
     float drag_offset_ = 0;
     int wheel_ = 0;  // wheel movement not yet worth a line
+
+    struct Find {
+        bool open = false;
+        bool focused = false;  // keys go into the field, not to the lines
+        LineEdit edit;
+        std::wstring needle;   // the text, folded
+        ConsoleBuffer::Matches matches;
+        // What `matches` was counted for: the whole output is read, so not for every new line.
+        uint64_t tab = 0, end = 0;
+        size_t line = SIZE_MAX;
+        ULONGLONG at = 0;  // GetTickCount64(); 0: count again
+    } find_;
 
     std::vector<std::unique_ptr<ConsoleTab>> tabs_;
     size_t active_ = 0;

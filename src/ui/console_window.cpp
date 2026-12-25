@@ -8,6 +8,7 @@
 #include <fstream>
 
 #include "core/i18n.h"
+#include "core/text.h"
 #include "platform/shell.h"
 
 namespace kamil {
@@ -19,7 +20,7 @@ constexpr UINT_PTR kRenderTimer = 1;
 constexpr UINT_PTR kClockTimer = 2;
 constexpr size_t kMaxTabs = 16;
 
-enum Hit { kHitTab, kHitClose, kHitStop, kHitRerun, kHitNext, kHitCopy };
+enum Hit { kHitTab, kHitClose, kHitStop, kHitRerun, kHitNext, kHitCopy, kHitFind, kHitFindPrevious, kHitFindNext, kHitFindClose };
 
 D2D1_COLOR_F rgb(uint32_t v, float a = 1.f) {
     return D2D1::ColorF(static_cast<float>((v >> 16) & 0xFF) / 255.f, static_cast<float>((v >> 8) & 0xFF) / 255.f,
@@ -333,6 +334,110 @@ void ConsoleWindow::copy_selection() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Find
+
+void ConsoleWindow::open_find() {
+    if (!active()) return;
+    find_.open = find_.focused = true;
+    find_.edit.select_all();
+    find_.at = 0;
+    schedule_render();
+}
+
+void ConsoleWindow::close_find() {  // the text stays for the next Ctrl+F or F3
+    find_.open = find_.focused = false;
+    schedule_render();
+}
+
+void ConsoleWindow::show_match(ConsoleTab& t, size_t line) {
+    t.sel_first = t.sel_last = line;
+    ensure_line_visible(t, line);
+    const size_t at = find_folded(t.buffer.line(line).text, find_.needle);
+    if (at != std::wstring_view::npos) {
+        const float left = static_cast<float>(at) * char_w_, right = left + static_cast<float>(find_.needle.size()) * char_w_;
+        const float room = width_ - scrollbar_w_ - 2.f * pad_;
+        if (right <= room) x_offset_ = 0;
+        else if (left < x_offset_ || right > x_offset_ + room) x_offset_ = std::max(0.f, left - room / 3.f);
+    }
+    schedule_render();
+}
+
+void ConsoleWindow::find_changed() {
+    find_.needle = fold(find_.edit.text());
+    find_.at = 0;
+    if (ConsoleTab* t = active(); t && !find_.needle.empty()) {
+        sync_dropped(*t);
+        const size_t from = t->sel_first != SIZE_MAX ? t->sel_first : t->top;
+        if (t->buffer.contains(from, find_.needle)) show_match(*t, from);
+        else if (const auto i = t->buffer.next_match(find_.needle, from, false)) show_match(*t, *i);
+    }
+    schedule_render();
+}
+
+void ConsoleWindow::find_next(bool backwards) {
+    ConsoleTab* t = active();
+    if (!t || t->buffer.size() == 0) return;
+    if (!find_.open) open_find();
+    if (find_.needle.empty()) return;
+    sync_dropped(*t);
+    find_.edit.end(false);  // Ctrl+C is for the line now, not for the text in the field
+    const size_t n = t->buffer.size();
+    const size_t from = t->sel_first != SIZE_MAX ? t->sel_first : backwards ? t->top : (t->top + n - 1) % n;
+    if (const auto i = t->buffer.next_match(find_.needle, from, backwards)) show_match(*t, *i);
+}
+
+void ConsoleWindow::count_matches(const ConsoleTab& t) {
+    const uint64_t end = t.buffer.dropped() + t.buffer.size();
+    const ULONGLONG now = GetTickCount64();
+    if (find_.at && find_.tab == t.id && find_.line == t.sel_first && (find_.end == end || now - find_.at < 300)) return;
+    find_.tab = t.id;
+    find_.end = end;
+    find_.line = t.sel_first;
+    find_.at = now;
+    find_.matches = t.buffer.count_matches(find_.needle, t.sel_first);
+}
+
+bool ConsoleWindow::find_key(WPARAM vk, bool ctrl, bool shift) {
+    LineEdit& e = find_.edit;
+    bool changed = false;
+    switch (vk) {
+        case VK_BACK: changed = e.backspace(ctrl); break;
+        case VK_DELETE: changed = e.del(ctrl); break;
+        case VK_LEFT: e.move_left(ctrl, shift); break;
+        case VK_RIGHT: e.move_right(ctrl, shift); break;
+        case VK_HOME: e.home(shift); break;
+        case VK_END: e.end(shift); break;
+        case VK_RETURN: find_next(shift); return true;
+        case 'A':
+            if (!ctrl) return false;
+            e.select_all();
+            break;
+        case 'C':
+        case 'X':
+            if (!ctrl || !e.has_selection()) return false;  // the selected lines
+            copy_to_clipboard(hwnd_, e.selected_text());
+            if (vk == 'X') changed = e.del(false);
+            break;
+        case 'V': {
+            if (!ctrl) return false;
+            const std::wstring text = read_clipboard_text(hwnd_);
+            changed = e.insert(std::wstring_view(text).substr(0, text.find_first_of(L"\r\n")));
+            break;
+        }
+        default: return false;
+    }
+    if (changed) find_changed();
+    schedule_render();
+    return true;
+}
+
+void ConsoleWindow::on_char(wchar_t c) {
+    if (!find_.open || !find_.focused || c < 0x20 || c == 0x7F) return;
+    if (GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) return;  // Ctrl+letter; AltGr is Ctrl+Alt and types
+    if (find_.edit.insert(std::wstring_view(&c, 1))) find_changed();
+}
+
+// ---------------------------------------------------------------------------------------------
 // Drawing
 
 void ConsoleWindow::schedule_render() {
@@ -436,6 +541,7 @@ void ConsoleWindow::render() {
     if (t->buffer.errors() + t->buffer.warnings() > 0) button(loc(L"Next error  F8", L"Sonraki hata  F8"), kHitNext);
     if (running && t->stoppable) button(loc(L"Stop", L"Durdur"), kHitStop);
     if (!running && t->rerunnable) button(loc(L"Run again  F5", L"Tekrar çalıştır  F5"), kHitRerun);
+    if (!find_.open) button(loc(L"Find  Ctrl+F", L"Bul  Ctrl+F"), kHitFind);
 
     std::wstring status;
     const ULONGLONG end = running ? GetTickCount64() : t->finished;
@@ -446,7 +552,66 @@ void ConsoleWindow::render() {
     draw_text(status, fmt_ui_small_.Get(), D2D1::RectF(right - status_w, hy, right, hy + header_h_),
               t->buffer.errors() ? error : t->state == ConsoleTab::State::Failed ? error : secondary);
     right -= status_w + 8.f;
-    draw_text(t->detail, fmt_ui_small_.Get(), D2D1::RectF(pad_, hy, std::max(pad_ + 10.f, right), hy + header_h_), secondary);
+    if (find_.open) {  // in place of the command line
+        count_matches(*t);
+        const D2D1_RECT_F field = D2D1::RectF(pad_ - 4.f, hy + 3.f, std::max(pad_ + 120.f, std::min(right, pad_ + 420.f)), hy + header_h_ - 4.f);
+        hits_.push_back({field, kHitFind, active_});
+        br->SetColor(rgb(dark_ ? 0x2B2B2B : 0xFFFFFF));
+        rt->FillRoundedRectangle(D2D1::RoundedRect(field, 4.f, 4.f), br);
+        br->SetColor(find_.focused ? accent : with_alpha(text, 0.2f));
+        rt->DrawRoundedRectangle(D2D1::RoundedRect(field, 4.f, 4.f), br, 1.f);
+        float inner = field.right - 3.f;
+        auto small_button = [&](const wchar_t* glyph, int kind) {
+            const D2D1_RECT_F r = D2D1::RectF(inner - 20.f, field.top + 2.f, inner, field.bottom - 2.f);
+            if (hover_hit_ == static_cast<int>(hits_.size())) {
+                br->SetColor(faint);
+                rt->FillRoundedRectangle(D2D1::RoundedRect(r, 3.f, 3.f), br);
+            }
+            hits_.push_back({r, kind, active_});
+            draw_text(glyph, fmt_ui_small_.Get(), D2D1::RectF(r.left + (20.f - text_width(glyph, fmt_ui_small_.Get())) / 2.f, r.top, r.right, r.bottom), secondary);
+            inner = r.left;
+        };
+        small_button(L"✕", kHitFindClose);
+        small_button(L"↓", kHitFindNext);
+        small_button(L"↑", kHitFindPrevious);
+        if (!find_.needle.empty()) {
+            const ConsoleBuffer::Matches& m = find_.matches;
+            const bool on_match = t->sel_first != SIZE_MAX && t->buffer.contains(t->sel_first, find_.needle);
+            const std::wstring count = m.lines == 0 ? std::wstring(loc(L"none", L"yok"))
+                                       : on_match  ? std::to_wstring(m.before + 1) + L" / " + std::to_wstring(m.lines)
+                                                   : std::to_wstring(m.lines);
+            const float w = text_width(count, fmt_ui_small_.Get()) + 8.f;
+            draw_text(count, fmt_ui_small_.Get(), D2D1::RectF(inner - w, field.top, inner, field.bottom), m.lines ? secondary : error);
+            inner -= w + 4.f;
+        }
+        const std::wstring& typed = find_.edit.text();
+        const D2D1_RECT_F room = D2D1::RectF(field.left + 8.f, field.top, std::max(field.left + 20.f, inner), field.bottom);
+        ComPtr<IDWriteTextLayout> tl;
+        dwrite_->CreateTextLayout(typed.c_str(), static_cast<UINT32>(typed.size()), fmt_ui_.Get(), 100'000.f, room.bottom - room.top, &tl);
+        if (typed.empty()) draw_text(loc(L"Find in the output", L"Çıktıda ara"), fmt_ui_.Get(), room, secondary);
+        if (tl) {
+            auto x_of = [&](size_t index) {
+                float px_x = 0, px_y = 0;
+                DWRITE_HIT_TEST_METRICS m{};
+                tl->HitTestTextPosition(static_cast<UINT32>(index), FALSE, &px_x, &px_y, &m);
+                return px_x;
+            };
+            const float caret = x_of(find_.edit.caret()), shift = std::max(0.f, caret - (room.right - room.left - 2.f));
+            rt->PushAxisAlignedClip(room, D2D1_ANTIALIAS_MODE_ALIASED);
+            if (find_.focused && find_.edit.has_selection()) {
+                br->SetColor(with_alpha(accent, 0.4f));
+                rt->FillRectangle(D2D1::RectF(room.left - shift + x_of(find_.edit.selection_start()), room.top + 3.f,
+                                              room.left - shift + x_of(find_.edit.selection_end()), room.bottom - 3.f),
+                                  br);
+            }
+            br->SetColor(text);
+            rt->DrawTextLayout(D2D1::Point2F(room.left - shift, room.top), tl.Get(), br);
+            if (find_.focused) rt->FillRectangle(D2D1::RectF(room.left - shift + caret, room.top + 4.f, room.left - shift + caret + 1.f, room.bottom - 4.f), br);
+            rt->PopAxisAlignedClip();
+        }
+    } else {
+        draw_text(t->detail, fmt_ui_small_.Get(), D2D1::RectF(pad_, hy, std::max(pad_ + 10.f, right), hy + header_h_), secondary);
+    }
     br->SetColor(faint);
     rt->FillRectangle(D2D1::RectF(0, hy + header_h_ - 1.f, width_, hy + header_h_), br);
 
@@ -479,6 +644,16 @@ void ConsoleWindow::render() {
             case ConsoleLine::Kind::Normal: break;
         }
         const float x0 = pad_ - x_offset_;
+        if (find_.open) {
+            br->SetColor(rgb(0xFFC83D, dark_ ? 0.38f : 0.5f));
+            const float w = static_cast<float>(find_.needle.size()) * char_w_;
+            for (size_t at = find_folded(l.text, find_.needle); at != std::wstring_view::npos;
+                 at = find_folded(l.text, find_.needle, at + find_.needle.size())) {
+                const float mx = x0 + static_cast<float>(at) * char_w_;
+                if (mx > text_right) break;
+                rt->FillRectangle(D2D1::RectF(mx, y + 1.f, mx + w, y + line_h_ - 1.f), br);
+            }
+        }
         br->SetColor(c);
         rt->DrawText(l.text.c_str(), static_cast<UINT32>(l.text.size()), fmt_mono_.Get(), D2D1::RectF(x0, y, x0 + 100000.f, y + line_h_), br,
                      D2D1_DRAW_TEXT_OPTIONS_NONE);
@@ -534,10 +709,15 @@ void ConsoleWindow::on_click(int x_px, int y_px, bool shift, bool double_click) 
                 break;
             case kHitNext: jump_issue(false); break;
             case kHitCopy: copy_selection(); break;
+            case kHitFind: open_find(); break;
+            case kHitFindPrevious: find_next(true); break;
+            case kHitFindNext: find_next(false); break;
+            case kHitFindClose: close_find(); break;
             default: break;
         }
         return;
     }
+    find_.focused = false;
     ConsoleTab* t = active();
     if (!t) return;
     if (x >= width_ - scrollbar_w_) {  // scrollbar track: start dragging, the thumb jumps under the cursor
@@ -557,7 +737,8 @@ void ConsoleWindow::on_click(int x_px, int y_px, bool shift, bool double_click) 
 }
 
 void ConsoleWindow::on_key(WPARAM vk) {
-    const bool ctrl = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+    const bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0, shift = GetKeyState(VK_SHIFT) < 0;  // AltGr is Ctrl+Alt
+    if (find_.open && find_.focused && find_key(vk, ctrl, shift)) return;
     ConsoleTab* t = active();
     const size_t vis = visible_lines();
     auto move_sel = [&](long long delta) {
@@ -570,7 +751,14 @@ void ConsoleWindow::on_key(WPARAM vk) {
         schedule_render();
     };
     switch (vk) {
-        case VK_ESCAPE: hide(); break;
+        case VK_ESCAPE:
+            if (find_.open) close_find();
+            else hide();
+            break;
+        case 'F':
+            if (ctrl) open_find();
+            break;
+        case VK_F3: find_next(shift); break;
         case VK_TAB:
             if (ctrl && !tabs_.empty()) activate_tab((active_ + (shift ? tabs_.size() - 1 : 1)) % tabs_.size());
             break;
@@ -656,6 +844,9 @@ LRESULT ConsoleWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN:
             on_key(wp);
             return 0;
+        case WM_CHAR:
+            on_char(static_cast<wchar_t>(wp));
+            return 0;
         case WM_LBUTTONDOWN:
             SetFocus(hwnd_);
             on_click(GET_X_LPARAM(lp), GET_Y_LPARAM(lp), (wp & MK_SHIFT) != 0, false);
@@ -714,7 +905,9 @@ LRESULT ConsoleWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_SETCURSOR:
             if (LOWORD(lp) == HTCLIENT && (hover_hit_ >= 0 || hover_line_ >= 0)) {
-                SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                const bool field = find_.open && hover_hit_ >= 0 && static_cast<size_t>(hover_hit_) < hits_.size() &&
+                                   hits_[static_cast<size_t>(hover_hit_)].kind == kHitFind;
+                SetCursor(LoadCursorW(nullptr, field ? IDC_IBEAM : IDC_HAND));
                 return TRUE;
             }
             break;

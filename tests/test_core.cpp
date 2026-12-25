@@ -46,6 +46,15 @@ TEST(turkish_folding) {
     CHECK(fold(L"Hello").size() == 5);
 }
 
+TEST(find_folded_positions) {
+    CHECK_EQ(find_folded(L"Hata: ŞİFRE yanlış", L"sifre"), 6u);
+    CHECK_EQ(find_folded(L"aaXaa", L"aa", 1), 3u);
+    CHECK_EQ(find_folded(L"aaab", L"aab"), 1u);
+    CHECK(find_folded(L"abc", L"") == std::wstring_view::npos);
+    CHECK(find_folded(L"abc", L"abcd") == std::wstring_view::npos);
+    CHECK(find_folded(L"abc", L"c", 3) == std::wstring_view::npos);
+}
+
 TEST(glob) {
     CHECK(glob_match(L"*uninstall*", L"visual studio uninstaller"));
     CHECK(glob_match(L"note?ad", L"notepad"));
