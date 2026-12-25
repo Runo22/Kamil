@@ -10,6 +10,7 @@ namespace kamil {
 namespace {
 
 std::atomic<KeyHook*> g_hook{nullptr};
+constexpr UINT kRenewMs = 30'000;
 
 bool down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
@@ -57,6 +58,7 @@ bool KeyHook::set(std::vector<Binding> bindings, Copy copy, HWND target) {
     bool started = false;
     g_hook = this;
     thread_ = std::thread([&] {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);  // it only looks at keys: a few microseconds each
         HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, &KeyHook::proc, GetModuleHandleW(nullptr), 0);
         {
             std::lock_guard lock(ready_mutex);  // notify under the lock: set() may return right after
@@ -66,13 +68,36 @@ bool KeyHook::set(std::vector<Binding> bindings, Copy copy, HWND target) {
             ready.notify_one();
         }
         if (!hook) return;
+        // Nothing of set() may be used from here on: it has returned.
+        const UINT_PTR renew = SetTimer(nullptr, 0, kRenewMs, nullptr);
         MSG msg;
-        while (GetMessageW(&msg, nullptr, 0, 0) > 0) DispatchMessageW(&msg);
+        while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+            if (msg.message == WM_TIMER && !msg.hwnd && msg.wParam == renew) {
+                // The new hook first, so no key is missed in between.
+                if (!idle()) continue;
+                if (HHOOK fresh = SetWindowsHookExW(WH_KEYBOARD_LL, &KeyHook::proc, GetModuleHandleW(nullptr), 0)) {
+                    UnhookWindowsHookEx(hook);
+                    hook = fresh;
+                }
+                continue;
+            }
+            DispatchMessageW(&msg);
+        }
+        KillTimer(nullptr, renew);
         UnhookWindowsHookEx(hook);
     });
     std::unique_lock lock(ready_mutex);
     ready.wait(lock, [&] { return started; });
     return installed_;
+}
+
+bool KeyHook::idle() {
+    if (down(VK_CONTROL) || down(VK_LWIN) || down(VK_RWIN)) return false;  // a shortcut may be on its way
+    // Every binding has the Windows key and it is up: a key still marked as held had its release
+    // missed (a dropped hook, the UAC screen), and its next press would be taken for a repeat.
+    std::lock_guard lock(mutex_);
+    held_.assign(held_.size(), false);
+    return true;
 }
 
 void KeyHook::stop() {

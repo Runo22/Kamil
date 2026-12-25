@@ -9,6 +9,10 @@
 // exactly like RegisterHotKey would. Note: like every hook, it does not see keys while a window
 // of a program running as administrator has the focus (unless Kamil runs as administrator too).
 //
+// Windows drops a keyboard hook without a word when it answers too late a few times, which
+// happens while every core is compiling. So the thread runs at a high priority and installs the
+// hook afresh every half minute: a dropped one is back before it is missed for long.
+//
 // It also watches for the Spell check copy gesture (Ctrl+C twice, or held; core/copy_gesture.h)
 // and posts WM_HOTKEY with its id when it is complete; Ctrl+C itself still reaches the program.
 
@@ -45,6 +49,7 @@ public:
 private:
     static LRESULT CALLBACK proc(int code, WPARAM wp, LPARAM lp);
     LRESULT handle(int code, WPARAM wp, LPARAM lp);
+    bool idle();  // no shortcut is being pressed: the hook may be replaced now
     void stop();
 
     std::mutex mutex_;
