@@ -5,6 +5,7 @@
 #include <cwctype>
 #include <fstream>
 #include <sstream>
+#include <unordered_set>
 
 #include "app/action_item.h"
 #include "app/app.h"
@@ -17,6 +18,7 @@
 #include "core/settings_writer.h"
 #include "core/text.h"
 #include "platform/process.h"
+#include "providers/path_programs.h"
 
 namespace kamil {
 
@@ -25,6 +27,9 @@ namespace {
 constexpr wchar_t kGlyphOpenWith = 0xE7AC;  // "OpenWith"
 constexpr wchar_t kGlyphFind = 0xE721;      // "Search"
 constexpr int kProjectFilesBonus = -15;     // source files come just behind equally good apps, commands and documents
+constexpr int kHomeBonus = -25;             // the rest of the user's folder: behind the folders and projects that were named
+constexpr size_t kHomeDepth = 8;
+constexpr size_t kUsedFiles = 500;          // of what is used most: files that are found whatever else has their name
 constexpr size_t kFilesShown = 500;         // with the type filter on Files: whoever looks for one file may scroll
 constexpr int kSameName = 5;                // of each name that come first among all types ("main.cpp", "test") ...
 constexpr int kRepeatPenalty = 60;          // ... before the others get their turn
@@ -38,6 +43,17 @@ std::wstring lower_ext(const std::wstring& path) {
 bool is_folder(const std::wstring& path) {
     const DWORD attr = GetFileAttributesW(path.c_str());
     return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+// A console program that ends by itself: started on its own, its window would be gone before anyone can read it. Not the
+// shells and interpreters, which wait for input.
+bool closes_its_console(const std::wstring& exe) {
+    static constexpr std::wstring_view kWait[] = {L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"wsl.exe", L"bash.exe", L"python.exe", L"py.exe", L"node.exe"};
+    const std::wstring name = fold(last_path_part(exe));
+    if (std::find(std::begin(kWait), std::end(kWait), name) != std::end(kWait)) return false;
+    // "PE" in the low word and no Windows version in the high one: a console program.
+    const DWORD_PTR type = SHGetFileInfoW(exe.c_str(), 0, nullptr, 0, SHGFI_EXETYPE);
+    return LOWORD(type) == IMAGE_NT_SIGNATURE && HIWORD(type) == 0;
 }
 
 bool own_icon(const std::wstring& ext) {
@@ -95,9 +111,21 @@ void App::scan_files() {
             r.path = expand_env(widen(p));
             r.bonus = kProjectFilesBonus;
             r.max_depth = static_cast<size_t>(s->get_int(keys::kScanDepth));
-            r.projects_only = true;
+            r.kind = RootKind::Projects;
             roots.push_back(std::move(r));
         }
+    }
+    // Nor does the user's own folder. What lies directly in it and is not the user's: AppData, the registry's files, and
+    // the names older programs know (links into AppData and Documents that may not be opened).
+    if (const std::wstring home = home_dir(); s->get_bool(keys::kHomeFolder) && is_absolute_path(home) && !may_block(home)) {
+        IndexRoot r;
+        r.path = home;
+        r.bonus = kHomeBonus;
+        r.max_depth = kHomeDepth;
+        r.kind = RootKind::Home;
+        r.skip = {L"appdata",   L"ntuser*", L"application data", L"cookies", L"local settings", L"my documents", L"nethood",
+                  L"printhood", L"recent",  L"sendto",           L"start menu", L"templates"};
+        roots.push_back(std::move(r));
     }
     IndexOptions opt;
     for (const auto& g : s->get_list(keys::kExcludeDirs)) opt.exclude_dirs.push_back(fold(widen(g)));
@@ -126,10 +154,11 @@ void App::scan_files() {
                 log_line("[files] cached index loaded: " + std::to_string(file_index_->size()) + " entries");
             }
         }
-        std::vector<std::filesystem::path> paths;
-        for (const auto& r : roots) paths.push_back(r.path);
-        index_roots_ = std::move(paths);
-        fs_watcher_.start(index_roots_, hwnd_);
+        index_roots_.clear();
+        for (const auto& r : roots) index_roots_.push_back(r.path);
+        const std::vector<WatchedFolder> watch = watched_folders(roots);
+        index_watches_ = watch.size();
+        fs_watcher_.start(watch, hwnd_);
     }
     files_scanned_at_ = GetTickCount64();
     const HWND target = hwnd_;
@@ -240,7 +269,7 @@ void App::on_files_ready(std::unique_ptr<FilesReady> ready) {
     const bool first = !file_index_;
     file_index_ = std::make_unique<FileIndex>(std::move(ready->index));
     log_line("[files] scan: " + std::to_string(file_index_->size()) + " entries in " + std::to_string(files_scan_ms_) + " ms, watching " +
-             std::to_string(fs_watcher_.watched()) + " of " + std::to_string(index_roots_.size()) + " folders" +
+             std::to_string(fs_watcher_.watched()) + " of " + std::to_string(index_watches_) + " folders" +
              (file_index_->truncated() ? " (truncated at search.max_files)" : ""));
     bool changed = false, rescan = file_scan_again_;
     for (const auto& c : fs_during_scan_) apply_fs_change(c, true, &changed, &rescan);
@@ -710,6 +739,13 @@ void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_c
             query_items_.push_back(make_file_item(path, state.is_dir, !may_block(path)));
             hits.push_back(Hit{&query_items_.back(), static_cast<int>(usage_.frecency(key, now) * 100), {}});
         }
+        // ... and the used files that no searched folder has: they are found by name as long as they exist. Not those in
+        // the network: one server that does not answer would hold up the check of all.
+        for (const auto& key : usage_.top(kUsedFiles, now))
+            if (key.rfind(L"file:", 0) == 0 && !may_block(key.substr(5)) && !(file_index_ && file_index_->lookup(std::wstring_view(key).substr(5))))
+                paths.push_back(key.substr(5));
+        std::sort(paths.begin(), paths.end());
+        paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
         check_frequent_files(std::move(paths));
         std::sort(hits.begin(), hits.end(), hit_better);
         if (hits.size() > limit) hits.resize(limit);
@@ -731,9 +767,10 @@ void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_c
     if (nothing_wanted) return;
 
     // Files that are used often must not get lost among many of the same name (main.cpp).
+    const std::vector<std::wstring> used_keys = search_options_.learning ? usage_.top(kUsedFiles, now) : std::vector<std::wstring>();
     if (search_options_.learning) {
         std::vector<uint32_t> used;
-        for (const auto& key : usage_.top(500, now)) {
+        for (const auto& key : used_keys) {
             if (key.rfind(L"file:", 0) != 0) continue;
             const auto e = file_index_->lookup(std::wstring_view(key).substr(5));
             if (!e || (want != Want::All && file_index_->is_dir(*e) != (want == Want::Folders))) continue;
@@ -747,20 +784,33 @@ void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_c
     const bool last_resort = !all || (!has_card && std::all_of(hits.begin(), hits.end(), [](const Hit& h) { return h.scattered; }) &&
                                       std::all_of(matches.begin(), matches.end(), [](const Match& m) { return m.scattered; }));
     struct Found {
-        uint32_t entry;
+        std::wstring path, name;  // name: folded
+        bool is_dir;
         int score;
-        std::wstring path;
     };
     std::vector<Found> found;
     const std::wstring folded_query = matcher.folded_query();
-    for (const auto& m : matches) {
-        if (m.scattered && !last_resort) continue;
-        Found f{m.entry, m.score - (m.scattered ? 10'000 : 0), file_index_->path(m.entry)};
+    auto add = [&](Found f) {
         // Projects from dev.project_roots are already in the list.
-        if (file_index_->is_dir(m.entry) && std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return r.path == f.path; })) continue;
+        if (f.is_dir && std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return r.path == f.path; })) return;
         const std::wstring key = L"file:" + f.path;
         if (search_options_.learning) f.score += learning_bonus(usage_.frecency(key, now), usage_.affinity(folded_query, key, now));
         found.push_back(std::move(f));
+    };
+    for (const auto& m : matches)
+        if (!m.scattered || last_resort)
+            add({file_index_->path(m.entry), std::wstring(file_index_->folded_name(m.entry)), file_index_->is_dir(m.entry), m.score - (m.scattered ? 10'000 : 0)});
+    if (search_options_.learning) {
+        std::vector<uint16_t> positions;
+        for (auto& [path, is_dir] : used_files_elsewhere(used_keys)) {
+            if (want != Want::All && is_dir != (want == Want::Folders)) continue;
+            const std::wstring name = last_path_part(path);
+            std::wstring folded = fold(name);
+            const auto score = matcher.match(name, folded, &positions);
+            if (!score || matcher.scattered(name, folded, positions)) continue;
+            ++counts[static_cast<size_t>(is_dir ? TypeFilter::Folder : TypeFilter::File)];
+            add({std::move(path), std::move(folded), is_dir, *score});
+        }
     }
     auto better = [](const Found& a, const Found& b) {
         if (a.score != b.score) return a.score > b.score;
@@ -771,14 +821,22 @@ void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_c
     if (all) {
         std::unordered_map<std::wstring_view, int> seen;
         for (Found& f : found)
-            if (++seen[file_index_->folded_name(f.entry)] > kSameName) f.score -= kRepeatPenalty;
+            if (++seen[f.name] > kSameName) f.score -= kRepeatPenalty;
+        seen.clear();  // it points into `found`
         std::sort(found.begin(), found.end(), better);
     }
     if (found.size() > shown) found.resize(shown);
 
+    // A program of PATH that lies in a searched folder: once, as the file, with that folder's priority and actions.
+    if (std::any_of(hits.begin(), hits.end(), [](const Hit& h) { return h.item->key.starts_with(kPathProgram); })) {
+        std::unordered_set<std::wstring> files;
+        for (const Found& f : found) files.insert(fold(f.path));
+        std::erase_if(hits, [&](const Hit& h) { return h.item->key.starts_with(kPathProgram) && files.contains(h.item->path_folded); });
+    }
+
     query_items_.reserve(found.size());  // hits point into it
     for (const Found& f : found) {
-        query_items_.push_back(make_file_item(f.path, file_index_->is_dir(f.entry)));
+        query_items_.push_back(make_file_item(f.path, f.is_dir));
         const Item& item = query_items_.back();
         if (!all && type_filter_of(item.kind) != filter) {  // a folder that is a project, or the other way round
             query_items_.pop_back();
@@ -793,25 +851,26 @@ void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_c
     if (hits.size() > shown) hits.resize(shown);
 }
 
-// For an empty list of files: where Kamil has looked.
+// Where Kamil looks for files, beside the offer to search all disks.
 std::wstring App::searched_places() const {
     if (!file_index_) return loc(L"The folders are being scanned…", L"Klasörler taranıyor…");
     std::wstring list;
-    const std::wstring home = home_dir();
-    for (const auto& r : file_index_->roots()) {
+    const std::vector<IndexRoot>& roots = file_index_->roots();
+    const auto home = std::find_if(roots.begin(), roots.end(), [](const IndexRoot& r) { return r.kind == RootKind::Home; });
+    for (const auto& r : roots) {
         std::wstring path = r.path.wstring();
-        if (!home.empty() && path.size() > home.size() && _wcsnicmp(path.c_str(), home.c_str(), home.size()) == 0 && path[home.size()] == L'\\')
-            path = L"~" + path.substr(home.size());
+        if (r.kind == RootKind::Home) path = loc(L"your user folder", L"kullanıcı klasörün");
+        else if (home != roots.end() && is_in_folder(path, home->path.wstring())) continue;  // a part of it
         if (!r.include.empty()) {  // "D:\\src (only *.py, *.bat, …)"
             path += loc(L" (only ", L" (yalnız ");
             for (size_t i = 0; i < r.include.size() && i < 3; ++i) path += (i ? L", " : L"") + r.include[i];
             path += r.include.size() > 3 ? L", …)" : L")";
         }
-        if (r.projects_only) path += loc(L" (projects)", L" (projeler)");
+        if (r.kind == RootKind::Projects) path += loc(L" (projects)", L" (projeler)");
         list += (list.empty() ? L"" : L", ") + path;
     }
     if (list.empty()) return loc(L"No folder is searched yet: add one to search.folders", L"Henüz aranan klasör yok: search.folders'a ekle");
-    std::wstring out = fmt(loc(L"Searched: {}  ·  {} files and folders", L"Aranan: {}  ·  {} dosya ve klasör"), list, std::to_wstring(file_index_->size()));
+    std::wstring out = loc(L"Searched: ", L"Aranan: ") + list;
     if (file_index_->truncated()) out += loc(L"  ·  the index is full (search.max_files)", L"  ·  indeks doldu (search.max_files)");
     return out;
 }
@@ -819,7 +878,7 @@ std::wstring App::searched_places() const {
 // ---------------------------------------------------------------------------------------------
 // Running and editing
 
-void App::run_detached(std::wstring exe, std::wstring args, std::wstring dir, bool admin, std::wstring title, const wchar_t* verb) {
+void App::run_detached(std::wstring exe, std::wstring args, std::wstring dir, bool admin, std::wstring title, const wchar_t* verb, bool keep_console) {
     if (exe.empty()) {
         notify(fmt(loc(L"{} could not be run", L"{} çalıştırılamadı"), title), loc(L"The program it needs was not found.", L"Gereken program bulunamadı."),
                Tray::Balloon::Warning);
@@ -829,7 +888,12 @@ void App::run_detached(std::wstring exe, std::wstring args, std::wstring dir, bo
     launcher_.hide();
     const HWND target = hwnd_;
     const std::wstring verb_text = verb ? verb : L"";
-    executor_->post([exe, args, dir, admin, title, target, verb_text] {
+    const std::wstring cmd = tools_.cmd.empty() ? L"cmd.exe" : tools_.cmd;
+    executor_->post([exe, args, dir, admin, title, target, verb_text, keep_console, cmd]() mutable {
+        if (keep_console && closes_its_console(exe)) {
+            args = L"/K \"" + quote_arg(exe) + (args.empty() ? L"" : L" " + args) + L"\"";
+            exe = cmd;
+        }
         const std::wstring err = run_program(exe, args, dir, admin, verb_text.empty() ? nullptr : verb_text.c_str());
         if (!err.empty())
             post_owned(target, WM_KAMIL_NOTIFY,
@@ -852,7 +916,8 @@ std::wstring App::python_for(bool windowed) const {
 void App::run_script(const Item& item, bool admin) {
     const std::wstring& path = item.path;
     const std::wstring ext = lower_ext(path);
-    const std::wstring dir = std::filesystem::path(path).parent_path().wstring();
+    // A program of PATH starts where a new terminal does, not in the folder it is installed in.
+    const std::wstring dir = item.key.starts_with(kPathProgram) ? home_dir() : std::filesystem::path(path).parent_path().wstring();
     const bool keep = store_.current()->get_bool(keys::kKeepConsole);
     const std::wstring cmd = tools_.cmd.empty() ? L"cmd.exe" : tools_.cmd;
     // cmd /K ""C:\path\tool.exe" "C:\path\script"" keeps the window open after the script ends.
@@ -897,8 +962,9 @@ void App::run_script(const Item& item, bool admin) {
         if (keep) run_detached(cmd, via_cmd(tools_.bash, quote_arg(path)), dir, admin, item.title);
         else run_detached(tools_.bash, quote_arg(path), dir, admin, item.title);
     } else {
-        // .exe .lnk .vbs .js and anything else: what Explorer would do on double click.
-        run_detached(path, {}, dir, admin, item.title);
+        // .exe .lnk .vbs .js and anything else: what Explorer would do on double click. But the window of a console
+        // program ("ipconfig") stays open to be read.
+        run_detached(path, {}, dir, admin, item.title, nullptr, keep && (ext == L".exe" || ext == L".com"));
     }
 }
 
@@ -997,6 +1063,8 @@ std::vector<Item> App::file_actions(const Item& item) const {
     list.push_back(make_action(L"file-location", loc(L"Show file location", L"Dosya konumunu göster"), tools_.explorer, 0, dir));
     list.push_back(make_action(L"file-terminal", loc(L"Terminal in this folder", L"Bu klasörde terminal"), {}, kGlyphTerminal, dir));
     list.push_back(make_action(L"file-copy", loc(L"Copy path", L"Yolu kopyala"), {}, kGlyphCopy, item.path));
+    if (file_index_ && !file_index_->is_indexed_dir(dir))  // found on the disks: the others beside it are not known yet
+        list.push_back(make_action(L"search-add", loc(L"Search the files of this folder too", L"Bu klasördeki dosyaları da ara"), {}, kGlyphFind, dir));
     return list;
 }
 
@@ -1040,7 +1108,7 @@ bool App::run_file_action(const Item& item, const std::wstring& action) {
     };
     const std::wstring dir = item.kind == ItemKind::Folder ? item.path : std::filesystem::path(item.path).parent_path().wstring();
     if (action == L"file-run") run_script(item, false);
-    else if (action == L"search-add") add_search_folder(item.path);
+    else if (action == L"search-add") add_search_folder(dir);
     else if (action == L"file-admin") run_script(item, true);
     else if (action == L"file-open") open_file(item, LaunchMode::Normal);
     else if (action == L"file-edit") edit_file(item);

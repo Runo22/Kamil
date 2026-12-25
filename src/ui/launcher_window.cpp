@@ -522,15 +522,25 @@ void LauncherWindow::restart_caret() {
 // ---------------------------------------------------------------------------------------------
 // Results
 
-void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection> sections, std::optional<Conversion> card) {
+void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection> sections, std::optional<Conversion> card, bool extended) {
     if (mode_ == Mode::Actions || mode_ == Mode::Input) return;  // refreshed when the action panel closes
+    // A list that grew: the selected row stays in view if it was (a new heading may push it down), but nobody who
+    // scrolled away with the wheel is taken back to it.
+    float in_view = scroll_y_;
+    if (extended) scroll_into_view(entries_, row_entry_, selected_, view_h_, content_h_, &in_view);
+    const bool follow = extended && in_view == scroll_y_;
     hits_ = std::move(hits);
     sections_ = std::move(sections);
     card_ = std::move(card);
     // A weak conversion ("20 c", a bare 10-digit number) leaves the first search result selected.
-    selected_ = card_ && !card_->strong && hits_.size() > 1 && hits_.front().item->kind == ItemKind::Conversion ? 1 : 0;
-    scroll_y_ = 0;
+    if (extended) {
+        selected_ = std::min(selected_, hits_.empty() ? 0 : hits_.size() - 1);
+    } else {
+        selected_ = card_ && !card_->strong && hits_.size() > 1 && hits_.front().item->kind == ItemKind::Conversion ? 1 : 0;
+        scroll_y_ = 0;
+    }
     layout();
+    if (follow) ensure_visible();
     if (visible()) {
         place_window();
         render();

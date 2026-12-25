@@ -45,6 +45,7 @@ add_library(kamil_core STATIC
     src/core/conan.cpp
     src/core/console_buffer.cpp
     src/core/copy_gesture.cpp
+    src/core/disk_search.cpp
     src/core/error_code.cpp
     src/core/file_index.cpp
     src/core/fuzzy.cpp
@@ -56,6 +57,7 @@ add_library(kamil_core STATIC
     src/core/line_edit.cpp
     src/core/path_input.cpp
     src/core/pixels.cpp
+    src/core/programs.cpp
     src/core/project_state.cpp
     src/core/ryml_support.cpp
     src/core/search.cpp
@@ -90,6 +92,7 @@ if(WIN32)
         src/app/app_projects.cpp
         src/app/app_spell.cpp
         src/app/app_diagnostics.cpp
+        src/app/app_disks.cpp
         src/app/app_install.cpp
         src/app/app_commands.cpp
         src/app/app_console.cpp
@@ -100,6 +103,7 @@ if(WIN32)
         src/platform/child_process.cpp
         src/platform/com_ports.cpp
         src/platform/crash.cpp
+        src/platform/disks.cpp
         src/platform/file_watcher.cpp
         src/platform/icon_loader.cpp
         src/platform/install.cpp
@@ -115,6 +119,7 @@ if(WIN32)
         src/platform/vs_bridge.cpp
         src/platform/window_focus.cpp
         src/providers/apps_provider.cpp
+        src/providers/path_programs.cpp
         src/providers/repo_provider.cpp
         src/ui/console_window.cpp
         src/ui/fluent_geometry.cpp
@@ -127,7 +132,7 @@ if(WIN32)
     )
     target_link_libraries(Kamil PRIVATE kamil_core
         d2d1 dwrite d3d11 dxgi dcomp dwmapi windowscodecs
-        setupapi shell32 shcore shlwapi ole32 oleaut32 uuid propsys comctl32 user32 gdi32 advapi32 credui version iphlpapi ws2_32)
+        setupapi shell32 shcore shlwapi ole32 oleaut32 uuid propsys comctl32 user32 gdi32 advapi32 credui userenv version iphlpapi ws2_32)
     target_include_directories(Kamil PRIVATE ${CMAKE_BINARY_DIR}/generated)  # kamil_version.h, also for kamil.rc
     target_compile_definitions(Kamil PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
         _WIN32_WINNT=0x0A00 WINVER=0x0A00)
@@ -145,7 +150,7 @@ endif()
 
 if(KAMIL_BUILD_TESTS)
     enable_testing()
-    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_calc.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_copy_gesture.cpp tests/test_core.cpp tests/test_error_code.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_path_input.cpp tests/test_settings.cpp tests/test_settings_writer.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_workspaces.cpp tests/test_remote.cpp)
+    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_calc.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_copy_gesture.cpp tests/test_core.cpp tests/test_disk_search.cpp tests/test_error_code.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_path_input.cpp tests/test_programs.cpp tests/test_settings.cpp tests/test_settings_writer.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_workspaces.cpp tests/test_remote.cpp)
     target_link_libraries(kamil_tests PRIVATE kamil_core)
     target_compile_options(kamil_tests PRIVATE ${KAMIL_WARNINGS})
     if(MINGW)

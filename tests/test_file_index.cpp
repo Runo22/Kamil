@@ -346,7 +346,7 @@ TEST(file_index_project_files) {
     projects.path = t.root / "GitHub";
     projects.bonus = -15;
     projects.max_depth = 4;
-    projects.projects_only = true;
+    projects.kind = RootKind::Projects;
     IndexOptions opt;
     opt.exclude_dirs = {L"build"};
     opt.last_dirs = {L"build"};
@@ -460,6 +460,75 @@ TEST(file_index_build_folders_of_other_names) {
     FileIndex::Totals totals;
     found(none, L"build", 10, FileIndex::Want::All, &totals);
     CHECK_EQ(totals.folders, 0u);
+}
+
+TEST(file_index_home_folder) {
+    const TempTree t("kamil_test_index_home");
+    t.touch("Downloads/invoice.pdf");
+    t.touch("own/a/b/c/notes.txt");
+    t.touch("AppData/Local/Temp/invoice.tmp");
+    t.touch("ntuser.dat");
+    t.touch("Documents/letters/2026/deep/down/invoice letter.docx");
+    t.touch("source/app/.git/HEAD");
+    t.touch("source/app/src/invoice.cpp");
+    IndexRoot documents, projects, home;
+    documents.path = t.root / "Documents";
+    documents.max_depth = 2;
+    projects.path = t.root / "source";
+    projects.kind = RootKind::Projects;
+    projects.bonus = -15;
+    home.path = t.root;
+    home.kind = RootKind::Home;
+    home.max_depth = 8;
+    home.bonus = -25;
+    home.skip = {L"appdata", L"ntuser*"};
+    FileIndex idx = FileIndex::build({home, documents, projects}, {});  // the order they are given in does not matter
+    const auto list = found(idx, L"invoice");
+    CHECK_EQ(list.size(), 3u);  // each once, nothing from AppData
+    if (list.size() == 3) CHECK(list[0] == t.at("source/app/src/invoice.cpp"));  // a project comes before the rest of the folder
+    CHECK(contains(list, t.at("Downloads/invoice.pdf")) && contains(list, t.at("Documents/letters/2026/deep/down/invoice letter.docx")));
+    CHECK(found(idx, L"notes").size() == 1 && found(idx, L"ntuser").empty() && found(idx, L"appdata").empty());
+    // The same when something changes later.
+    CHECK(!idx.wants(t.at("ntuser.ini")) && !idx.add_folder(t.at("AppData")) && !idx.wants(t.at("AppData/Local/x.txt")));
+    CHECK(idx.add_file(t.at("Downloads/new.zip")) && idx.add_file(t.at("own/ntuser notes.txt")));
+    // Another root that asks for AppData gets it.
+    IndexRoot data;
+    data.path = t.root / "AppData" / "Local";
+    CHECK_EQ(found(FileIndex::build({home, data}, {}), L"invoice.tmp").size(), 1u);
+
+    // Files of the user's folder never take the place of the others.
+    for (int i = 0; i < 40; ++i) t.touch(fs::path("Downloads") / ("photo" + std::to_string(i) + ".jpg"));
+    IndexOptions few;
+    few.max_entries = 12;
+    const FileIndex cut = FileIndex::build({home, documents, projects}, few);
+    CHECK(cut.truncated());
+    CHECK_EQ(found(cut, L"invoice.cpp").size(), 1u);
+}
+
+TEST(file_index_watched_folders) {
+    auto root = [](const wchar_t* path, std::vector<std::wstring> skip = {}) {
+        IndexRoot r;
+        r.path = path;
+        r.skip = std::move(skip);
+        return r;
+    };
+    const auto list = watched_folders({root(L"C:\\Users\\me\\Documents"), root(L"c:\\users\\ME\\source\\repos\\"), root(L"C:\\Users\\me", {L"appdata", L"ntuser*"}),
+                                       root(L"C:\\Users\\me\\AppData\\Roaming\\tool"), root(L"C:\\Users\\me2"), root(L"D:\\src"), root(L"D:\\src\\")});
+    CHECK_EQ(list.size(), 6u);  // each folder once
+    if (list.size() != 6) return;
+    // Every change is reported by one watch: Documents may be a link to another disk, so it has its own.
+    const WatchedFolder& home = list[2];
+    CHECK(home.reports(L"Downloads\\a.pdf") && home.reports(L"notes.txt") && home.reports(L"Documents old\\a.txt"));
+    CHECK(!home.reports(L"Documents\\a.txt") && !home.reports(L"SOURCE\\Repos\\app\\main.cpp") && home.reports(L"source\\other.txt"));
+    CHECK(home.reports(L"Documents"));  // the folder itself was renamed or deleted: its own watch cannot tell
+    CHECK(!home.reports(L"AppData\\Local\\Temp\\x.tmp") && !home.reports(L"NTUSER.DAT"));
+    CHECK(list[0].reports(L"a.txt") && list[3].reports(L"x.json") && list[4].reports(L"AppData\\y") && list[5].inner.empty());
+    // The user's folder as a search folder as well: watched once, and all of it.
+    const auto twice = watched_folders({root(L"C:\\Users\\me", {L"appdata"}), root(L"C:\\Users\\me")});
+    CHECK(twice.size() == 1 && twice[0].skip.empty());
+    // A whole drive and a folder on it.
+    const auto drive = watched_folders({root(L"D:\\"), root(L"D:\\src")});
+    CHECK(drive.size() == 2 && !drive[0].reports(L"src\\a.txt") && drive[0].reports(L"other\\a.txt"));
 }
 
 TEST(file_index_live_changes) {

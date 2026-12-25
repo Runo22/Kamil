@@ -91,6 +91,10 @@ sonlandırma gibi işler küçük `KamilIndexer.exe` yardımcısına verilir: G�
 "en yüksek ayrıcalıklarla, oturum açılışında" görevi olarak çalışır (her seferinde UAC sorulmaz),
 Kamil'le named pipe üzerinden konuşur. Ayarlardan tek tuşla kurulur/kaldırılır.
 
+> Uygulanan (2026-12-25): K1, kullanıcı klasörünün tamamını (AppData hariç) ve projelerin dosyalarını da kapsar. Tüm disk için
+> K2 ve K3 yerine **istek üzerine tarama** var: dosya indekste yoksa "Bütün disklerde ara" sabit diskleri o anda gezer
+> (`src/core/disk_search.h`). Yönetici yetkisi, servis ve sürekli izleme gerektirmez.
+
 Seçim mantığı (`index.full_disk = "auto"`): K3 kuruluysa K3 → değilse Everything çalışıyorsa K2 → yoksa sadece K1.
 
 ### 2.3 Hariç tutulacak yerler
@@ -233,6 +237,7 @@ Ayarlar → Öğrenme sekmesinden görüntülenir/sıfırlanır.
 ### 5.1 Uygulamalar
 Başlat Menüsü `.lnk`, Masaüstü, `PATH` exe'leri, UWP (`shell:AppsFolder`), Denetim Masası,
 `ms-settings:` sayfaları. Aynı hedefe giden kısayollar birleştirilir.
+> `PATH` programları yapıldı (2026-12-25, `apps.path`): aynı addan terminalin çalıştıracağı ilki, Başlat menüsünün ardından.
 
 ### 5.2 Dosya ve klasörler
 
@@ -834,7 +839,7 @@ Altta her zaman: **Dosyada aç** (ilgili YAML'i VS Code'da açar), **Varsayılan
 
 | İş | Ne zaman değer |
 |---|---|
-| Everything köprüsü (tüm disk araması) | Everything kurulursa; şu an kurulu değil |
+| Everything köprüsü (tüm disk araması) | Everything kurulursa; şu an kurulu değil. İstek üzerine disk taraması aynı işi görüyor, yalnız birkaç saniye sürüyor |
 | Python venv keşfi, `py` komutu | Python script'leri çoğalırsa |
 | Saat/sıra tabanlı tahmin ("muhtemelen şimdi") | Mevcut öğrenme yetersiz kalırsa |
 | Windows 11 Acrylic | Windows 11'e geçilirse |

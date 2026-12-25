@@ -11,18 +11,21 @@ constexpr DWORD kRetryMs = 60'000;
 bool stopped(HANDLE stop, DWORD wait_ms = 0) { return WaitForSingleObject(stop, wait_ms) != WAIT_TIMEOUT; }
 
 // The changes in a buffer filled by ReadDirectoryChangesW.
-std::vector<FsChange> read_changes(const std::wstring& root, const std::vector<DWORD>& buffer) {
+std::vector<FsChange> read_changes(const std::wstring& root, const WatchedFolder& folder, const std::vector<DWORD>& buffer) {
     std::vector<FsChange> out;
     const auto* base = reinterpret_cast<const BYTE*>(buffer.data());
     for (DWORD offset = 0;;) {
         const auto* info = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(base + offset);
-        std::wstring path = root + (root.back() == L'\\' ? L"" : L"\\") + std::wstring(info->FileName, info->FileNameLength / sizeof(wchar_t));
-        switch (info->Action) {
-            case FILE_ACTION_ADDED:
-            case FILE_ACTION_RENAMED_NEW_NAME: out.push_back({FsChange::Type::Added, std::move(path)}); break;
-            case FILE_ACTION_REMOVED:
-            case FILE_ACTION_RENAMED_OLD_NAME: out.push_back({FsChange::Type::Removed, std::move(path)}); break;
-            default: break;
+        const std::wstring_view name(info->FileName, info->FileNameLength / sizeof(wchar_t));
+        if (folder.reports(name)) {
+            std::wstring path = root + (root.back() == L'\\' ? L"" : L"\\") + std::wstring(name);
+            switch (info->Action) {
+                case FILE_ACTION_ADDED:
+                case FILE_ACTION_RENAMED_NEW_NAME: out.push_back({FsChange::Type::Added, std::move(path)}); break;
+                case FILE_ACTION_REMOVED:
+                case FILE_ACTION_RENAMED_OLD_NAME: out.push_back({FsChange::Type::Removed, std::move(path)}); break;
+                default: break;
+            }
         }
         if (!info->NextEntryOffset) return out;
         offset += info->NextEntryOffset;
@@ -31,13 +34,13 @@ std::vector<FsChange> read_changes(const std::wstring& root, const std::vector<D
 
 }  // namespace
 
-void TreeWatcher::start(const std::vector<std::filesystem::path>& roots, HWND target) {
+void TreeWatcher::start(const std::vector<WatchedFolder>& roots, HWND target) {
     stop();
     shared_ = std::make_shared<Shared>();
     for (const auto& root : roots) {
-        std::wstring path = root.wstring();
+        std::wstring path = root.path.wstring();
         while (path.size() > 3 && (path.back() == L'\\' || path.back() == L'/')) path.pop_back();
-        if (!path.empty()) std::thread([shared = shared_, path = std::move(path), target] { run(*shared, path, target); }).detach();
+        if (!path.empty()) std::thread([shared = shared_, path = std::move(path), root, target] { run(*shared, path, root, target); }).detach();
     }
 }
 
@@ -46,21 +49,21 @@ void TreeWatcher::stop() {
     shared_.reset();
 }
 
-void TreeWatcher::run(Shared& shared, const std::wstring& path, HWND target) {
+void TreeWatcher::run(Shared& shared, const std::wstring& path, const WatchedFolder& folder, HWND target) {
     for (bool first = true; !stopped(shared.stop); first = false) {
         const HANDLE dir = CreateFileW(path.c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                                        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
         if (dir != INVALID_HANDLE_VALUE) {
             // It was not there when the folders were scanned: a drive that was connected later.
             if (!first && !stopped(shared.stop)) post_owned(target, WM_KAMIL_FS_CHANGES, new std::vector<FsChange>{{FsChange::Type::Overflow, path}});
-            watch(shared, path, dir, target);
+            watch(shared, path, folder, dir, target);
             CloseHandle(dir);
         }
         if (stopped(shared.stop, kRetryMs)) return;
     }
 }
 
-void TreeWatcher::watch(Shared& shared, const std::wstring& path, HANDLE dir, HWND target) {
+void TreeWatcher::watch(Shared& shared, const std::wstring& path, const WatchedFolder& folder, HANDLE dir, HWND target) {
     std::vector<DWORD> buffer(16 * 1024);  // 64 KB: the limit for network folders. DWORD aligned, as required
     OVERLAPPED ov{};
     ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -83,7 +86,7 @@ void TreeWatcher::watch(Shared& shared, const std::wstring& path, HANDLE dir, HW
         std::vector<FsChange> changes;
         // Nothing to read or an error: too much happened at once, the changes were lost.
         if (!GetOverlappedResult(dir, &ov, &bytes, FALSE) || bytes == 0) changes.push_back({FsChange::Type::Overflow, path});
-        else changes = read_changes(path, buffer);
+        else changes = read_changes(path, folder, buffer);
         if (!changes.empty() && !stopped(shared.stop)) post_owned(target, WM_KAMIL_FS_CHANGES, new std::vector<FsChange>(std::move(changes)));
     }
     if (counted) --shared.watched;

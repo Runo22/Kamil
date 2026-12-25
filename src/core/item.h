@@ -30,6 +30,9 @@ struct Item {
     wchar_t glyph = 0;        // Segoe MDL2 Assets glyph drawn when there is no icon source
     int line = 0;             // File: > 0 opens the file at this line (a "file:line" search or clipboard location)
     int column = 0;
+    int bonus = 0;            // added to the score of every match: programs of PATH come behind the Start menu's
+    bool strict = false;      // letters scattered over the title do not find it: with the hundreds of programs that
+                              // Windows has, "note" would list conhost.exe
     ItemKind kind = ItemKind::App;
 
     // Derived search data, filled by prepare().

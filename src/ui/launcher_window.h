@@ -221,7 +221,9 @@ public:
         layout();
     }
     // `card`: a conversion drawn as a large card in place of the first hit (ItemKind::Conversion).
-    void set_results(std::vector<Hit> hits, std::vector<ListSection> sections = {}, std::optional<Conversion> card = std::nullopt);
+    // `extended`: the list shown so far with more rows at its end; the selection and the scroll position stay.
+    void set_results(std::vector<Hit> hits, std::vector<ListSection> sections = {}, std::optional<Conversion> card = std::nullopt,
+                     bool extended = false);
     void on_icon(const IconResult& icon);
     void on_system_theme_changed();
     void clear_icons();

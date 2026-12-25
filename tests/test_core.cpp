@@ -476,3 +476,20 @@ TEST(search_is_in_folder) {
     CHECK(!is_in_folder(L"C:\\src2\\app", L"C:\\src") && !is_in_folder(L"C:\\sr", L"C:\\src") && !is_in_folder(L"D:\\src\\app", L"C:\\src") && !is_in_folder(L"C:\\x", L""));
     CHECK(is_in_folder(L"C:\\\u0130\u015f\\a.txt", L"c:\\i\u015f"));  // Turkish letters as in the names: İş = iş
 }
+
+TEST(search_programs_of_path) {
+    auto item = [](const wchar_t* title, int bonus, bool strict) {
+        Item it;
+        it.title = title;
+        it.key = std::wstring(L"k:") + title;
+        it.bonus = bonus;
+        it.strict = strict;
+        it.prepare();
+        return it;
+    };
+    const std::vector<Item> items{item(L"notepad.exe", -28, true), item(L"conhost.exe", -28, true), item(L"Notebook", 0, false), item(L"Connection test", 0, false)};
+    const UsageStore usage;
+    const auto hits = search(items, L"note", usage, {});
+    CHECK_EQ(hits.size(), 3u);  // the letters of conhost.exe are in the right order, but nobody means it
+    if (hits.size() == 3) CHECK(hits[0].item == &items[2] && hits[1].item == &items[0] && hits[2].item == &items[3]);
+}

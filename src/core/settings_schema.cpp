@@ -191,6 +191,15 @@ Schema build() {
         s.add(std::move(d));
     }
     {
+        auto d = def(keys::kHomeFolder, Kind::Bool, true, {"Whole user folder", "Kullanıcı klasörünün tamamı"},
+                     {"Everything in your user folder is found (Downloads, OneDrive, folders of your own), except AppData; after the results "
+                      "of search.folders and the projects. Off: only those are searched",
+                      "Kullanıcı klasöründeki her şey bulunur (İndirilenler, OneDrive, kendi açtığın klasörler), AppData hariç; "
+                      "search.folders'takilerin ve projelerin ardından. Kapalı: yalnız onlar aranır"});
+        d.apply = Apply::Reindex;
+        s.add(std::move(d));
+    }
+    {
         auto d = def(keys::kExcludeDirs, Kind::GlobList,
                      Value::List{"node_modules", "__pycache__", "venv", "out", "build", "bin", "obj", "packages", "dist"},
                      {"Skipped folders", "Aranmayacak klasörler"},
@@ -280,8 +289,8 @@ Schema build() {
                  {"auto: VS Code if installed, otherwise Notepad · default: the file type's 'Edit' command",
                   "auto: VS Code varsa o, yoksa Not Defteri · default: dosya türünün 'Düzenle' komutu"}));
     s.add(def(keys::kKeepConsole, Kind::Bool, true, {"Keep console open", "Konsol açık kalsın"},
-              {"Keep the window of .bat/.cmd/.ps1/.py/.sh open after the script ends (to read its output)",
-               ".bat/.cmd/.ps1/.py/.sh bitince pencere kapanmasın (çıktıyı görmek için)"}));
+              {"Keep the window of .bat/.cmd/.ps1/.py/.sh and of console programs open after they end (to read the output)",
+               ".bat/.cmd/.ps1/.py/.sh ya da konsol programı bitince pencere kapanmasın (çıktıyı görmek için)"}));
     s.add(def(keys::kPython, Kind::Path, "", {"Python interpreter", "Python yorumlayıcısı"},
               {"Empty: py launcher (py.exe / pyw.exe), else python on PATH. Example: 'D:\\venvs\\tools\\Scripts\\python.exe'",
                "Boş: py launcher (py.exe / pyw.exe), yoksa PATH'teki python. Örnek: 'D:\\venvs\\tools\\Scripts\\python.exe'"}));
@@ -408,6 +417,11 @@ Schema build() {
                "İkinci kez başlatılmayacak programlar: zaten açıksa Enter penceresini bulunduğun sanal masaüstüne taşıyıp öne getirir "
                "(küçültülmüşse açar, monitörü değişmez). Exe adları ya da uygulama adları, '*' kullanılabilir. Örnek: ['Code.exe', "
                "'notepad++.exe', 'TeraTerm*', 'Outlook']"}));
+    s.add(def(keys::kPathPrograms, Kind::Bool, true, {"Programs of PATH", "PATH'teki programlar"},
+              {"Programs in the folders of PATH are found by their name (cmake.exe, ping.exe, services.msc ...). Of several with the same "
+               "name the one that a terminal starts. They come just behind the applications of the Start menu",
+               "PATH klasörlerindeki programlar adlarıyla bulunur (cmake.exe, ping.exe, services.msc ...). Aynı addan birden çok varsa "
+               "terminalin çalıştırdığı çıkar. Başlat menüsündeki uygulamaların hemen ardından gelirler"}));
     s.set_section_title("remote", "Remote connections", "Uzak bağlantılar");
     s.add(def(keys::kRemoteLan, Kind::StringList, Value::List{}, {"LAN prefixes", "Yerel ağ önekleri"},
               {"Network prefixes of your LAN, e.g. ['192.168.1.', '10.0.5.']. Then 'tw 50' or 'rdp 50' means 192.168.1.50 (one "

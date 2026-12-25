@@ -33,6 +33,8 @@ enum : UINT {
     WM_KAMIL_FILES_CHECKED = WM_APP + 18, // lParam: FileChecks* (ownership transferred)
     WM_KAMIL_HOST_CHECKED = WM_APP + 19,  // lParam: HostChecked* (ownership transferred)
     WM_KAMIL_ASK_PASSWORD = WM_APP + 20,  // lParam: std::wstring*, a host without a saved TeamViewer password (ownership transferred)
+    WM_KAMIL_PROGRAMS_READY = WM_APP + 21, // lParam: std::vector<Item>*, the programs of PATH (ownership transferred)
+    WM_KAMIL_DISK_HITS = WM_APP + 22,     // lParam: DiskBatch* (ownership transferred)
 };
 
 inline constexpr wchar_t kAppWindowClass[] = L"Kamil.AppWindow";

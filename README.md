@@ -135,11 +135,12 @@ sonunda ve bildirimde de görünür.
 
 ### Ne aranır, nasıl eşleşir
 
-- **Uygulamalar:** Başlat Menüsü ve Store uygulamaları, kendi ikonlarıyla.
+- **Uygulamalar:** Başlat Menüsü ve Store uygulamaları, kendi ikonlarıyla; hemen ardından **PATH'teki programlar**
+  (`cmake.exe`, `ping.exe`, `services.msc`).
 - **Projeler:** `dev.project_roots` altındaki git depoları ve CMake projeleri (dal adıyla).
-- **Dosyalar ve klasörler:** projelerinin içindekiler ve `search.folders` altındaki her şey (Everything gerekmez); yeni
-  dosyalar anında görünür. `build`, `out` gibi klasörlerdekiler en sonda çıkar (bkz.
-  [Dosyalar ve script'ler](#dosyalar-ve-scriptler)).
+- **Dosyalar ve klasörler:** `search.folders`, projelerinin içindekiler ve kullanıcı klasörünün tamamı (Everything
+  gerekmez); yeni dosyalar anında görünür. Bunlarda olmayan dosya için *Bütün disklerde ara* çıkar. `build`, `out` gibi
+  klasörlerdekiler en sonda gelir (bkz. [Dosyalar ve script'ler](#dosyalar-ve-scriptler)).
 - **Yer imleri:** `search.bookmarks` ile kendi adını verdiğin klasör, dosya ve script'ler; gizli klasörler dahil
   (bkz. [Yer imleri](#yer-imleri-searchbookmarks)).
 - **Bilinen klasörler:** kullanıcı klasörün, Downloads, Desktop, Documents, Pictures, Music, Videos, AppData Roaming /
@@ -571,22 +572,36 @@ komutlar **Kamil Console** penceresinde sekme sekme toplanır. Açmak için: *Ka
 
 ## Dosyalar ve script'ler
 
-**Nereler aranır?** İki yer:
+**Nereler aranır?** Hiç ayar yapmadan, bu sırayla:
 
-1. **Projelerin** (`dev.project_roots`, ör. GitHub klasörün): listede gördüğün her projenin bütün kaynak dosyaları. Ayar
-   gerekmez; istemezsen `search.project_files: false`. Yeni klonlanan ya da silinen depo birkaç saniyede fark edilir.
-2. **`search.folders`:** ilk kurulumda Masaüstü (3 düzey) ve Belgeler (5 düzey). İçlerindeki bir git deposu düzeyden
-   bağımsız sonuna kadar aranır. Klasör eklemek için ayar dosyasına gerek yok: klasörü bul (`D:\` yazıp gezerek de olur),
-   `Ctrl+K` → **İçindeki dosyaları da ara**.
+| Yer | Kapatmak için |
+|---|---|
+| `search.folders`: ilk kurulumda Masaüstü ve Belgeler; `priority` kadar öne alınır | klasörü listeden çıkar |
+| **PATH'teki programlar:** aynı addan birden çok varsa terminalin çalıştırdığı. Konsol programının penceresi çıktısı okunsun diye açık kalır (`scripts.keep_console_open`) | `apps.path: false` |
+| **Projelerinin dosyaları** (`dev.project_roots`, ör. GitHub klasörün): listede gördüğün her projenin bütün kaynak dosyaları. Yeni klonlanan ya da silinen depo birkaç saniyede fark edilir | `search.project_files: false` |
+| **Kullanıcı klasörünün tamamı:** İndirilenler, OneDrive, kendi açtığın klasörler; `AppData` hariç | `search.home: false` |
 
-Bunların dışındaki dosyalar bulunmaz. Klasörler izlenir: yeni, silinen ve yeniden adlandırılan dosyalar anında güncellenir.
-İndeks diske kaydedilir; Kamil açılır açılmaz arama yapılabilir.
+Klasörler izlenir: yeni, silinen ve yeniden adlandırılan dosyalar anında güncellenir (PATH ise açılışta, değiştiğinde ve
+yarım saatte bir okunur). İndeks diske kaydedilir; Kamil açılır açılmaz arama yapılabilir.
+
+**Dosya bunlarda yoksa: Bütün disklerde ara.** Hiç sonuç çıkmadığında ve *Dosyalar* filtresinde (`Ctrl+P`) listenin sonunda
+bu satır vardır; `Enter` o anda bütün sabit diskleri tarar. *Dosyalar* filtresinde hiç sonuç yoksa kendiliğinden başlar.
+
+- Sonuçlar geldikçe listenin sonuna eklenir. Yazdığın kelime adın içinde tek parça ya da en az üç harflik parçalar hâlinde
+  geçmeli (`sensorconfig` → `sensor_config.h`); kelimelerden bazıları klasör adı da olabilir.
+- Windows, Program Files, AppData, `node_modules` gibi `exclude_dirs` klasörleri ve adı `.` ile başlayanlar en sonda
+  taranır. `.git` içine, ağ sürücülerine, USB belleklere ve Windows'un gizlediği kendi klasörlerine bakılmaz.
+- Yalnız sen beklerken çalışır: pencere kapanınca ya da yazı değişince durur, arka planda disk taranmaz.
+- Bulup açtığın dosyayı Kamil hatırlar, bir dahaki sefere hemen çıkar. Klasörünü kalıcı eklemek için `Ctrl+K` → *Bu
+  klasördeki dosyaları da ara* (klasörde: *İçindeki dosyaları da ara*); ayar dosyasını açman gerekmez.
 
 | Sınır | Değer | Ayar |
 |---|---|---|
 | Listelenen sonuç, *Tümü* | en iyi 50 | `search.max_results` (10–500) |
 | Listelenen sonuç, *Dosyalar* filtresi | 500; başlıkta `500 / 1312` gibi toplam yazar | — |
-| İndeksteki dosya | 300.000; dolarsa önce build çıktıları, sonra projelerin en derindeki dosyaları dışarıda kalır | `search.max_files` |
+| Bütün disklerde arama | ilk 1000 eşleşmede durur | — |
+| Klasör derinliği | `search.folders`'ta `depth`; kullanıcı klasöründe 8, git deposunda ve projede 12 düzey | `depth` |
+| İndeksteki dosya | 300.000; dolarsa önce build çıktıları, sonra kullanıcı klasörünün, sonra projelerin en derindeki dosyaları dışarıda kalır | `search.max_files` |
 
 - **Build çıktıları en sonda:** `search.last_dirs` (varsayılan `out`, `build`, `bin`, `obj`, `dist`, `cmake-build-*`)
   klasörlerindeki dosyalar aranır ama diğer bütün sonuçlardan sonra çıkar; sık açtığın bir `.exe` yine yukarı gelir. Obj
@@ -595,7 +610,7 @@ Bunların dışındaki dosyalar bulunmaz. Klasörler izlenir: yeni, silinen ve y
   aranır. Hiç istemiyorsan `last_dirs: []`.
 - **Hiç aranmayanlar:** `search.exclude_dirs` (`node_modules`, `__pycache__`, `venv`, `packages` …) ve adı `.` ile
   başlayan klasörler (projelerdeki `.github` ve `.vscode` hariç). `.gitignore`, `.clang-format` gibi dosyalar aranır.
-- *Dosyalar* filtresinde (`Ctrl+P`) sonuç yoksa altında **nerelerin arandığı** yazar: klasör eksikse `search.folders`'a ekle.
+- *Bütün disklerde ara* satırı seçiliyken alt çubukta o ana kadar **nerelerin arandığı** yazar.
 
 ```yaml
 search:
@@ -775,7 +790,7 @@ spell:
 | VS'e gönderilen komut olmuyor | *Kamil: VS jobs* işin neyi beklediğini gösterir; takılan işi oradan iptal et. *Kamil: Test VS connection* raporu ve `kamil.log` ayrıntıyı verir. |
 | "Visual Studio … yönetici olarak çalışıyor" | Normal çalışan Kamil, yönetici olarak açılmış VS'i yönetemez (Windows kısıtı). VS'i normal aç ya da Kamil'i de yönetici olarak çalıştır. |
 | "Visual Studio bulunamadı" / *Open in Visual Studio* uyarı veriyor | `dev.devenv_path` ile `devenv.exe` yolunu ver. |
-| Dosya / script aramada çıkmıyor | `Ctrl+P` ile *Dosyalar*'ı seç: sonuç yoksa altında aranan klasörler yazar. Klasörü bulup `Ctrl+K` → *İçindeki dosyaları da ara*; `exclude_dirs`, `include` ve `depth` ayarlarına bak; indeks `max_files`'ta kesildiyse *Diagnostics* söyler. Adı `.` ile başlayan (gizli) klasörler hiç taranmaz: onları `search.bookmarks` ile ekle ya da klasörde `\` ile gez. |
+| Dosya / script aramada çıkmıyor | `Ctrl+P` ile *Dosyalar*'ı seç: sonuç yoksa bütün diskler taranır. Yine yoksa adı kontrol et; ağ sürücüsü ve USB bellek taranmaz (ağdaki klasörü `search.folders`'a ekle). Hep çıksın diyorsan `Ctrl+K` → *Bu klasördeki dosyaları da ara*. `exclude_dirs` ve `include` ayarlarına da bak |
 | Program çıktısı geç geliyor / Türkçe karakterler bozuk | Python'a `PYTHONUNBUFFERED` verilir; diğer programlar çıktıyı kendileri tamponluyor olabilir. Kodlama UTF-8 veya OEM olarak otomatik seçilir. |
 | Kamil kapandı | Bir sonraki açılışta balon çıkar; döküm (`crash-*.dmp`) önbellek klasöründedir. *Diagnostics* raporuyla birlikte gönder. |
 

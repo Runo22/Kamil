@@ -40,16 +40,16 @@ appearance:
 - `settings.yaml`'a yalnızca değiştirdiğini kopyala; gerisi varsayılanında kalır.)",
      nullptr},
     {"files", "Files, folders and bookmarks", "Dosyalar, klasörler ve yer imleri",
-     R"(The files of your projects (`dev.project_roots`) and everything under `search.folders` are found as you type; scripts run with `Enter` (`Alt+E` edits).
-- Another folder: find it (or type `D:\` and browse), `Ctrl+K` → **Search its files too**.
+     R"(Found without any setting: programs of PATH, the files of your projects and your whole user folder (not AppData). `search.folders` adds others and moves them up. Scripts run with `Enter` (`Alt+E` edits).
+- Nothing found: **Search all disks** looks everywhere at once. With `Ctrl+P` on **Files** it starts by itself, or is the last row.
+- To add a folder for good: `Ctrl+K` on it → **Search its files too**.
 - Words may also be folder names: `sensor main` finds `sensor\src\main.cpp`. Build outputs (`search.last_dirs`: out, build …) come last.
-- Not found? `Ctrl+P` to **Files**: an empty list says which folders were searched.
 - **Bookmarks** give any folder or file a name, hidden folders too (`~\.conan`); the `keyword` puts it first.
 - **Aliases**: typing the alias exactly puts that app first.)",
-     R"(Projelerinin (`dev.project_roots`) dosyaları ve `search.folders` altındaki her şey yazdıkça bulunur; script'ler `Enter` ile çalışır (`Alt+E` düzenler).
-- Başka bir klasör için: klasörü bul (ya da `D:\` yazıp gez), `Ctrl+K` → **İçindeki dosyaları da ara**.
+     R"(Ayar yapmadan bulunur: PATH'teki programlar, projelerinin dosyaları ve kullanıcı klasörünün tamamı (AppData hariç). `search.folders` başka klasörler ekler ve öne alır. Script'ler `Enter` ile çalışır (`Alt+E` düzenler).
+- Bulunamadıysa **Bütün disklerde ara** her yere bakar. `Ctrl+P` ile **Dosyalar** seçiliyken kendiliğinden başlar ya da son satırdır.
+- Bir klasörü kalıcı eklemek için üstünde `Ctrl+K` → **İçindeki dosyaları da ara**.
 - Kelimeler klasör adı da olabilir: `sensor main`, `sensor\src\main.cpp`'yi bulur. Build çıktıları (`search.last_dirs`: out, build …) en sonda gelir.
-- Bulunmadı mı? `Ctrl+P` ile **Dosyalar**: boş liste hangi klasörlerin arandığını yazar.
 - **Yer imleri** herhangi bir klasöre ya da dosyaya ad verir, gizli klasörlere de (`~\.conan`); `keyword` onu en üste getirir.
 - **Takma adlar**: takma ad tam yazılınca o uygulama en üste gelir.)",
      R"(search:

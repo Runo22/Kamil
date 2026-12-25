@@ -25,6 +25,7 @@
 #include "platform/install.h"
 #include "platform/process.h"
 #include "platform/system_theme.h"
+#include "providers/path_programs.h"
 
 
 namespace kamil {
@@ -268,6 +269,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
     watcher_.stop();
     tray_.destroy();
     if (file_scan_) *file_scan_ = true;
+    stop_disk_search();
     if (warm_.joinable()) {
         warm_cancel_ = true;
         warm_.join();
@@ -540,8 +542,9 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
     }
     if (initial || touched(keys::kSearchFolders) || touched(keys::kFolderPriority) || touched(keys::kExcludeDirs) || touched(keys::kLastDirs) ||
         touched(keys::kMaxFiles) || touched(keys::kProjectFiles) || touched(keys::kProjectRoots) || touched(keys::kScanDepth) ||
-        touched(keys::kScanExclude))
+        touched(keys::kScanExclude) || touched(keys::kHomeFolder))
         scan_files();
+    if (initial || touched(keys::kPathPrograms)) scan_programs();
     usage_.set_half_life_days(static_cast<double>(s.get_int(keys::kLearningHalfLife)) / 86'400'000.0);
 
     exclude_patterns_.clear();
@@ -715,6 +718,18 @@ void App::rebuild_items() {
         }
         if (!excluded) items.push_back(app);
     }
+    // The programs of PATH, except those the Start menu has under the same name ("Notepad" for notepad.exe). Another name
+    // for the same program does not count: "cmd" does not find "Command Prompt".
+    std::unordered_multimap<std::wstring_view, const Item*> app_files;
+    for (const auto& app : apps_)
+        if (!app.path_folded.empty()) app_files.emplace(app.path_folded, &app);
+    for (const auto& p : programs_) {
+        const std::wstring_view name = std::wstring_view(p.title_folded).substr(0, p.title_folded.rfind(L'.'));
+        const auto [from, to] = app_files.equal_range(p.path_folded);
+        if (std::any_of(from, to, [&](const auto& app) { return app.second->title_folded.find(name) != std::wstring::npos; })) continue;
+        if (std::any_of(exclude_patterns_.begin(), exclude_patterns_.end(), [&](const auto& pattern) { return glob_match(pattern, p.title_folded); })) continue;
+        items.push_back(p);
+    }
     const std::wstring keep = launcher_.moved_key();  // read before items_ changes: it points into it
     items_ = std::move(items);
     run_query(launcher_.query());  // the launcher holds pointers into items_: refresh them now
@@ -740,7 +755,16 @@ long local_utc_offset(int64_t unix_seconds) {
 
 }  // namespace
 
-void App::run_query(const std::wstring& query) {
+void App::scan_programs() {
+    if (store_.current()->get_bool(keys::kPathPrograms)) {
+        scan_path_programs(hwnd_);
+    } else if (!programs_.empty()) {
+        programs_.clear();
+        rebuild_items();
+    }
+}
+
+void App::run_query(const std::wstring& query, bool extended) {
     LARGE_INTEGER t0, t1, freq;
     QueryPerformanceCounter(&t0);
     search_options_.now_unix = now_unix();
@@ -834,7 +858,13 @@ void App::run_query(const std::wstring& query) {
             sections.push_back({first, title, std::to_wstring(shown) + (found > shown ? L" / " + std::to_wstring(found) : L"")});  // "50 / 312"
         }
     }
-    launcher_.set_results(std::move(hits), std::move(sections), std::move(card));
+    // After the results: what all disks have, or the offer to look there.
+    const std::wstring text(trim(std::wstring_view(query)));
+    if (disk_ && disk_->query != text) stop_disk_search();
+    if (plain_search && !empty_query && (filter == TypeFilter::All || filter == TypeFilter::File || filter == TypeFilter::Folder))
+        add_disk_hits(text, filter, hits, sections);
+    else KillTimer(hwnd_, kTimerDiskSearch);
+    launcher_.set_results(std::move(hits), std::move(sections), std::move(card), extended);
 }
 
 // "err 5", "hata 0x80070005": only what the code means.
@@ -879,6 +909,10 @@ void App::add_error_hits(uint32_t code, bool asked, std::vector<Hit>& hits) {
 // Actions
 
 void App::on_activate(const Item& item, LaunchMode mode) {
+    if (is_disk_row(item)) {
+        if (!disk_) start_disk_search();  // else it only says how the search is going
+        return;
+    }
     if (item.kind == ItemKind::Conversion) {  // Enter copies the result
         copy_to_clipboard(hwnd_, item.target);
         launcher_.hide();
@@ -932,6 +966,10 @@ void App::on_activate(const Item& item, LaunchMode mode) {
         return;
     if (item.kind == ItemKind::File || item.kind == ItemKind::Folder) {
         open_file(item, mode);
+        return;
+    }
+    if (item.key.starts_with(kPathProgram) && mode != LaunchMode::OpenLocation) {
+        run_script(item, mode == LaunchMode::Admin);
         return;
     }
     AllowSetForegroundWindow(ASFW_ANY);  // let the launched program take the foreground
@@ -1260,6 +1298,11 @@ std::vector<Item> App::actions_for(const Item& item) const {
 }
 
 void App::run_action(const Item& parent, const std::wstring& action) {
+    if (is_disk_row(parent)) {
+        launcher_.back_to_results();
+        if (!disk_) start_disk_search();
+        return;
+    }
     if (parent.kind == ItemKind::Conversion) {  // Ctrl+K on the card: copy one of the equivalents
         if (action.rfind(L"copy-value:", 0) == 0) copy_to_clipboard(hwnd_, action.substr(11));
         launcher_.hide();
@@ -1485,6 +1528,11 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
             f.hints = {{L"Enter", loc(L"Copy result", L"Sonucu kopyala"), Do::Activate}, {L"Ctrl+K", loc(L"Actions", L"Eylemler"), Do::Actions}};
             break;
         case ItemKind::Command:
+            if (is_disk_row(*selected)) {
+                f.left = with_job(disk_ ? std::wstring() : searched_places());
+                f.hints = {disk_ ? FooterHint{L"Esc", loc(L"Close", L"Kapat"), Do::Back} : FooterHint{L"Enter", loc(L"Search", L"Ara"), Do::Activate}};
+                break;
+            }
             f.left = with_job(selected->subtitle);
             if (workspace_of(*selected)) f.hints = {{L"Enter", loc(L"Open all", L"Hepsini aç"), Do::Activate}, more};
             else if (RemoteVia via; remote_of(*selected, &via, nullptr)) {
@@ -1629,7 +1677,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (wp == kHotkeyId) {
                 // Folders that cannot be watched (e.g. some network shares): rescan when the window opens.
-                if (!launcher_.visible() && fs_watcher_.watched() < index_roots_.size() && GetTickCount64() - files_scanned_at_ > 120'000) scan_files();
+                if (!launcher_.visible() && fs_watcher_.watched() < index_watches_ && GetTickCount64() - files_scanned_at_ > 120'000) scan_files();
                 if (!launcher_.visible()) {
                     remember_foreground();
                     before_show();
@@ -1663,6 +1711,16 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             if (!apps->empty() || apps_.empty()) set_apps(std::move(*apps));
             return 0;
         }
+        case WM_KAMIL_PROGRAMS_READY: {
+            std::unique_ptr<std::vector<Item>> programs(reinterpret_cast<std::vector<Item>*>(lp));
+            if (!store_.current()->get_bool(keys::kPathPrograms)) return 0;  // turned off meanwhile
+            programs_ = std::move(*programs);
+            rebuild_items();
+            return 0;
+        }
+        case WM_KAMIL_DISK_HITS:
+            on_disk_hits(std::unique_ptr<DiskBatch>(reinterpret_cast<DiskBatch*>(lp)));
+            return 0;
         case WM_KAMIL_ICON_READY: {
             std::unique_ptr<IconResult> icon(reinterpret_cast<IconResult*>(lp));
             launcher_.on_icon(*icon);
@@ -1778,8 +1836,12 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             } else if (wp == kTimerSaveIndex) {
                 KillTimer(hwnd_, kTimerSaveIndex);
                 save_index_cache();
+            } else if (wp == kTimerDiskSearch) {
+                KillTimer(hwnd_, kTimerDiskSearch);
+                if (launcher_.visible() && !launcher_.in_action_panel() && !disk_) start_disk_search();
             } else if (wp == kTimerRescanApps) {
                 apps_provider_.scan_async(hwnd_);
+                scan_programs();
                 scan_repos();
                 scan_files();
                 scan_conan();
@@ -1791,6 +1853,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 launcher_.on_system_theme_changed();
                 update_console_theme();
             }
+            if (lp && std::wstring_view(reinterpret_cast<const wchar_t*>(lp)) == L"Environment") scan_programs();  // PATH may have changed
             return 0;
         case WM_DWMCOLORIZATIONCOLORCHANGED:  // accent color changed
             launcher_.on_system_theme_changed();

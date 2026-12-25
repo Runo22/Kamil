@@ -120,8 +120,11 @@ std::vector<Hit> search(std::span<const Item> items, std::wstring_view query, co
 
     for (const auto& item : items) {
         std::optional<int> score;
-        if ((item.mask & qmask) == qmask && (score = matcher.match(item.title, item.title_folded, &positions)))
-            if (matcher.scattered(item.title, item.title_folded, positions)) *score -= kScatteredPenalty;
+        if ((item.mask & qmask) == qmask && (score = matcher.match(item.title, item.title_folded, &positions)) &&
+            matcher.scattered(item.title, item.title_folded, positions)) {
+            if (item.strict) score.reset();
+            else *score -= kScatteredPenalty;
+        }
         // Keywords match a little weaker than the title itself.
         // They are many words that are not shown: each word of the query must be in them in one piece.
         if (!score && !item.keywords_folded.empty() && (item.keywords_mask & qmask) == qmask &&
@@ -129,7 +132,7 @@ std::vector<Hit> search(std::span<const Item> items, std::wstring_view query, co
                         [&](const std::wstring& w) { return item.keywords_folded.find(w) != std::wstring::npos; }))
             if (auto k = matcher.match(item.keywords, item.keywords_folded)) score = *k - kKeywordPenalty;
         if (!score || !wanted(item)) continue;
-        int total = *score;
+        int total = *score + item.bonus;
         if (opt.learning)
             total += learning_bonus(usage.frecency(item.key, opt.now_unix), usage.affinity(folded_query, item.key, opt.now_unix));
         for (const auto& a : opt.aliases)

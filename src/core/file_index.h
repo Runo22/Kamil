@@ -20,15 +20,36 @@
 
 namespace kamil {
 
+// What is taken from a root. The roots are read in this order and build outputs (IndexOptions::last_dirs) after all of
+// them: when max_entries is reached, what was asked for least is missing.
+enum class RootKind : uint8_t {
+    Folder,    // search.folders: everything, max_depth levels deep
+    Projects,  // dev.project_roots: only what lies in a project (a folder with .git or CMakeLists.txt); max_depth says
+               // how many levels down projects are looked for
+    Home,      // the user's folder: everything
+};
+
 struct IndexRoot {
     std::filesystem::path path;
-    int bonus = 0;                      // folder priority (-100..100)
+    int bonus = 0;         // added to the score of everything below it (folder priority)
     size_t max_depth = 6;
-    std::vector<std::wstring> include;  // folded globs for file names; empty = every file
-    // dev.project_roots: only what lies in a project (a folder with .git or CMakeLists.txt); max_depth says how many
-    // levels down projects are looked for.
-    bool projects_only = false;
+    std::vector<std::wstring> include = {};  // folded globs for file names; empty = every file
+    RootKind kind = RootKind::Folder;
+    std::vector<std::wstring> skip = {};  // folded globs for names directly in the root that are left out (AppData)
 };
+
+// A folder that is watched with everything below it.
+struct WatchedFolder {
+    std::filesystem::path path;
+    std::vector<std::wstring> skip;   // IndexRoot::skip
+    std::vector<std::wstring> inner;  // watched folders below it: relative to it, folded
+    // Whether a change of this name (relative to `path`) counts. Not in what is skipped, where something is written all the
+    // time, nor in a folder with a watch of its own: that one reports it.
+    bool reports(std::wstring_view name) const;
+};
+// One for each root. Also for a root in another one: it may be a link to another disk, and the outer watch sees nothing of
+// what happens there.
+std::vector<WatchedFolder> watched_folders(const std::vector<IndexRoot>& roots);
 
 struct IndexOptions {
     std::vector<std::wstring> exclude_dirs;  // folded globs matched against directory names: not entered
@@ -50,9 +71,9 @@ public:
     FileIndex(const FileIndex&) = delete;  // dir_keys_ points into dir_ids_
     FileIndex& operator=(const FileIndex&) = delete;
 
-    // Walks the roots level by level, all of them at the same time, the projects (projects_only) after the others
-    // and build outputs at the end: when max_entries cuts it short, the deepest folders are missing and not a whole
-    // root. `cancel` may abort a long scan (the partial index is returned).
+    // Walks the roots of a kind level by level, all of them at the same time: when max_entries cuts it short, the
+    // deepest folders are missing and not a whole root. `cancel` may abort a long scan (the partial index is
+    // returned).
     static FileIndex build(const std::vector<IndexRoot>& roots, const IndexOptions& options,
                            const std::atomic<bool>* cancel = nullptr);
 
@@ -151,6 +172,7 @@ private:
     std::optional<bool> enters(std::wstring_view folded_name, bool below_last) const;
     // The root that takes a file of this name in this folder; nullptr: none does.
     const IndexRoot* accepting_root(std::wstring_view dir, std::wstring_view folded_name) const;
+    bool left_out(uint32_t dir, std::wstring_view folded_name) const;  // IndexRoot::skip
 
     std::wstring names_;   // original names, back to back
     std::wstring folded_;  // folded names at the same offsets

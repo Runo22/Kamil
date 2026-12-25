@@ -21,6 +21,7 @@
 #include "core/hotkey.h"
 #include "core/item.h"
 #include "core/project_state.h"
+#include "core/disk_search.h"
 #include "core/search.h"
 #include "core/settings.h"
 #include "core/version.h"
@@ -94,6 +95,12 @@ ProjectView build_project_view(const std::wstring& root, const ProjectChoice& ch
                                const std::vector<ComPort>& ports);
 
 // The index a scan built; `scan` is App::file_scan_ of that time.
+struct DiskBatch {  // WM_KAMIL_DISK_HITS
+    std::shared_ptr<std::atomic<bool>> search;  // which search: its cancel flag
+    std::vector<DiskHit> hits;
+    DiskProgress progress;
+};
+
 struct FilesReady {
     std::shared_ptr<std::atomic<bool>> scan;
     FileIndex index;
@@ -157,7 +164,7 @@ private:
 
     void set_apps(std::vector<Item> apps);
     void rebuild_items();
-    void run_query(const std::wstring& query);
+    void run_query(const std::wstring& query, bool extended = false);  // extended: only more rows at the end
     bool error_query(const std::wstring& query, std::vector<Hit>& hits);  // "err 5"
     void add_error_hits(uint32_t code, bool asked, std::vector<Hit>& hits);  // in front of `hits`
 
@@ -170,6 +177,7 @@ private:
     std::vector<std::wstring> action_keys(const Item& parent, const Item& action) const;
     std::wstring repo_context(const std::wstring& path);
     void scan_repos();
+    void scan_programs();
     std::wstring default_repo_action() const;
 
     // Files and scripts (app_files.cpp)
@@ -230,9 +238,28 @@ private:
     // `counts`: the number of matches of each type for the filter menu, whatever `filter` and the limit leave out.
     void add_file_hits(const std::wstring& query, TypeFilter filter, bool has_card, std::vector<Hit>& hits, TypeCounts& counts);
     std::wstring searched_places() const;
+    // Of the used items (usage_.top) the files that no searched folder has, but that exist: path, is it a folder.
+    std::vector<std::pair<std::wstring, bool>> used_files_elsewhere(const std::vector<std::wstring>& keys) const;
+
+    // "Search all disks" (app_disks.cpp)
+    struct DiskSearch {
+        std::wstring query;                         // as typed, trimmed
+        std::shared_ptr<std::atomic<bool>> cancel;  // true: give it up
+        std::vector<DiskHit> hits;                  // in the order they came: the list only grows at its end
+        DiskProgress progress;
+        ULONGLONG shown_at = 0;
+    };
+    std::optional<DiskSearch> disk_;  // the search for the current query, running or done
+    std::vector<Item> disk_items_;    // its rows (hits point into it)
+    void start_disk_search();
+    void stop_disk_search();
+    void on_disk_hits(std::unique_ptr<DiskBatch> batch);
+    void add_disk_hits(const std::wstring& query, TypeFilter filter, std::vector<Hit>& hits, std::vector<ListSection>& sections);
+    static bool is_disk_row(const Item& item);  // the row that starts it or says how it is going
     void add_search_folder(const std::wstring& path);
     bool projects_touched(const FsChange& change) const;
-    void run_detached(std::wstring exe, std::wstring args, std::wstring dir, bool admin, std::wstring title, const wchar_t* verb = nullptr);
+    void run_detached(std::wstring exe, std::wstring args, std::wstring dir, bool admin, std::wstring title, const wchar_t* verb = nullptr,
+                      bool keep_console = false);
     std::wstring python_for(bool windowed) const;
     void run_script(const Item& item, bool admin);
     void edit_file(const Item& item);
@@ -449,6 +476,7 @@ private:
     Tools tools_;
     bool tools_ready_ = false;
     std::vector<Item> items_;  // commands + filtered apps; LauncherWindow keeps pointers into it
+    std::vector<Item> programs_;  // apps.path: the programs of PATH
     std::unique_ptr<FileIndex> file_index_;
     FileIndex::SearchState file_search_;  // previous keystroke's matches (narrowing while typing)
     std::vector<Item> query_items_;  // file results of the current query (the launcher points into it)
@@ -462,8 +490,10 @@ private:
     ULONGLONG files_scan_ms_ = 0;      // duration of the last full scan
     uint64_t index_hash_ = 0;          // settings the current file index was built for
     std::vector<std::filesystem::path> index_roots_;  // the folders searched
+    size_t index_watches_ = 0;                        // different ones, each with its own watch
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
-    enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9 };
+    enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9,
+                      kTimerDiskSearch = 10 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics
     size_t query_next_ = 0;
     std::atomic<ULONGLONG> warm_ms_{0};  // written by the warm thread
