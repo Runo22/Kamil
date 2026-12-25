@@ -79,12 +79,12 @@ appearance:
 )"},
     {"convert", "Conversions, calculations, error codes", "Dönüşümler, hesap, hata kodları",
      R"(Typed into the search, the answer is a card at the top; `Enter` copies it, `Ctrl+K` its other forms.
-- Units: `120 kt`, `10 km mi`, `FL350`, `1013 hPa`, `20 C`, `41°15'30"N`; time: `1733600000`, `2024-12-07 12:00`.
+- Units: `120 kt`, `10 km mi`, `FL350`, `1013 hPa`, `20 C`, `41°15'30"N`; time: `1733600000`, `2024-12-07 12:00`; colors: `#FF8800`, `rgb(255, 136, 0)`.
 - Calculations: `12*8+3`, `(1024-16)/4`, `2**10`, `1200 + 20%`; `=` in front says that `= 10-5` is one.
 - Bits and bases: `0x1F`, `31 hex`, `0x1F << 3`, `0xFF & ~0x0F`; `^` is xor there and a power elsewhere.
 - Error codes: `err 5`, `err 0x80070005`, or paste `0xC0000135` or `-1073741515`: Windows' text, the name and, for crashes, what it usually means.)",
      R"(Aramaya yazılınca cevap en üstte bir kart olur; `Enter` kopyalar, `Ctrl+K` diğer karşılıklarını.
-- Birimler: `120 kt`, `10 km mi`, `FL350`, `1013 hPa`, `20 C`, `41°15'30"N`; zaman: `1733600000`, `2024-12-07 12:00`.
+- Birimler: `120 kt`, `10 km mi`, `FL350`, `1013 hPa`, `20 C`, `41°15'30"N`; zaman: `1733600000`, `2024-12-07 12:00`; renk: `#FF8800`, `rgb(255, 136, 0)`.
 - Hesap: `12*8+3`, `(1024-16)/4`, `2**10`, `1200 + 20%`; baştaki `=`, `= 10-5`'in hesap olduğunu söyler.
 - Bitler ve tabanlar: `0x1F`, `31 hex`, `0x1F << 3`, `0xFF & ~0x0F`; `^` orada xor, başka yerde üstür.
 - Hata kodları: `err 5`, `hata 0x80070005` ya da yapıştırılan `0xC0000135`, `-1073741515`: Windows'un açıklaması, adı ve çökmelerde genelde ne demek olduğu.)", nullptr},

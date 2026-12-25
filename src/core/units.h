@@ -11,6 +11,7 @@
 //   "0x1F", "31 hex"    -> 31 / 0x1F / 0b11111 / 0o37
 //   "1733600000"        -> 2024-12-07 19:33:20 UTC (and local time)
 //   "2024-12-07 12:00"  -> Unix time
+//   "#FF8800"           -> rgb(255, 136, 0), hsl(32, 100%, 50%); both also as input
 //   "12*8+3"            -> 99            (core/calc.h)
 
 #include <cstdint>
@@ -34,6 +35,7 @@ struct Conversion {
     // search result stays selected.
     bool strong = true;
     bool calculation = false;  // "12*8+3" (core/calc.h), not a conversion
+    std::optional<uint32_t> color;  // "#FF8800": 0xRRGGBB, shown as a swatch
 };
 
 struct ConversionOptions {

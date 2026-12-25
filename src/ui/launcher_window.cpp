@@ -2558,6 +2558,16 @@ void LauncherWindow::draw_card(ID2D1DeviceContext* dc, size_t index, float y) {
     };
     side(card_->input, card_->input_name, l);
     side(card_->result, card_->result_note, l + side_w + arrow_w);
+    if (card_->color) {  // the colour itself in place of the arrow
+        const float size = arrow_w - 8.f, sx = l + side_w + 4.f, sy = y + (h - size) / 2.f;
+        const D2D1_ROUNDED_RECT swatch = D2D1::RoundedRect(D2D1::RectF(sx, sy, sx + size, sy + size), 6.f, 6.f);
+        const uint32_t v = *card_->color;
+        brush->SetColor(D2D1::ColorF(static_cast<float>(v >> 16) / 255.f, static_cast<float>(v >> 8 & 255) / 255.f, static_cast<float>(v & 255) / 255.f));
+        dc->FillRoundedRectangle(swatch, brush.Get());
+        brush->SetColor(with_alpha(pal_.text, 0.25f));
+        dc->DrawRoundedRectangle(swatch, brush.Get(), 1.f);
+        return;
+    }
     ComPtr<IDWriteTextLayout> arrow;
     dw->CreateTextLayout(L"→", 1, preview_on_ ? fmt_pv_title_.Get() : fmt_card_.Get(), arrow_w, h, &arrow);
     if (arrow) {

@@ -106,6 +106,28 @@ TEST(units_numbers_and_time) {
     CHECK_EQ(back->result, std::wstring(L"1733600000"));
 }
 
+TEST(units_colors) {
+    set_language(Lang::En);
+    const auto c = convert(L"#FF8800");
+    CHECK(c.has_value());
+    CHECK_EQ(c->result, std::wstring(L"rgb(255, 136, 0)"));
+    CHECK_EQ(c->result_note, std::wstring(L"hsl(32, 100%, 50%)"));
+    CHECK_EQ(c->color.value_or(0), 0xFF8800u);
+    CHECK_EQ(c->table.back().second, std::wstring(L"0x0088FF"));  // COLORREF
+    CHECK_EQ(result(L"#f80"), std::wstring(L"rgb(255, 136, 0)"));
+    CHECK_EQ(result(L"rgb(255, 136, 0)"), std::wstring(L"#FF8800"));
+    CHECK_EQ(result(L"rgb(255,136,0)", true), std::wstring(L"#FF8800"));  // commas separate, in Turkish too
+    CHECK_EQ(result(L"RGBA(255 136 0 / 0.5)"), std::wstring(L"#FF8800"));
+    CHECK_EQ(result(L"hsl(32, 100%, 50%)"), std::wstring(L"#FF8800"));
+    for (const wchar_t* gray : {L"#000000", L"#808080", L"#FFFFFF"}) CHECK_EQ(convert(convert(gray)->result_note)->result, std::wstring(gray));
+    for (const wchar_t* hue : {L"#FF0000", L"#00FF00", L"#0000FF", L"#FFFF00", L"#00FFFF", L"#FF00FF"})  // there and back
+        CHECK_EQ(convert(convert(hue)->result_note)->result, std::wstring(hue));
+    CHECK(c->strong);
+    CHECK(!convert(L"#123")->strong);  // an issue number
+    for (const wchar_t* q : {L"#", L"#12", L"#1234", L"#FF88", L"#GGHHII", L"#FF8_00", L"rgb(256,0,0)", L"rgb(1,2)", L"rgb", L"rgb(1,2,3", L"hsl(400,1%,1%)"})
+        CHECK(!convert(q).has_value());
+}
+
 TEST(units_strong_and_weak) {
     CHECK(convert(L"120 kt")->strong);
     CHECK(convert(L"0x1F")->strong);

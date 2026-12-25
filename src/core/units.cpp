@@ -300,6 +300,97 @@ std::optional<Conversion> number_query(std::wstring_view q) {
     return number_conversion(*v, from, to);
 }
 
+// ---- colours ---------------------------------------------------------------------------------
+
+// The three numbers of "rgb(255, 136, 0)" and "hsl(32 100% 50%)"; a fourth one (alpha) is left out.
+std::optional<std::array<double, 3>> function_values(std::wstring_view q, std::wstring_view name) {
+    const std::wstring text = lower_ascii(q);
+    std::wstring_view s = text;
+    if (s.substr(0, name.size()) != name) return std::nullopt;
+    s.remove_prefix(name.size());
+    if (!s.empty() && s.front() == L'a') s.remove_prefix(1);  // rgba, hsla
+    s = trim(s);
+    if (s.size() < 2 || s.front() != L'(' || s.back() != L')') return std::nullopt;
+    s = s.substr(1, s.size() - 2);
+    std::array<double, 3> out{};
+    size_t n = 0;
+    while (!(s = trim(s)).empty()) {
+        // "255,136,0": the comma separates here, it is not a decimal one.
+        size_t end = 0;
+        while (end < s.size() && (is_digit(s[end]) || s[end] == L'.')) ++end;
+        std::wstring_view number = s.substr(0, end);
+        const auto v = read_number(number);
+        if (!v || !number.empty()) return std::nullopt;
+        if (n < 3) out[n] = *v;
+        ++n;
+        s.remove_prefix(end);
+        while (!s.empty() && (s.front() == L'%' || s.front() == L',' || s.front() == L'/' || is_degree(s.front()) || iswspace(s.front()))) s.remove_prefix(1);
+    }
+    return n == 3 || n == 4 ? std::optional(out) : std::nullopt;
+}
+
+uint32_t rgb_of_hsl(double h, double s, double l) {  // degrees, 0..1, 0..1
+    const double c = (1 - std::fabs(2 * l - 1)) * s;
+    auto channel = [&](double shift) {
+        const double k = std::fmod(shift + h / 30, 12);
+        return static_cast<uint32_t>(std::lround((l - c / 2 * std::max(-1.0, std::min({k - 3, 9 - k, 1.0}))) * 255));
+    };
+    return channel(0) << 16 | channel(8) << 8 | channel(4);
+}
+
+std::wstring hsl_text(uint32_t rgb) {
+    const double r = ((rgb >> 16) & 255) / 255.0, g = ((rgb >> 8) & 255) / 255.0, b = (rgb & 255) / 255.0;
+    const double high = std::max({r, g, b}), low = std::min({r, g, b}), d = high - low, l = (high + low) / 2;
+    double h = 0;
+    if (d > 0) h = high == r ? std::fmod((g - b) / d + 6, 6) : high == g ? (b - r) / d + 2 : (r - g) / d + 4;
+    const double s = d > 0 ? d / (1 - std::fabs(2 * l - 1)) : 0;
+    return L"hsl(" + std::to_wstring(std::lround(h * 60) % 360) + L", " + std::to_wstring(std::lround(s * 100)) + L"%, " +
+           std::to_wstring(std::lround(l * 100)) + L"%)";
+}
+
+std::wstring hex_digits(uint32_t v, int digits) {
+    std::wstring out;
+    for (int i = digits - 1; i >= 0; --i) out += L"0123456789ABCDEF"[v >> (4 * i) & 15];
+    return out;
+}
+
+// "#FF8800", "#f80", "rgb(255, 136, 0)", "hsl(32, 100%, 50%)"
+std::optional<Conversion> color_query(std::wstring_view q) {
+    uint32_t rgb = 0;
+    bool strong = true;
+    const bool from_hex = q.front() == L'#';
+    if (from_hex) {
+        const std::wstring_view digits = q.substr(1);
+        const auto v = parse_base(digits, 16);
+        if (!v || digits.find(L'_') != std::wstring_view::npos || (digits.size() != 3 && digits.size() != 6)) return std::nullopt;
+        rgb = static_cast<uint32_t>(*v);
+        if (digits.size() == 3) rgb = ((rgb >> 8 & 15) * 0x110000) | ((rgb >> 4 & 15) * 0x1100) | ((rgb & 15) * 0x11);
+        strong = digits.size() == 6 || !std::all_of(digits.begin(), digits.end(), is_digit);  // "#123" may be an issue
+    } else if (const auto c = function_values(q, L"rgb")) {
+        for (const double v : *c)
+            if (v > 255) return std::nullopt;
+        rgb = static_cast<uint32_t>(std::lround((*c)[0])) << 16 | static_cast<uint32_t>(std::lround((*c)[1])) << 8 | static_cast<uint32_t>(std::lround((*c)[2]));
+    } else if (const auto h = function_values(q, L"hsl")) {
+        if ((*h)[0] > 360 || (*h)[1] > 100 || (*h)[2] > 100) return std::nullopt;
+        rgb = rgb_of_hsl((*h)[0], (*h)[1] / 100, (*h)[2] / 100);
+    } else {
+        return std::nullopt;
+    }
+    const std::wstring hex = L"#" + hex_digits(rgb, 6);
+    const std::wstring dec = L"rgb(" + std::to_wstring(rgb >> 16) + L", " + std::to_wstring(rgb >> 8 & 255) + L", " + std::to_wstring(rgb & 255) + L")";
+    const std::wstring hsl = hsl_text(rgb);
+    Conversion c;
+    c.color = rgb;
+    c.strong = strong;
+    c.input = from_hex ? hex : lower_ascii(q);
+    c.input_name = loc(L"color", L"renk");
+    c.result = c.copy = from_hex ? dec : hex;
+    c.result_note = from_hex || lower_ascii(q.substr(0, 3)) == L"rgb" ? hsl : dec;
+    c.table = {{L"HEX", hex}, {L"RGB", dec}, {L"HSL", hsl}, {L"0xRRGGBB", L"0x" + hex_digits(rgb, 6)},
+               {L"COLORREF (0xBBGGRR)", L"0x" + hex_digits((rgb & 255) << 16 | (rgb & 0xFF00) | rgb >> 16, 6)}};
+    return c;
+}
+
 // ---- Unix time -------------------------------------------------------------------------------
 
 int64_t days_from_civil(int64_t y, unsigned m, unsigned d) {  // Howard Hinnant's algorithm
@@ -567,6 +658,7 @@ std::optional<Conversion> convert_text(std::wstring_view q, const ConversionOpti
     const wchar_t thousands = comma ? L'.' : L',';
 
     if (auto c = number_query(q)) return c;
+    if (auto c = color_query(q)) return c;
     if (auto c = date_query(q, options)) return c;
     if (auto c = dms_query(q, comma)) return c;
     if (auto c = decimal_coordinate(q, comma)) return c;

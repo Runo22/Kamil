@@ -211,8 +211,8 @@ Hepsi offline ve geliştirici odaklı:
     yer hep ayrılmalı, ya da pencere yalnız aramaya başlanınca bir kez genişlemeli.
   - Seçenek 1 yapıldı (2026-12-08, `ui-state.tsv`). Seçenek 2 bekliyor.
 - **Renk seçici**: yalnız maliyetli değilse.
-  - Ucuz kısım: `#FF8800` ya da `rgb(255,136,0)` yazınca dönüşüm kartı HEX / RGB / HSL gösterir. `units.cpp`'ye birkaç
-    ayrıştırıcı yeter.
+  - Ucuz kısım yapıldı (2026-12-25): `#FF8800` ya da `rgb(255,136,0)` yazınca dönüşüm kartı renkle birlikte HEX / RGB /
+    HSL gösterir.
   - Pahalı kısım: ekrandan renk alma. Büyüteçli bir katman pencere, ekran görüntüsü ve monitör başına DPI gerekir.
   - Sahibin zaten bir renk seçici uygulaması var. Ekrandan alma pahalı görünürse yapılmaz.
 - **Ayarlar arayüzü**: yapıldı, launcher'ın içinde (aşağıda *Ayarlar sayfası*). Ayrı pencere yapılmadı.

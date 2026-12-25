@@ -111,6 +111,7 @@ para birimi yok.
 | `100 kg`, `250 lb` | Kütle |
 | `0x1F`, `0b1011`, `31 hex`, `31 bin` | Sayı tabanları |
 | `1733600000` (10 hane, 13 hanede ms), `2024-12-07 12:00` | Unix zamanı ↔ yerel saat (ve UTC) |
+| `#FF8800`, `#f80`, `rgb(255, 136, 0)`, `hsl(32, 100%, 50%)` | Renk: örneği, HEX / RGB / HSL; `Ctrl+K`'de `0xRRGGBB` ve Win32 `COLORREF` |
 | `12*8+3`, `(1024-16)/4`, `2**10`, `1200 + 20%` | Hesap: `+ - * / %`, parantez, `**` üs, yüzde |
 | `0x1F << 3`, `0xFF & ~0x0F` | Bit işlemleri: `<< >> & \| ^ ~`; onaltılık yazılana onaltılık sonuç |
 
