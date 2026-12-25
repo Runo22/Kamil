@@ -191,6 +191,7 @@ void App::on_files_ready(std::unique_ptr<FilesReady> ready) {
     if (ready->scan != file_scan_) return;  // of a scan that was given up
     file_scan_.reset();
     files_scan_ms_ = GetTickCount64() - files_scanned_at_;
+    const bool first = !file_index_;
     file_index_ = std::make_unique<FileIndex>(std::move(ready->index));
     log_line("[files] scan: " + std::to_string(file_index_->size()) + " entries in " + std::to_string(files_scan_ms_) + " ms, watching " +
              std::to_string(fs_watcher_.watched()) + " of " + std::to_string(index_roots_.size()) + " folders" +
@@ -201,7 +202,9 @@ void App::on_files_ready(std::unique_ptr<FilesReady> ready) {
     file_scan_again_ = false;
     if (rescan) SetTimer(hwnd_, kTimerFileRescan, 2000, nullptr);
     SetTimer(hwnd_, kTimerSaveIndex, 5000, nullptr);
-    if (launcher_.visible() && (launcher_.in_action_panel() || launcher_.in_settings())) return;  // the next keystroke uses it
+    // A list that is being read does not change under the hand that is about to press Enter: the next keystroke
+    // uses the new index. Unless there was none so far, or nothing was found.
+    if (launcher_.visible() && (launcher_.in_action_panel() || (!first && launcher_.has_results()))) return;
     const std::wstring keep = launcher_.moved_key();
     run_query(launcher_.query());
     launcher_.select_key(keep);

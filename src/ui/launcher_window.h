@@ -242,6 +242,7 @@ public:
     void set_version_text(std::wstring text) { version_text_ = std::move(text); }  // "Kamil 2.1.0.40 (1a2b3c4)": the ⚙ menu's last line
     bool in_action_panel() const { return mode_ != Mode::Results; }
     size_t selected_index() const { return selected_; }
+    bool has_results() const { return !hits_.empty(); }
     // The key of the row the user moved to (empty while the first row is selected), and selecting it
     // again after the same search was refreshed: a scan that ends must not move the selection.
     std::wstring moved_key() const;

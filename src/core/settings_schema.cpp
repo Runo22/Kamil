@@ -181,20 +181,22 @@ Schema build() {
     }
     {
         auto d = def(keys::kExcludeDirs, Kind::GlobList,
-                     Value::List{"node_modules", "__pycache__", "venv", "packages"},
+                     Value::List{"node_modules", "__pycache__", "venv", "out", "build", "bin", "obj", "packages", "dist"},
                      {"Skipped folders", "Aranmayacak klasörler"},
-                     {"Folder names (patterns) not entered while indexing; names starting with '.' are always skipped",
-                      "Dosya indekslenirken taranmayacak klasör adları (desen); '.' ile başlayanlar zaten atlanır"});
+                     {"Folder names (patterns) not entered while indexing, except those that last_dirs has too; names starting with '.' "
+                      "are always skipped",
+                      "Dosya indekslenirken taranmayacak klasör adları (desen), last_dirs'te de olanlar dışında; '.' ile başlayanlar "
+                      "zaten atlanır"});
         d.apply = Apply::Reindex;
         s.add(std::move(d));
     }
     {
         auto d = def(keys::kLastDirs, Kind::GlobList, Value::List{"out", "build", "bin", "obj", "dist", "cmake-build-*"},
                      {"Folders listed last", "En sonda çıkan klasörler"},
-                     {"Folder names (patterns) whose files come after all other results: build outputs. They are searched even if "
-                      "exclude_dirs has the same name (as older settings files do); object files and CMakeFiles are left out. [] turns this off",
-                      "Dosyaları diğer bütün sonuçlardan sonra çıkan klasör adları (desen): build çıktıları. Aynı ad exclude_dirs'te de "
-                      "olsa (eski ayar dosyalarındaki gibi) aranırlar; obj dosyaları ve CMakeFiles alınmaz. [] bunu kapatır"});
+                     {"Folder names (patterns) whose files come after all other results: build outputs. They are searched although "
+                      "exclude_dirs has the same names; object files and CMakeFiles are left out. []: they are not searched at all",
+                      "Dosyaları diğer bütün sonuçlardan sonra çıkan klasör adları (desen): build çıktıları. exclude_dirs'te de yazılı "
+                      "oldukları hâlde aranırlar; obj dosyaları ve CMakeFiles alınmaz. []: hiç aranmazlar"});
         d.apply = Apply::Reindex;
         s.add(std::move(d));
     }

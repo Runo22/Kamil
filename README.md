@@ -569,10 +569,10 @@ ve yeniden adlandırılan dosyalar anında güncellenir. İndeks diske kaydedili
 
 - **Build çıktıları en sonda:** `search.last_dirs` (varsayılan `out`, `build`, `bin`, `obj`, `dist`, `cmake-build-*`)
   klasörlerindeki dosyalar aranır ama diğer bütün sonuçlardan sonra çıkar; sık açtığın bir `.exe` yine yukarı gelir. Obj
-  dosyaları ve `CMakeFiles` alınmaz. Aynı ad `exclude_dirs`'te de yazılı olsa (eski ayar dosyalarındaki gibi) geçerlidir;
-  hiç istemiyorsan `last_dirs: []`.
-- **Hiç aranmayanlar:** `search.exclude_dirs` (`node_modules`, `__pycache__`, `venv`, `packages`) ve adı `.` ile başlayan
-  klasörler. `.gitignore`, `.clang-format` gibi dosyalar aranır.
+  dosyaları ve `CMakeFiles` alınmaz. Aynı adlar `exclude_dirs`'te de yazılıdır; iki listede de olan aranır. Hiç
+  istemiyorsan `last_dirs: []`.
+- **Hiç aranmayanlar:** `search.exclude_dirs` (`node_modules`, `__pycache__`, `venv`, `packages` …) ve adı `.` ile
+  başlayan klasörler. `.gitignore`, `.clang-format` gibi dosyalar aranır.
 - *Dosyalar* filtresinde (`Ctrl+P`) sonuç yoksa altında **nerelerin arandığı** yazar: klasör eksikse `search.folders`'a ekle.
 - `search.max_files` dolarsa en derindeki klasörler dışarıda kalır; bunu aynı satır ve *Diagnostics* söyler.
 

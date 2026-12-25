@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -24,6 +25,15 @@ TEST(settings_defaults) {
     CHECK_EQ(s->get_int(keys::kMaxRows), 8);
     CHECK_EQ(s->get_string(keys::kDefaultVs), std::string("vs2026"));
     CHECK(s->source(keys::kHotkey) == Source::Default);
+}
+
+TEST(settings_build_folders_can_be_switched_off) {
+    // "last_dirs: []" leaves the build outputs out: their names are in exclude_dirs as well.
+    auto r = load_settings_text(builtin_schema(), "", "settings.yaml");
+    const auto excluded = r.settings->get_list(keys::kExcludeDirs), last = r.settings->get_list(keys::kLastDirs);
+    CHECK(last.size() >= 5);
+    for (const auto& name : last)
+        if (name.find('*') == std::string::npos) CHECK(std::find(excluded.begin(), excluded.end(), name) != excluded.end());
 }
 
 TEST(settings_load_valid) {
