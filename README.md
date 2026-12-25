@@ -388,25 +388,45 @@ remote:
 ```
 
 - `ip` cihazları listeler (en çok kullanılan üstte), `ip ofis` süzer. Tam bir IP adresi (`192.168.1.50`) ya da cihaz
-  adı önek olmadan da bulunur.
+  adı önek olmadan da bulunur. Kayıtlı olmayan bir bilgisayar adı da yazılabilir: `rdp yenipc`.
+- Satırın sağında bilgisayarın durumu yazar: **● açık** (Enter'ın kullanacağı yol bağlantı kabul ediyor), **○ yanıt
+  vermiyor** (bilgisayar açık ama o yol kapalı; nedeni alt bilgide), **○ ulaşılamıyor**. Kamil bunun için liste açıkken
+  yalnızca listelenen bilgisayarların 5938 (TeamViewer), 3389 (Uzak Masaüstü) ve 445 (paylaşım) portlarına bağlanıp
+  kapatır. İstemezsen: `remote.show_state: false`.
 - **Enter o adres için en son kullandığın yolu açar** (TeamViewer, Uzak Masaüstü ya da paylaşılan klasörler); satırın
   alt yazısı hangisi olduğunu söyler. İlk seferde `with` kullanılır (varsayılan `teamviewer`). Son seçim adres başına
   bir satır olarak `ui-state.tsv`'de tutulur.
 - `Ctrl+K` üç yolu listeler, Enter'ın kullandığı en üstte; ayrıca *Uzak Masaüstü, tam ekran*, *TeamViewer dosya
-  aktarımı*, *Adresi kopyala*, *TeamViewer şifresini kaydet… / sil*.
+  aktarımı*, *Adresi kopyala*, *TeamViewer şifresini kaydet… / sil*, *Tüm adreslere tek TeamViewer şifresi…*.
 - `tw 50` her zaman TeamViewer, `rdp 50` her zaman Uzak Masaüstü kullanır (o da son seçim olur).
 - **Son oktet:** `remote.lan` önekleriyle `ip 50` → 192.168.1.50 ve 10.0.5.50 (her önek bir satır, ayardaki sırayla),
   `ip 2.50` → 192.168.2.50. Kayıtlı olmayan adresler de böyle açılır; `host: 50` da aynı kuralla tamamlanır (ilk önek).
 - **TeamViewer:** `TeamViewer.exe -i <IP>`; TeamViewer ID'leri kullanılmaz. Karşı bilgisayarda TeamViewer →
-  Seçenekler → Genel → *Gelen LAN bağlantıları: kabul et* açık olmalı.
+  Seçenekler → Genel → *Gelen LAN bağlantıları: kabul et* açık olmalı. Şifre sormaması için aşağıya bak.
 - **Uzak Masaüstü:** `mstsc /v:<adres>`; karşı bilgisayarda Uzak Masaüstü açık olmalı (Windows Pro). Şifreyi Uzak
   Masaüstü penceresindeki *Beni hatırla* kendisi saklar.
 - **Paylaşılan klasörler:** Gezgin `\\<adres>`'i açar ve paylaşımları gösterir; şifre gerekirse Windows sorar ve
   *Kimlik bilgilerimi hatırla* ile kendisi saklar.
-- **TeamViewer şifresi** `settings.yaml`'a ya da başka bir dosyaya asla yazılmaz. *TeamViewer şifresini kaydet…*
-  Windows'un kendi penceresinde sorar ve **Windows Kimlik Bilgisi Yöneticisi**'nde saklar (`Kamil:TeamViewer:<adres>`).
-  Bağlanırken TeamViewer'a `--Password` ile verilir; kayıtlı değilse TeamViewer kendisi sorar.
 - TeamViewer'ın yeri kayıt defterinden (`HKLM\SOFTWARE\TeamViewer`) bulunur.
+
+### TeamViewer'ın şifre sormaması
+
+IP ile (LAN) bağlanırken TeamViewer, iki tarafta da hesaba giriş yapılmış olsa bile şifre sorar: hesaba bağlı şifresiz
+erişim (*Easy Access*) yalnız ID ile bağlanınca çalışır, sürüm yükseltmek de bunu değiştirmez. Şifreyi Kamil'e
+kaydedersen her bağlantıda TeamViewer'a o verir:
+
+1. **Karşı bilgisayarda** TeamViewer → Ekstralar → Seçenekler: *Genel* → *Gelen LAN bağlantıları: kabul et*;
+   *Güvenlik* → **Kişisel şifre** belirle. TeamViewer penceresinde görünen *rastgele* şifre olmaz, her seferinde değişir.
+2. **Kamil'de** cihazın üstünde `Ctrl+K` → *TeamViewer şifresini kaydet…* (şifre kayıtlı değilken bağlanınca çıkan
+   kartta da aynı düğme var). Bütün bilgisayarlarda aynı kişisel şifre varsa bir kez *Tüm adreslere tek TeamViewer
+   şifresi…* yeter: kendi şifresi kayıtlı olmayan her adreste o kullanılır.
+
+- Şifre `settings.yaml`'a ya da başka bir dosyaya asla yazılmaz: Windows'un kendi penceresinde sorulur ve **Windows
+  Kimlik Bilgisi Yöneticisi**'nde saklanır (`Kamil:TeamViewer:<adres>`, ortak olan `Kamil:TeamViewer`).
+- Bağlanırken TeamViewer'a `--Password` ile verilir (`-` ile başlayan şifre `--PasswordB64` ile).
+- **Yine de soruyorsa** önce kayıtlı şifreyi denetle: karşı bilgisayarın kişisel şifresi mi? Doğruysa
+  `remote.teamviewer_base64: true` dene (şifre her zaman `--PasswordB64` ile verilir). Hangi şifrenin kullanıldığı
+  (şifrenin kendisi değil) günlükte yazar: `[remote] TeamViewer 192.168.1.50, its saved password`.
 
 ## Conan paketleri
 

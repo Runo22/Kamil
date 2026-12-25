@@ -294,6 +294,7 @@ Preview App::preview_for(const Item& item) {
             add(loc(L"Alias", L"Takma ad"), alias_of());
             break;
         default:
+            add_remote_preview(item, pv);
             add(loc(L"Last used", L"Son kullanım"), last_use());
             add(loc(L"Alias", L"Takma ad"), alias_of());
             break;

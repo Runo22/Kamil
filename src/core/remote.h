@@ -11,7 +11,8 @@
 //       - { name: NAS, host: 20, with: folder }            # \\192.168.1.20 in Explorer
 //
 // Passwords are never in settings.yaml: TeamViewer ones are kept in the Windows Credential Manager
-// (generic credential "Kamil:TeamViewer:<host>"); Remote Desktop remembers its own.
+// (generic credentials "Kamil:TeamViewer:<host>", and "Kamil:TeamViewer" for every host that has none
+// of its own); Remote Desktop remembers its own.
 
 #include <string>
 #include <string_view>
@@ -39,8 +40,11 @@ std::wstring normalize_lan_prefix(std::wstring_view text);
 // in prefix order, without repeats. Anything else (a name) gives nothing.
 std::vector<std::wstring> expand_remote_address(std::wstring_view typed, const std::vector<std::wstring>& lan);
 
-// A device's host from settings: an address as above (the first completion), or a computer name
-// (letters, digits, '-', '.', '_'). Empty when unusable.
+// Letters, digits, '-', '.', '_', with at least one letter: "buildpc", "nas-2.local".
+bool is_computer_name(std::wstring_view s);
+
+// A device's host from settings: an address as above (the first completion), or a computer name.
+// Empty when unusable.
 std::wstring normalize_remote_host(std::wstring_view text, const std::vector<std::wstring>& lan);
 
 // Reads remote.devices. Entries without a usable host are dropped and described in `problems`; a
@@ -50,8 +54,10 @@ std::vector<RemoteDevice> parse_remote_devices(const Value::Objects& objects, co
 
 enum class TeamViewerMode { Control, FileTransfer };
 
-// Arguments for TeamViewer.exe: "-i <host>" [--Password <pw>] [-m fileTransfer].
-std::wstring teamviewer_args(const std::wstring& host, TeamViewerMode mode, const std::wstring& password);
+// Arguments for TeamViewer.exe: "-i <host>" [--Password <pw>] [-m fileTransfer]. `base64`: the password
+// as --PasswordB64 (its UTF-8 bytes in Base64) instead. So is one that starts with '-', which would be
+// read as the next option.
+std::wstring teamviewer_args(const std::wstring& host, TeamViewerMode mode, const std::wstring& password, bool base64 = false);
 
 // Arguments for mstsc.exe: "/v:<host>" [/f].
 std::wstring rdp_args(const std::wstring& host, bool full_screen);
@@ -59,7 +65,8 @@ std::wstring rdp_args(const std::wstring& host, bool full_screen);
 // "\\192.168.1.50": the host's shared folders, opened in Explorer.
 std::wstring remote_share_path(const std::wstring& host);
 
-// Name of the Windows credential that holds a device's TeamViewer password.
+// Name of the Windows credential that holds a host's TeamViewer password; an empty host: the password
+// for every host that has none of its own.
 std::wstring teamviewer_credential_name(const std::wstring& host);
 
 }  // namespace kamil

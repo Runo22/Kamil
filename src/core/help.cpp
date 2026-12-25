@@ -124,15 +124,19 @@ appearance:
      R"(Computers in your LAN by IP address or name, offline. `ip` lists them, `ip office` filters, a whole IP address or the name alone finds them too.
 - `Enter` opens the way you used last for that address: TeamViewer, Remote Desktop or the shared folders (`\\192.168.1.50` in Explorer). `Ctrl+K` lists all three, plus full screen, file transfer, copy the address and the TeamViewer password.
 - With `remote.lan`, the last octet is enough: `ip 50` is 192.168.1.50, `ip 2.50` is 192.168.2.50 (one result per prefix), also for addresses that are not saved.
-- `tw 50` always uses TeamViewer, `rdp 50` Remote Desktop.
-- Passwords are never in `settings.yaml`: **Save TeamViewer password…** asks in a Windows dialog and keeps it in the Windows Credential Manager; Remote Desktop and Explorer keep their own.
-- TeamViewer by IP needs *Incoming LAN connections: accept* on the other computer.)",
+- `tw 50` always uses TeamViewer, `rdp 50` Remote Desktop, also with a computer name that is not saved: `rdp newpc`.
+- The rows say whether the computer answers: *online*, *not answering* (it is on, but that way is closed) or *unreachable*. Kamil asks only the listed computers; `remote.show_state: false` turns it off.
+- **TeamViewer asks for the password by IP even when you are signed in.** So that it does not: on the other computer accept *Incoming LAN connections* and set a **personal password** (Options → Security; the random one in its window changes every time), then `Ctrl+K` → **Save TeamViewer password…** here. One password can serve all addresses.
+- Passwords are never in `settings.yaml`: Kamil asks in a Windows dialog and keeps them in the Windows Credential Manager; Remote Desktop and Explorer keep their own.
+- TeamViewer still asks? Check that the saved one is that computer's personal password, then try `remote.teamviewer_base64: true`.)",
      R"(Yerel ağdaki bilgisayarlara IP adresi ya da adla, internetsiz. `ip` listeler, `ip ofis` süzer; tam bir IP adresi ya da yalnız adı da bulur.
 - `Enter` o adres için en son kullandığınız yolu açar: TeamViewer, Uzak Masaüstü ya da paylaşılan klasörler (Gezgin'de `\\192.168.1.50`). `Ctrl+K` üçünü de listeler; ayrıca tam ekran, dosya aktarımı, adresi kopyala ve TeamViewer şifresi.
 - `remote.lan` varsa son oktet yeter: `ip 50` 192.168.1.50, `ip 2.50` 192.168.2.50 olur (her önek için bir sonuç); kayıtlı olmayan adresler için de.
-- `tw 50` her zaman TeamViewer, `rdp 50` Uzak Masaüstü kullanır.
-- Şifre `settings.yaml`'a asla yazılmaz: **TeamViewer şifresini kaydet…** bir Windows penceresinde sorar ve Windows Kimlik Bilgisi Yöneticisi'nde saklar; Uzak Masaüstü ve Gezgin kendininkini saklar.
-- IP ile TeamViewer için karşı bilgisayarda *Gelen LAN bağlantıları: kabul et* açık olmalı.)",
+- `tw 50` her zaman TeamViewer, `rdp 50` Uzak Masaüstü kullanır; kayıtlı olmayan bir bilgisayar adıyla da: `rdp yenipc`.
+- Satırlar bilgisayarın durumunu gösterir: *açık*, *yanıt vermiyor* (açık ama o yol kapalı) ya da *ulaşılamıyor*. Kamil yalnızca listelenen bilgisayarlara sorar; `remote.show_state: false` kapatır.
+- **IP ile bağlanınca TeamViewer, hesaba giriş yapılmış olsa da şifre sorar.** Sormaması için karşı bilgisayarda *Gelen LAN bağlantıları: kabul et* seçili olsun ve bir **kişisel şifre** belirleyin (Seçenekler → Güvenlik; penceresindeki rastgele şifre her seferinde değişir), sonra burada `Ctrl+K` → **TeamViewer şifresini kaydet…**. Tek bir şifre bütün adresler için de kaydedilebilir.
+- Şifre `settings.yaml`'a asla yazılmaz: bir Windows penceresinde sorulur ve Windows Kimlik Bilgisi Yöneticisi'nde saklanır; Uzak Masaüstü ve Gezgin kendininkini saklar.
+- TeamViewer yine soruyorsa kayıtlı şifrenin o bilgisayarın kişisel şifresi olduğuna bakın, sonra `remote.teamviewer_base64: true` deneyin.)",
      R"(remote:
   lan: ['192.168.1.', '10.0.5.']
   devices:

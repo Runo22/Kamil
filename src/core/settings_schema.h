@@ -71,6 +71,8 @@ inline constexpr const char* kBringRunning = "apps.bring_running";
 
 // Remote connections (TeamViewer, Remote Desktop)
 inline constexpr const char* kRemoteLan = "remote.lan";
+inline constexpr const char* kRemoteShowState = "remote.show_state";
+inline constexpr const char* kRemoteTeamViewerBase64 = "remote.teamviewer_base64";
 inline constexpr const char* kRemoteDevices = "remote.devices";
 
 // Custom commands (a top-level list)

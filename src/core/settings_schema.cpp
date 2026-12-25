@@ -389,6 +389,18 @@ Schema build() {
                "result per prefix) and 'tw 2.50' means 192.168.2.50; a device's host can be just '50'",
                "Yerel ağınızın önekleri, ör. ['192.168.1.', '10.0.5.']. Böylece 'tw 50' ya da 'rdp 50' 192.168.1.50 demektir (her "
                "önek için bir sonuç), 'tw 2.50' 192.168.2.50; bir cihazın host'u yalnızca '50' olabilir"}));
+    s.add(def(keys::kRemoteShowState, Kind::Bool, true, {"Show whether computers answer", "Bilgisayarların durumunu göster"},
+              {"The rows of 'ip', 'tw' and 'rdp' say whether the computer answers. While they are listed Kamil opens and closes a "
+               "connection to TeamViewer's port (5938), Remote Desktop's (3389) and file sharing's (445) on those computers only; off: "
+               "nothing is sent before you press Enter",
+               "'ip', 'tw' ve 'rdp' satırları bilgisayarın yanıt verip vermediğini gösterir. Liste açıkken Kamil yalnızca o bilgisayarların "
+               "TeamViewer (5938), Uzak Masaüstü (3389) ve dosya paylaşımı (445) portlarına bağlanıp kapatır; kapalı: Enter'a basmadan "
+               "hiçbir şey gönderilmez"}));
+    s.add(def(keys::kRemoteTeamViewerBase64, Kind::Bool, false, {"TeamViewer password as Base64", "TeamViewer şifresi Base64 ile"},
+              {"How TeamViewer gets the password saved in Kamil. off: --Password, on: --PasswordB64. Try the other one if TeamViewer still "
+               "asks although the saved password is the other computer's personal password",
+               "Kamil'de kayıtlı şifre TeamViewer'a nasıl verilir. kapalı: --Password, açık: --PasswordB64. Kayıtlı şifre karşı bilgisayarın "
+               "kişisel şifresi olduğu hâlde TeamViewer yine soruyorsa diğerini deneyin"}));
     {
         auto d = def(keys::kRemoteDevices, Kind::ObjectList, Value::Objects{}, {"Remote devices", "Uzak cihazlar"},
                      {"Computers you open with TeamViewer, Windows Remote Desktop or as shared folders, offline in the LAN by IP "
@@ -398,7 +410,8 @@ Schema build() {
                       "transfer, full screen, copy the address, the "
                       "TeamViewer password. Passwords are never written here: TeamViewer's are kept in the Windows Credential "
                       "Manager ('Save password' asks in a Windows dialog), Remote Desktop remembers its own ('Remember me'). "
-                      "TeamViewer by IP needs 'Incoming LAN connections: accept' on the other computer",
+                      "TeamViewer by IP needs 'Incoming LAN connections: accept' on the other computer, and the saved password must be "
+                      "its personal password (the random one changes)",
                       "TeamViewer, Windows Uzak Masaüstü ya da paylaşılan klasör olarak açtığınız bilgisayarlar; yerel ağda internetsiz, "
                       "IP adresi ya da bilgisayar adıyla (TeamViewer ID'si yok). 'ip' listeler, 'ip ofis' süzer, 'ip 50' herhangi bir "
                       "adresi açar; tam bir IP adresi ya da ad normal aramada da bulur; 'tw' ve 'rdp' TeamViewer'ı ya da Uzak "
@@ -406,7 +419,8 @@ Schema build() {
                       "ekran, adresi kopyala, TeamViewer şifresi. "
                       "Şifre buraya asla yazılmaz: TeamViewer'ınki Windows Kimlik Bilgisi Yöneticisi'nde saklanır ('Şifreyi kaydet' "
                       "bir Windows penceresinde sorar), Uzak Masaüstü kendininkini hatırlar ('Beni hatırla'). IP ile TeamViewer "
-                      "için karşı bilgisayarda 'Gelen LAN bağlantıları: kabul et' açık olmalı"});
+                      "için karşı bilgisayarda 'Gelen LAN bağlantıları: kabul et' açık olmalı, kaydedilen şifre de onun kişisel şifresi "
+                      "olmalı (rastgele olan değişir)"});
         d.fields.push_back(field("name", Kind::String, "", {"Shown in the search, e.g. 'Office'; empty: the host",
                                                           "Aramada görünen ad, ör. 'Ofis'; boş: host"}));
         d.fields.push_back(field("host", Kind::String, "",

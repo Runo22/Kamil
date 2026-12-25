@@ -31,6 +31,7 @@ struct ToastSpec {
         std::function<void()> run;
     };
     std::vector<Button> buttons;  // the first one is the primary one
+    int seconds = 0;              // how long it stays; 0: by level (5, 7 or 10)
 };
 
 class Toasts {

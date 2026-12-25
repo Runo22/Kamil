@@ -102,6 +102,7 @@ if(WIN32)
         src/platform/icon_loader.cpp
         src/platform/install.cpp
         src/platform/key_hook.cpp
+        src/platform/net_probe.cpp
         src/platform/process.cpp
         src/platform/shell.cpp
         src/platform/spell_checker.cpp
@@ -124,7 +125,7 @@ if(WIN32)
     )
     target_link_libraries(Kamil PRIVATE kamil_core
         d2d1 dwrite d3d11 dxgi dcomp dwmapi windowscodecs
-        setupapi shell32 shcore shlwapi ole32 oleaut32 uuid propsys comctl32 user32 gdi32 advapi32 credui version)
+        setupapi shell32 shcore shlwapi ole32 oleaut32 uuid propsys comctl32 user32 gdi32 advapi32 credui version iphlpapi ws2_32)
     target_include_directories(Kamil PRIVATE ${CMAKE_BINARY_DIR}/generated)  # kamil_version.h, also for kamil.rc
     target_compile_definitions(Kamil PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
         _WIN32_WINNT=0x0A00 WINVER=0x0A00)

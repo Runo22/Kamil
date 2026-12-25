@@ -191,8 +191,16 @@ Hepsi offline ve geliştirici odaklı:
   - Denendi (127.0.0.x ile): Uzak Masaüstü açıldı, paylaşılan klasör açıldı, Enter son yolu hatırladı.
     Denenmedi: TeamViewer'ın IP ile bağlanması ve şifre kaydetme (sahibi deneyecek).
   - TeamViewer şifresi: kayıtlıysa `--Password` ile verilir, TeamViewer'ın şifre penceresi açılmamalı. Kamil başka
-    programın penceresine yazmaz. Yine de pencere çıkarsa `--PasswordB64` (şifrenin Base64'ü) denenecek; seçenek
-    TeamViewer 15.84'te var (`PasswordB64,B`).
+    programın penceresine yazmaz.
+  - 2026-12-25, "giriş yaptıktan sonra bile şifre soruyor" üzerine: IP/LAN bağlantısında hesapla giriş ya da Easy Access
+    şifreyi atlatmaz, sürüm yükseltmek de değiştirmez (TeamViewer topluluk yöneticisi, 2026-02: IP ile katılımsız erişim
+    desteklenmiyor). Kaydedilen şifre karşı bilgisayarın **kişisel** şifresi olmalı; rastgele şifre her oturumda değişir.
+    Eklendi: bunu söyleyen metinler, kayıtlı şifre yokken bağlanınca *Şifreyi kaydet…* kartı (adres başına bir kez),
+    bütün adresler için ortak şifre (`Kamil:TeamViewer`), kayıtlı olmayan adreslere de şifre, `-` ile başlayan şifre için
+    `--PasswordB64`, elle denemek için `remote.teamviewer_base64`. TeamViewer yerine komut satırını günlüğe yazan bir
+    programla denendi; gerçek TeamViewer ile denenmedi.
+  - Durum etiketi (`remote.show_state`, varsayılan açık): 5938 / 3389 / 445'e bağlantı ve ARP, yalnız listelenen
+    adreslere, liste açıkken, adres başına en çok 20 sn'de bir. TeamViewer'ın LAN'da 5938'i dinlediği topluluk yazılarından biliniyor.
 - **Önizlemeyi (Ctrl+I) daha çok kullanılır yapmak**: sahip önizlemeyi kullanışlı buldu.
   - Bugün: `appearance.preview: true` ile her açılışta açık gelir. `Ctrl+I` yalnız Kamil kapanana kadar açıp kapatır,
     seçim kaydedilmez.

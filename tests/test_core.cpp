@@ -19,6 +19,15 @@ TEST(utf8_roundtrip) {
     CHECK_EQ(widen("\xC3"), std::wstring(1, static_cast<wchar_t>(0xFFFD)));  // truncated sequence
 }
 
+TEST(base64_padding) {  // RFC 4648
+    CHECK_EQ(base64(""), std::string(""));
+    CHECK_EQ(base64("f"), std::string("Zg=="));
+    CHECK_EQ(base64("fo"), std::string("Zm8="));
+    CHECK_EQ(base64("foo"), std::string("Zm9v"));
+    CHECK_EQ(base64("foobar"), std::string("Zm9vYmFy"));
+    CHECK_EQ(base64("\xff\xfe\xfd"), std::string("//79"));
+}
+
 TEST(text_preview_detects_text) {
     CHECK_EQ(*text_preview("a\tb\r\nc\n", true), std::wstring(L"a    b\nc"));
     CHECK(!text_preview(std::string("MZ\x90\0\x03", 5), true));  // NUL: binary

@@ -1348,6 +1348,10 @@ RowInfo App::row_info(const Item& item) const {
         if (auto it = projects_.find(item.path); it != projects_.end() && it->second.active()) preset = it->second.preset_name();
         else preset = widen(project_state_.get(item.path).preset);
         if (!preset.empty()) info.tags.push_back({L"⚒ " + preset});  // ⚒ preset, ◎ target: as in the footer
+    } else if (RemoteVia via; item.kind == ItemKind::Command) {
+        std::wstring host;
+        if (remote_of(item, &via, &host))
+            if (const HostState* state = host_state(host)) info.tags.push_back(remote_tag(via, *state));
     }
     for (const auto& a : search_options_.aliases)
         if (!a.alias_folded.empty() && a.target_folded == item.title_folded) {
@@ -1414,9 +1418,11 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         case ItemKind::Command:
             f.left = with_job(selected->subtitle);
             if (workspace_of(*selected)) f.hints = {{L"Enter", loc(L"Open all", L"Hepsini aç"), Do::Activate}, more};
-            else if (RemoteVia via; remote_of(*selected, &via, nullptr))
+            else if (RemoteVia via; remote_of(*selected, &via, nullptr)) {
+                f.left = with_job(remote_footer(*selected));
                 f.hints = {{L"Enter", via == RemoteVia::Folder ? loc(L"Open", L"Aç") : loc(L"Connect", L"Bağlan"), Do::Activate},
                            {L"Ctrl+K", loc(L"Other ways", L"Diğer yollar"), Do::Actions}};
+            }
             else f.hints = {{L"Enter", loc(L"Run", L"Çalıştır"), Do::Activate}, more};
             break;
         case ItemKind::File: {
@@ -1661,9 +1667,21 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                                                               : Tray::Balloon::Info);
             return 0;
         }
+        case WM_KAMIL_HOST_CHECKED: {
+            std::unique_ptr<std::pair<std::wstring, HostState>> checked(reinterpret_cast<std::pair<std::wstring, HostState>*>(lp));
+            on_host_checked(checked->first, checked->second);
+            return 0;
+        }
+        case WM_KAMIL_ASK_PASSWORD: {
+            std::unique_ptr<std::wstring> host(reinterpret_cast<std::wstring*>(lp));
+            offer_teamviewer_password(*host);
+            return 0;
+        }
         case WM_TIMER:
             if (wp == kTimerSpellGesture) {
                 spell_gesture_tick();
+            } else if (wp == kTimerRemoteCheck) {
+                check_listed_hosts();
             } else if (wp == kTimerPasteBack) {
                 paste_back_now();
             } else if (wp == kTimerReloadSettings) {

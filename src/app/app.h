@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <thread>
 #include <string>
 #include <unordered_map>
@@ -29,6 +30,7 @@
 #include "platform/file_watcher.h"
 #include "platform/icon_loader.h"
 #include "platform/key_hook.h"
+#include "platform/net_probe.h"
 #include "platform/tools.h"
 #include "platform/tree_watcher.h"
 #include "platform/shell.h"
@@ -268,6 +270,14 @@ private:
     bool remote_of(const Item& item, RemoteVia* via, std::wstring* host) const;  // false: not a remote result
     const RemoteDevice* remote_device(const std::wstring& host) const;
     bool remote_query(const std::wstring& query, std::vector<Hit>& hits);  // "ip 50", "tw", "rdp ofis", "192.168.1.50"
+    // Whether the listed computers answer (remote.show_state): asked on threads a moment after the list
+    // of "ip" appears, shown as a tag of the row.
+    void check_listed_hosts();
+    void on_host_checked(const std::wstring& host, const HostState& state);
+    const HostState* host_state(const std::wstring& host) const;  // nullptr: not known (any more)
+    static RowTag remote_tag(RemoteVia via, const HostState& state);
+    std::wstring remote_footer(const Item& item) const;  // why Enter may not get through, else the subtitle
+    void add_remote_preview(const Item& item, Preview& pv) const;  // address and state
     std::vector<Item> remote_actions(const Item& item) const;
     bool run_remote_action(const Item& item, const std::wstring& action);
     void connect_remote(const Item& item);
@@ -276,6 +286,7 @@ private:
     void open_remote_folder(const std::wstring& host);
     void connect_teamviewer(const std::wstring& host, TeamViewerMode mode);
     void connect_rdp(const std::wstring& host, bool full_screen);
+    void offer_teamviewer_password(const std::wstring& host);
     void ask_teamviewer_password(const std::wstring& host, const std::wstring& name);
     void before_show();  // refreshes what may have changed while the window was closed
 
@@ -421,7 +432,7 @@ private:
     uint64_t index_hash_ = 0;          // settings the current file index was built for
     size_t index_roots_ = 0, watched_roots_ = 0;
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
-    enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8 };
+    enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics
     size_t query_next_ = 0;
     std::atomic<ULONGLONG> warm_ms_{0};  // written by the warm thread
@@ -463,6 +474,14 @@ private:
     std::vector<RemoteDevice> remote_;      // remote.devices
     std::wstring teamviewer_exe_;           // from the registry; may not exist
     std::vector<Item> remote_scoped_;       // "ip ..." / "tw ..." / "rdp ..." results (hits point here)
+    std::vector<std::wstring> remote_listed_;  // ... and their hosts, first rows only
+    struct HostCheck {
+        HostState state;
+        ULONGLONG at = 0;  // GetTickCount64() of the answer, 0: none yet
+        bool running = false;
+    };
+    std::unordered_map<std::wstring, HostCheck> host_checks_;
+    std::set<std::wstring> password_offered_;  // hosts whose "Save password" card was shown
     std::unique_ptr<WindowsSpell> spell_;
     SpellSession spell_session_;
     SpellWindow spell_window_;

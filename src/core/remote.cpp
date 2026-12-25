@@ -60,6 +60,8 @@ std::wstring join(const std::vector<std::wstring>& parts, size_t n) {
     return out;
 }
 
+}  // namespace
+
 bool is_computer_name(std::wstring_view s) {
     if (s.empty() || s.size() > 253) return false;
     bool letter = false;
@@ -70,8 +72,6 @@ bool is_computer_name(std::wstring_view s) {
     }
     return letter;
 }
-
-}  // namespace
 
 std::wstring normalize_lan_prefix(std::wstring_view text) {
     std::wstring_view t = trim(text);
@@ -147,9 +147,12 @@ std::vector<RemoteDevice> parse_remote_devices(const Value::Objects& objects, co
     return out;
 }
 
-std::wstring teamviewer_args(const std::wstring& host, TeamViewerMode mode, const std::wstring& password) {
+std::wstring teamviewer_args(const std::wstring& host, TeamViewerMode mode, const std::wstring& password, bool base64) {
     std::wstring args = L"-i " + quote(host);
-    if (!password.empty()) args += L" --Password " + quote(password);
+    if (!password.empty()) {
+        if (base64 || password.front() == L'-') args += L" --PasswordB64 " + widen(kamil::base64(narrow(password)));
+        else args += L" --Password " + quote(password);
+    }
     if (mode == TeamViewerMode::FileTransfer) args += L" -m fileTransfer";
     return args;
 }
@@ -162,6 +165,8 @@ std::wstring rdp_args(const std::wstring& host, bool full_screen) {
 
 std::wstring remote_share_path(const std::wstring& host) { return L"\\\\" + host; }
 
-std::wstring teamviewer_credential_name(const std::wstring& host) { return L"Kamil:TeamViewer:" + host; }
+std::wstring teamviewer_credential_name(const std::wstring& host) {
+    return host.empty() ? std::wstring(L"Kamil:TeamViewer") : L"Kamil:TeamViewer:" + host;
+}
 
 }  // namespace kamil

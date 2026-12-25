@@ -1,7 +1,8 @@
 // Remote connections (settings: remote): TeamViewer, Windows Remote Desktop and the shared folders
 // (\\host in Explorer) by IP address or computer name, offline in the LAN. "ip" / "tw" / "rdp" list the
 // devices, "ip 50" completes the address from remote.lan. Enter uses the way used last for that host.
-// TeamViewer passwords live in the Windows Credential Manager only.
+// TeamViewer passwords live in the Windows Credential Manager only. The rows of "ip" also say whether the
+// computer answers (platform/net_probe.h, on threads of their own).
 
 #include <windows.h>
 #include <wincred.h>
@@ -31,6 +32,10 @@ constexpr wchar_t kGlyphLock = 0xE72E;           // MDL2 Lock
 constexpr wchar_t kGlyphDelete = 0xE74D;         // MDL2 Delete
 constexpr wchar_t kGlyphFiles = 0xE8B7;          // MDL2 Folder
 constexpr wchar_t kGlyphFullScreen = 0xE740;     // MDL2 FullScreen
+constexpr UINT kCheckDelayMs = 350;              // after the last key: "ip 5" on the way to "ip 50" is not asked
+constexpr ULONGLONG kCheckFreshMs = 20'000;      // asked again when older
+constexpr ULONGLONG kCheckShownMs = 60'000;      // not shown when older
+constexpr size_t kChecksAtOnce = 16;             // rows of one list that are asked
 
 std::wstring find_teamviewer_exe() {
     for (const DWORD view : {DWORD(RRF_SUBKEY_WOW6464KEY), DWORD(RRF_SUBKEY_WOW6432KEY)}) {
@@ -80,7 +85,22 @@ void set_way_icon(Item& it, RemoteVia via, const std::wstring& teamviewer_exe) {
     }
 }
 
-// The saved TeamViewer password of a host; empty when there is none.
+bool way_open(const HostState& s, RemoteVia via) {
+    return via == RemoteVia::Rdp ? s.rdp : via == RemoteVia::Folder ? s.folders : s.teamviewer;
+}
+
+// Why connecting may not work, for the footer; empty when that way is open.
+std::wstring way_problem(const HostState& s, RemoteVia via) {
+    if (way_open(s, via)) return {};
+    if (!s.up) return loc(L"No answer: switched off, asleep or in another network?", L"Yanıt yok: kapalı, uykuda ya da başka bir ağda olabilir");
+    if (via == RemoteVia::Rdp) return loc(L"Remote Desktop does not answer: is it switched on there?", L"Uzak Masaüstü yanıt vermiyor: orada açık mı?");
+    if (via == RemoteVia::Folder) return loc(L"File sharing does not answer: is it switched on there?", L"Dosya paylaşımı yanıt vermiyor: orada açık mı?");
+    return loc(L"TeamViewer does not answer: running there, LAN connections accepted?",
+               L"TeamViewer yanıt vermiyor: çalışıyor mu, gelen LAN bağlantıları açık mı?");
+}
+
+// The TeamViewer password saved for a host (empty host: the one for every host without its own);
+// empty when there is none.
 std::wstring read_password(const std::wstring& host) {
     PCREDENTIALW cred = nullptr;
     if (!CredReadW(teamviewer_credential_name(host).c_str(), CRED_TYPE_GENERIC, 0, &cred)) return {};
@@ -164,6 +184,58 @@ const RemoteDevice* App::remote_device(const std::wstring& host) const {
     return nullptr;
 }
 
+const HostState* App::host_state(const std::wstring& host) const {
+    const auto it = host_checks_.find(host);
+    if (it == host_checks_.end() || !it->second.at || GetTickCount64() - it->second.at > kCheckShownMs) return nullptr;
+    return &it->second.state;
+}
+
+RowTag App::remote_tag(RemoteVia via, const HostState& state) {
+    if (way_open(state, via)) return {loc(L"● online", L"● açık"), RowTag::Tone::Green};
+    if (state.up) return {loc(L"○ not answering", L"○ yanıt vermiyor"), RowTag::Tone::Orange};
+    return {loc(L"○ unreachable", L"○ ulaşılamıyor"), RowTag::Tone::Normal};
+}
+
+std::wstring App::remote_footer(const Item& item) const {
+    RemoteVia via;
+    std::wstring host;
+    if (!remote_of(item, &via, &host)) return item.subtitle;
+    const HostState* state = host_state(host);
+    const std::wstring problem = state ? way_problem(*state, via) : std::wstring();
+    return problem.empty() ? item.subtitle : problem;
+}
+
+void App::add_remote_preview(const Item& item, Preview& pv) const {
+    std::wstring host;
+    if (!remote_of(item, nullptr, &host)) return;
+    pv.meta.push_back({loc(L"Address", L"Adres"), host});
+    const HostState* state = host_state(host);
+    if (!state) return;
+    for (const RemoteVia w : {RemoteVia::TeamViewer, RemoteVia::Rdp, RemoteVia::Folder}) {
+        const bool open = way_open(*state, w);
+        pv.meta.push_back({way_name(w), open ? loc(L"online", L"açık") : loc(L"not answering", L"yanıt vermiyor"),
+                           open ? RowTag::Tone::Green : RowTag::Tone::Normal});
+    }
+}
+
+void App::check_listed_hosts() {
+    KillTimer(hwnd_, kTimerRemoteCheck);
+    if (!launcher_.visible() || !store_.current()->get_bool(keys::kRemoteShowState)) return;
+    const ULONGLONG now = GetTickCount64();
+    for (const auto& host : remote_listed_) {
+        HostCheck& c = host_checks_[host];
+        if (c.running || (c.at && now - c.at < kCheckFreshMs)) continue;
+        c.running = true;
+        const HWND hwnd = hwnd_;
+        std::thread([hwnd, host] { post_owned(hwnd, WM_KAMIL_HOST_CHECKED, new std::pair<std::wstring, HostState>(host, probe_host(host))); }).detach();
+    }
+}
+
+void App::on_host_checked(const std::wstring& host, const HostState& state) {
+    host_checks_[host] = HostCheck{state, GetTickCount64(), false};
+    if (launcher_.visible()) launcher_.refresh_footer();  // redraws the rows too
+}
+
 bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
     // "ip 50": the way used last; "tw 50" / "rdp 50": that way; a whole IP address alone: like "ip".
     std::optional<RemoteVia> forced;
@@ -178,10 +250,10 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
         rest = std::wstring(trim(std::wstring_view(query)));
     }
     const std::vector<std::wstring> addresses = expand_remote_address(*rest, remote_lan_);
-    if (remote_.empty() && addresses.empty()) return false;  // the prefix means nothing else here
+    if (remote_.empty() && remote_lan_.empty() && addresses.empty()) return false;  // not used: "ip ..." is an ordinary search
 
     remote_scoped_.clear();
-    remote_scoped_.reserve(remote_.size() + addresses.size());  // hits point into it
+    remote_scoped_.reserve(remote_.size() + addresses.size() + 1);  // hits point into it
     const FuzzyMatcher matcher(*rest);
     std::vector<Hit> found;
     for (const auto& d : remote_) {
@@ -196,12 +268,17 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
         }
         found.push_back(std::move(h));
     }
-    // Addresses that are not saved devices can be opened as well.
+    // Addresses that are not saved devices can be opened as well, and a computer name no device goes by.
     int order = 0;  // in remote.lan order
     for (const auto& a : addresses) {
         if (remote_device(a)) continue;
         remote_scoped_.push_back(make_remote_item(a, a, forced, false));
         found.push_back(Hit{&remote_scoped_.back(), 500'000 - order++, {}});
+    }
+    if (found.empty() && is_computer_name(*rest)) {
+        const std::wstring name = fold(*rest);  // Windows ignores the case of computer names
+        remote_scoped_.push_back(make_remote_item(name, name, forced, false));
+        found.push_back(Hit{&remote_scoped_.back(), 0, {}});
     }
     const int64_t now = search_options_.now_unix;
     std::stable_sort(found.begin(), found.end(), [&](const Hit& a, const Hit& b) {
@@ -210,6 +287,13 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
         if (ua != ub) return ua > ub;
         return a.item->title_folded < b.item->title_folded;
     });
+    remote_listed_.clear();
+    for (const Hit& h : found) {
+        if (remote_listed_.size() == kChecksAtOnce) break;
+        std::wstring host;
+        if (remote_of(*h.item, nullptr, &host)) remote_listed_.push_back(std::move(host));
+    }
+    if (!remote_listed_.empty()) SetTimer(hwnd_, kTimerRemoteCheck, kCheckDelayMs, nullptr);
     hits = std::move(found);
     return true;
 }
@@ -219,37 +303,46 @@ std::vector<Item> App::remote_actions(const Item& item) const {
     RemoteVia via;
     std::wstring host;
     if (!remote_of(item, &via, &host)) return list;
-    const bool saved = remote_device(host) != nullptr;
-    const bool pw = saved && has_password(host);
-    // The three ways, the one Enter uses first.
+    const bool own = has_password(host), shared = has_password({});
+    const HostState* state = host_state(host);
+    // The three ways, the one Enter uses first. The panel is narrow: the state in place of the address.
     auto way_action = [&](RemoteVia w) {
+        const std::wstring where = !state || !state->up ? (w == RemoteVia::Folder ? remote_share_path(host) : host)
+                                   : way_open(*state, w) ? std::wstring(loc(L"online", L"açık"))
+                                                         : std::wstring(loc(L"not answering", L"yanıt vermiyor"));
         Item a;
         if (w == RemoteVia::TeamViewer)
-            a = make_action(L"remote-tv", loc(L"TeamViewer", L"TeamViewer"), {}, 0,
-                            pw ? fmt(loc(L"{}  ·  password saved", L"{}  ·  şifre kayıtlı"), host)
-                               : fmt(loc(L"{}  ·  TeamViewer asks for the password", L"{}  ·  şifreyi TeamViewer sorar"), host));
+            a = make_action(L"remote-tv", L"TeamViewer", {}, 0,
+                            fmt(own      ? loc(L"{}  ·  password saved", L"{}  ·  şifre kayıtlı")
+                                : shared ? loc(L"{}  ·  shared password saved", L"{}  ·  ortak şifre kayıtlı")
+                                         : loc(L"{}  ·  asks for the password", L"{}  ·  şifre sorar"),
+                                where));
         else if (w == RemoteVia::Rdp)
             a = make_action(L"remote-rdp", loc(L"Remote Desktop", L"Uzak Masaüstü"), {}, 0,
-                            fmt(loc(L"{}  ·  'Remember me' keeps the password", L"{}  ·  şifreyi 'Beni hatırla' saklar"), host));
+                            fmt(loc(L"{}  ·  'Remember me' keeps the password", L"{}  ·  şifreyi 'Beni hatırla' saklar"), where));
         else
-            a = make_action(L"remote-folder", loc(L"Shared folders", L"Paylaşılan klasörler"), {}, 0,
-                            fmt(loc(L"{}  ·  in Explorer", L"{}  ·  Gezgin'de"), remote_share_path(host)));
+            a = make_action(L"remote-folder", loc(L"Shared folders", L"Paylaşılan klasörler"), {}, 0, fmt(loc(L"{}  ·  in Explorer", L"{}  ·  Gezgin'de"), where));
         set_way_icon(a, w, teamviewer_exe_);
-        if (w == via) a.subtitle += loc(L"  ·  Enter", L"  ·  Enter");
+        if (w == via) a.subtitle += L"  ·  Enter";
         return a;
     };
+    const Item save = own ? make_action(L"remote-save-pw", loc(L"Change TeamViewer password…", L"TeamViewer şifresini değiştir…"), {}, kGlyphLock)
+                          : make_action(L"remote-save-pw", loc(L"Save TeamViewer password…", L"TeamViewer şifresini kaydet…"), {}, kGlyphLock,
+                                        shared ? loc(L"only this address", L"yalnız bu adres") : loc(L"so it stops asking", L"artık sormasın"));
     list.push_back(way_action(via));
     for (const RemoteVia w : {RemoteVia::TeamViewer, RemoteVia::Rdp, RemoteVia::Folder})
         if (w != via) list.push_back(way_action(w));
+    if (!own && !shared) list.push_back(save);  // near the top while TeamViewer still asks
     list.push_back(make_action(L"remote-rdp-full", loc(L"Remote Desktop, full screen", L"Uzak Masaüstü, tam ekran"), {}, kGlyphFullScreen, host));
     list.push_back(make_action(L"remote-files", loc(L"TeamViewer file transfer", L"TeamViewer dosya aktarımı"), {}, kGlyphFiles, host));
     list.push_back(make_action(L"remote-copy", loc(L"Copy address", L"Adresi kopyala"), {}, kGlyphCopy, host));
-    if (saved) {
-        list.push_back(make_action(L"remote-save-pw", pw ? loc(L"Change TeamViewer password…", L"TeamViewer şifresini değiştir…")
-                                                         : loc(L"Save TeamViewer password…", L"TeamViewer şifresini kaydet…"),
-                                   {}, kGlyphLock, loc(L"Kept in the Windows Credential Manager", L"Windows Kimlik Bilgisi Yöneticisi'nde saklanır")));
-        if (pw) list.push_back(make_action(L"remote-delete-pw", loc(L"Delete saved TeamViewer password", L"Kayıtlı TeamViewer şifresini sil"), {}, kGlyphDelete));
-    }
+    if (own || shared) list.push_back(save);
+    // The shared password: for every address that has none of its own.
+    list.push_back(make_action(L"remote-save-pw-all", shared ? loc(L"Change the shared TeamViewer password…", L"Ortak TeamViewer şifresini değiştir…")
+                                                             : loc(L"One TeamViewer password for all addresses…", L"Tüm adreslere tek TeamViewer şifresi…"),
+                               {}, kGlyphLock));
+    if (own) list.push_back(make_action(L"remote-delete-pw", loc(L"Delete saved TeamViewer password", L"Kayıtlı TeamViewer şifresini sil"), {}, kGlyphDelete));
+    if (shared) list.push_back(make_action(L"remote-delete-pw-all", loc(L"Delete the shared TeamViewer password", L"Ortak TeamViewer şifresini sil"), {}, kGlyphDelete));
     return list;
 }
 
@@ -280,10 +373,15 @@ bool App::run_remote_action(const Item& item, const std::wstring& action) {
         // press, so the dialog may still take the foreground.
         launcher_.hide();
         ask_teamviewer_password(host, name);
-    } else if (action == L"remote-delete-pw") {
+    } else if (action == L"remote-save-pw-all") {
         launcher_.hide();
-        if (CredDeleteW(teamviewer_credential_name(host).c_str(), CRED_TYPE_GENERIC, 0))
-            notify(name, loc(L"The saved TeamViewer password was deleted.", L"Kayıtlı TeamViewer şifresi silindi."), Tray::Balloon::Info);
+        ask_teamviewer_password({}, L"TeamViewer");
+    } else if (action == L"remote-delete-pw" || action == L"remote-delete-pw-all") {
+        launcher_.hide();
+        const bool all = action == L"remote-delete-pw-all";
+        if (CredDeleteW(teamviewer_credential_name(all ? std::wstring() : host).c_str(), CRED_TYPE_GENERIC, 0))
+            notify(all ? std::wstring(L"TeamViewer") : name, loc(L"The saved TeamViewer password was deleted.", L"Kayıtlı TeamViewer şifresi silindi."),
+                   Tray::Balloon::Info);
     }
     return true;
 }
@@ -332,10 +430,10 @@ void App::open_remote_folder(const std::wstring& host) {
 
 void App::connect_teamviewer(const std::wstring& host, TeamViewerMode mode) {
     const std::wstring exe = teamviewer_exe_;
+    const bool base64 = store_.current()->get_bool(keys::kRemoteTeamViewerBase64);
     HWND hwnd = hwnd_;
-    log_line(L"[remote] TeamViewer " + host + (mode == TeamViewerMode::FileTransfer ? L" (file transfer)" : L"") + L" with " + exe);
     // The credential read and the process start stay off the UI thread.
-    executor_->post([exe, host, mode, hwnd] {
+    executor_->post([exe, host, mode, base64, hwnd] {
         std::error_code ec;
         if (exe.empty() || !std::filesystem::exists(exe, ec)) {
             post_note(hwnd, Notification::Level::Warning, L"TeamViewer",
@@ -343,7 +441,14 @@ void App::connect_teamviewer(const std::wstring& host, TeamViewerMode mode) {
             return;
         }
         std::wstring password = read_password(host);
-        std::wstring args = teamviewer_args(host, mode, password);
+        const bool own = !password.empty();
+        if (!own) password = read_password({});
+        const bool known = !password.empty();
+        // Says which password was used, never the password.
+        log_line(L"[remote] TeamViewer " + host + (mode == TeamViewerMode::FileTransfer ? L" (file transfer)" : L"") +
+                 (own ? L", its saved password" : known ? L", the password for all addresses" : L", no saved password") +
+                 (known && base64 ? L" (Base64)" : L"") + L", with " + exe);
+        std::wstring args = teamviewer_args(host, mode, password, base64);
         std::wstring error;
         auto p = launch_process(exe, args, std::filesystem::path(exe).parent_path().wstring(), {}, false, &error);
         SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
@@ -354,7 +459,24 @@ void App::connect_teamviewer(const std::wstring& host, TeamViewerMode mode) {
         }
         CloseHandle(p->thread);
         CloseHandle(p->process);
+        if (!known) post_owned(hwnd, WM_KAMIL_ASK_PASSWORD, new std::wstring(host));
     });
+}
+
+// TeamViewer is asking for a password Kamil does not have: offers to keep it, once for each host
+// while Kamil runs.
+void App::offer_teamviewer_password(const std::wstring& host) {
+    if (!password_offered_.insert(host).second) return;
+    const RemoteDevice* d = remote_device(host);
+    const std::wstring name = d ? d->name : host;
+    ToastSpec spec;
+    spec.title = name;
+    spec.text = loc(L"TeamViewer asks for the password every time. If Kamil keeps the other computer's personal password, it connects without asking.",
+                    L"TeamViewer şifreyi her seferinde sorar. Karşı bilgisayarın kişisel şifresini Kamil'e kaydedersen sormadan bağlanır.");
+    if (!kamil_notifications()) spec.text += loc(L" (Ctrl+K → Save TeamViewer password…)", L" (Ctrl+K → TeamViewer şifresini kaydet…)");
+    spec.seconds = 20;  // TeamViewer's own window comes first
+    spec.buttons.push_back({loc(L"Save password…", L"Şifreyi kaydet…"), [this, host, name] { ask_teamviewer_password(host, name); }});
+    notify(std::move(spec));
 }
 
 void App::connect_rdp(const std::wstring& host, bool full_screen) {
@@ -373,19 +495,26 @@ void App::connect_rdp(const std::wstring& host, bool full_screen) {
     });
 }
 
+// `host` empty: the password for every address that has none of its own.
 void App::ask_teamviewer_password(const std::wstring& host, const std::wstring& name) {
     HWND hwnd = hwnd_;
     // The Windows dialog waits for the user: on its own thread so Kamil keeps running.
     std::thread([host, name, hwnd] {
-        const std::wstring message = fmt(loc(L"TeamViewer password for {} ({}). Kamil keeps it in the Windows Credential Manager.",
-                                             L"{} ({}) için TeamViewer şifresi. Kamil bunu Windows Kimlik Bilgisi Yöneticisi'nde saklar."),
-                                         name, host);
+        const std::wstring message =
+            (host.empty()   ? std::wstring(loc(L"TeamViewer password for every address without one of its own.",
+                                               L"Kendi şifresi kayıtlı olmayan bütün adresler için TeamViewer şifresi."))
+             : name == host ? fmt(loc(L"TeamViewer password of {}.", L"{} için TeamViewer şifresi."), host)
+                            : fmt(loc(L"TeamViewer password of {} ({}).", L"{} ({}) için TeamViewer şifresi."), name, host)) +
+            loc(L" Use the personal password, set on that computer in TeamViewer → Options → Security: the random one shown in its window changes "
+                L"every time. Kept in the Windows Credential Manager.",
+                L" O bilgisayarda TeamViewer → Seçenekler → Güvenlik'te belirlenen kişisel şifreyi yaz: penceresinde görünen rastgele şifre her "
+                L"seferinde değişir. Windows Kimlik Bilgisi Yöneticisi'nde saklanır.");
         CREDUI_INFOW ui{};
         ui.cbSize = sizeof(ui);
         ui.pszCaptionText = L"Kamil · TeamViewer";
         ui.pszMessageText = message.c_str();
         // The user name field shows the host; only the password matters.
-        std::wstring user = host;
+        std::wstring user = host.empty() ? std::wstring(L"TeamViewer") : host;
         DWORD in_size = 0;
         CredPackAuthenticationBufferW(0, user.data(), const_cast<wchar_t*>(L""), nullptr, &in_size);
         std::vector<BYTE> in(in_size);
@@ -410,11 +539,11 @@ void App::ask_teamviewer_password(const std::wstring& host, const std::wstring& 
             return;
         }
         const std::wstring target = teamviewer_credential_name(host);
-        const std::wstring comment = L"Kamil: TeamViewer " + name;
+        const std::wstring comment = host.empty() ? std::wstring(L"Kamil: TeamViewer") : L"Kamil: TeamViewer " + name;
         CREDENTIALW c{};
         c.Type = CRED_TYPE_GENERIC;
         c.TargetName = const_cast<wchar_t*>(target.c_str());
-        c.UserName = const_cast<wchar_t*>(host.c_str());
+        c.UserName = user.data();
         c.Comment = const_cast<wchar_t*>(comment.c_str());
         c.CredentialBlob = reinterpret_cast<BYTE*>(pw);
         c.CredentialBlobSize = static_cast<DWORD>(len * sizeof(wchar_t));
@@ -423,7 +552,8 @@ void App::ask_teamviewer_password(const std::wstring& host, const std::wstring& 
         SecureZeroMemory(pw, sizeof(pw));
         if (written)
             post_note(hwnd, Notification::Level::Info, name,
-                      loc(L"Password saved. TeamViewer now connects without asking.", L"Şifre kaydedildi. TeamViewer artık sormadan bağlanır."));
+                      loc(L"Password saved. If TeamViewer still asks, it is not that computer's personal password.",
+                          L"Şifre kaydedildi. TeamViewer yine sorarsa bu, o bilgisayarın kişisel şifresi değildir."));
         else
             post_note(hwnd, Notification::Level::Warning, name, loc(L"The password could not be saved.", L"Şifre kaydedilemedi."));
     }).detach();

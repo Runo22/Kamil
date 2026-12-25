@@ -38,10 +38,26 @@ TEST(remote_command_line) {
     CHECK_EQ(teamviewer_args(L"10.0.0.7", TeamViewerMode::FileTransfer, L"abc"),
              std::wstring(L"-i 10.0.0.7 --Password abc -m fileTransfer"));
     CHECK_EQ(teamviewer_args(L"1", TeamViewerMode::Control, L"a b\"c"), std::wstring(L"-i 1 --Password \"a b\\\"c\""));
+    // As Base64 when asked for, and always for a password that would be read as an option.
+    CHECK_EQ(teamviewer_args(L"10.0.0.7", TeamViewerMode::Control, L"a b\"c", true), std::wstring(L"-i 10.0.0.7 --PasswordB64 YSBiImM="));
+    CHECK_EQ(teamviewer_args(L"10.0.0.7", TeamViewerMode::FileTransfer, L"-gizli\u015f"),
+             std::wstring(L"-i 10.0.0.7 --PasswordB64 LWdpemxpxZ8= -m fileTransfer"));
+    CHECK_EQ(teamviewer_args(L"10.0.0.7", TeamViewerMode::Control, L"", true), std::wstring(L"-i 10.0.0.7"));
     CHECK_EQ(rdp_args(L"buildpc", false), std::wstring(L"/v:buildpc"));
     CHECK_EQ(rdp_args(L"192.168.1.5", true), std::wstring(L"/v:192.168.1.5 /f"));
     CHECK_EQ(remote_share_path(L"192.168.1.20"), std::wstring(L"\\\\192.168.1.20"));
     CHECK_EQ(teamviewer_credential_name(L"192.168.1.50"), std::wstring(L"Kamil:TeamViewer:192.168.1.50"));
+    CHECK_EQ(teamviewer_credential_name(L""), std::wstring(L"Kamil:TeamViewer"));  // for every other host
+}
+
+TEST(remote_computer_name) {
+    CHECK(is_computer_name(L"buildpc"));
+    CHECK(is_computer_name(L"nas-2.local"));
+    CHECK(is_computer_name(L"3dprinter"));
+    CHECK(!is_computer_name(L"192.168.1"));  // digits only: an address being typed
+    CHECK(!is_computer_name(L"build pc"));
+    CHECK(!is_computer_name(L"a/b"));
+    CHECK(!is_computer_name(L""));
 }
 
 TEST(remote_settings) {

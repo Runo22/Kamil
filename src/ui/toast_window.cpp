@@ -177,7 +177,7 @@ void Toasts::show(ToastSpec spec) {
     auto card = std::make_unique<Card>();
     card->owner = this;
     card->spec = std::move(spec);
-    card->left_ms = static_cast<int>(lifetime_ms(card->spec.level));
+    card->left_ms = card->spec.seconds > 0 ? card->spec.seconds * 1000 : static_cast<int>(lifetime_ms(card->spec.level));
     card->hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED, kToastClass, card->spec.title.c_str(), WS_POPUP, 0, 0, 10,
                                  10, nullptr, nullptr, instance_, card.get());
     if (!card->hwnd) return;

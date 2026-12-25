@@ -34,6 +34,7 @@ std::wstring_view trim(std::wstring_view s) noexcept;
 std::string_view trim(std::string_view s) noexcept;
 bool iequals_ascii(std::string_view a, std::string_view b) noexcept;
 std::string to_lower_ascii(std::string_view s);
+std::string base64(std::string_view bytes);  // with '=' padding, no line breaks
 
 // The first lines of a file for the preview pane, from its first bytes (`whole` when that was the
 // complete file). UTF-8 (BOM optional), UTF-16 LE with BOM, otherwise single-byte. nullopt for
