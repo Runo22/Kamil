@@ -113,7 +113,25 @@ TEST(git_find_repos_and_worktree) {
     repos = find_repos({root}, opt);
     CHECK(has(root / "plain"));
     CHECK(!has(root / "plain" / "src"));
+    // A build folder beside its sources: what FetchContent put there is no project.
+    fs::create_directories(root / "plain-debug" / "_deps" / "gtest" / ".git");
+    std::ofstream(root / "plain-debug" / "CMakeCache.txt") << "CMAKE_BUILD_TYPE:STRING=Debug\n";
+    repos = find_repos({root}, opt);
+    CHECK(has(root / "plain") && !has(root / "plain-debug" / "_deps" / "gtest"));
     fs::remove_all(root);
+}
+
+TEST(git_repo_scan_reaches) {
+    RepoScanOptions opt;
+    opt.max_depth = 2;
+    opt.exclude = {L"node_modules", L"build*"};
+    const std::vector<fs::path> roots{L"C:\\src\\", L"D:/GitHub"};
+    CHECK(repo_scan_reaches(L"C:\\src\\new", roots, opt) && repo_scan_reaches(L"c:\\SRC\\group\\new", roots, opt));
+    CHECK(repo_scan_reaches(L"C:\\src", roots, opt) && repo_scan_reaches(L"D:\\GitHub\\Sensor", roots, opt));
+    CHECK(!repo_scan_reaches(L"C:\\src\\a\\b\\c", roots, opt));  // deeper than projects are looked for
+    CHECK(!repo_scan_reaches(L"C:\\src\\node_modules\\x", roots, opt) && !repo_scan_reaches(L"C:\\src\\Build-1", roots, opt));
+    CHECK(!repo_scan_reaches(L"C:\\src\\.vs", roots, opt) && !repo_scan_reaches(L"C:\\src2\\x", roots, opt) && !repo_scan_reaches(L"E:\\x", roots, opt));
+    CHECK(repo_scan_reaches(L"C:\\any", {fs::path(L"C:\\")}, opt));  // a whole drive
 }
 
 TEST(git_list_branches) {

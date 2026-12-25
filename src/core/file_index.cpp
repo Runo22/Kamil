@@ -31,10 +31,14 @@ bool matches_any(const std::vector<std::wstring>& globs, std::wstring_view folde
 // Hidden folders, temporary files and what Windows itself keeps in every folder. A file whose name starts
 // with a dot (.gitignore, .clang-format) is an ordinary one.
 bool always_skipped(std::wstring_view folded, bool is_dir) {
-    if (folded.empty() || folded[0] == L'$' || folded[0] == L'~' || folded == L"desktop.ini" || folded == L"thumbs.db") return true;
-    if (!is_dir || folded[0] != L'.') return false;
-    static constexpr std::wstring_view kWritten[] = {L".github", L".gitlab", L".gitea", L".vscode"};  // by hand: workflows, tasks.json
-    return std::find(std::begin(kWritten), std::end(kWritten), folded) == std::end(kWritten);
+    return folded.empty() || folded[0] == L'$' || folded[0] == L'~' || (is_dir && folded[0] == L'.') || folded == L"desktop.ini" ||
+           folded == L"thumbs.db";
+}
+
+// ... except these in a project, where they are written by hand: workflows, tasks.json. (The one in the user's
+// folder holds the extensions of VS Code.)
+bool project_dot_dir(std::wstring_view folded) {
+    return folded == L".github" || folded == L".gitlab" || folded == L".gitea" || folded == L".vscode";
 }
 
 // Left out below a build folder: thousands of files that only the compiler and the linker read.
@@ -140,39 +144,46 @@ FileIndex FileIndex::build(const std::vector<IndexRoot>& roots, const IndexOptio
         uint16_t root;
         size_t left;      // how many more levels are entered below it
         bool in_project;
+        bool top;         // the root itself: asked for by its path, whatever it holds
     };
     struct Child {
         fs::path path;
         std::wstring name, folded;
         bool is_dir;
     };
-    std::deque<Pending> normal, last;
-    for (size_t r = 0; r < roots.size(); ++r)
-        if (roots[r].max_depth) normal.push_back({roots[r].path, static_cast<uint16_t>(r), roots[r].max_depth - (roots[r].projects_only ? 0 : 1), false});
+    // One after the other: what does not fit any more is what was asked for least.
+    std::deque<Pending> folders, projects, last;
+    for (size_t r = 0; r < roots.size(); ++r) {
+        const IndexRoot& root = roots[r];
+        if (!root.max_depth) continue;
+        if (root.projects_only) projects.push_back({root.path, static_cast<uint16_t>(r), root.max_depth, false, true});
+        else folders.push_back({root.path, static_cast<uint16_t>(r), root.max_depth - 1, false, true});
+    }
     size_t last_entries = 0;
-    while (!normal.empty() || !last.empty()) {
+    while (!folders.empty() || !projects.empty() || !last.empty()) {
         if (cancel && cancel->load()) return index;
-        const bool in_last = normal.empty();
+        auto& queue = !folders.empty() ? folders : !projects.empty() ? projects : last;
+        const bool in_last = &queue == &last;
         if (index.entries_.size() >= opt.max_entries) {
             index.truncated_ = !in_last;
             return index;
         }
         if (in_last && last_entries >= opt.max_last) return index;
-        auto& queue = in_last ? last : normal;
         Pending cur = std::move(queue.front());
         queue.pop_front();
         const IndexRoot& root = roots[cur.root];
         // One search folder inside another: the inner one was here first (level by level). Only what its include
-        // patterns or its depth left out is new.
+        // patterns or its depth left out is new. On the way to the projects every folder counts.
         std::wstring path = cur.dir.wstring();
         const auto known = index.dir_id(path);
         const IndexRoot* first = known ? &roots[index.dir_info_[*known].root] : nullptr;
-        if (first && first->include.empty() && cur.left <= index.dir_info_[*known].left) continue;
+        if (first && first->include.empty() && cur.left <= index.dir_info_[*known].left && (cur.in_project || !root.projects_only)) continue;
 
         std::error_code ec;
         fs::directory_iterator it(cur.dir, fs::directory_options::skip_permission_denied, ec);
         if (ec) continue;
         std::vector<Child> children;
+        bool git = false, cmake = false, cmake_cache = false, msbuild = false, vcxproj = false;
         for (; it != fs::directory_iterator(); it.increment(ec)) {
             if (ec) break;
             Child c;
@@ -181,18 +192,37 @@ FileIndex FileIndex::build(const std::vector<IndexRoot>& roots, const IndexOptio
             c.folded = fold(c.name);
             std::error_code e2;
             c.is_dir = it->is_directory(e2) && !it->is_symlink(e2);
-            if (!cur.in_project && (c.folded == L".git" || (root.projects_only && !c.is_dir && (c.folded == L"cmakelists.txt" || c.folded == L"cmakepresets.json")))) {
-                cur.in_project = true;
-                cur.left = std::max(cur.left, opt.project_depth);  // source trees are deep
-            }
-            if (!always_skipped(c.folded, c.is_dir)) children.push_back(std::move(c));
+            git |= c.folded == L".git";
+            cmake |= !c.is_dir && c.folded == L"cmakelists.txt";
+            cmake_cache |= !c.is_dir && c.folded == L"cmakecache.txt";
+            msbuild |= c.folded.ends_with(L".tlog");
+            vcxproj |= !c.is_dir && c.folded.ends_with(L".vcxproj");
+            if (!always_skipped(c.folded, c.is_dir) || (c.is_dir && project_dot_dir(c.folded))) children.push_back(std::move(c));
         }
-        if (root.projects_only && !cur.in_project) {  // on the way to the projects
-            for (const Child& c : children)
-                if (c.is_dir && cur.left > 0 && !matches_any(opt.exclude_dirs, c.folded) && !matches_any(opt.last_dirs, c.folded))
-                    normal.push_back({c.path, cur.root, cur.left - 1, false});
+        // A build folder that last_dirs does not know by name. Not one that has the sources as well.
+        if (!in_last && !cur.top && !cmake && (cmake_cache || (msbuild && !vcxproj))) {
+            if (root.projects_only && !cur.in_project) continue;
+            const auto e = index.find_entry(path);  // the folder's own name was added before it was opened
+            if (!opt.last_dirs.empty()) {
+                if (e) index.entries_[*e].flags |= kLast;
+                last.push_back(std::move(cur));
+            } else if (e) {  // build outputs are not searched at all
+                index.entries_[*e].flags |= kRemoved;
+                ++index.removed_;
+            }
             continue;
         }
+        if (!cur.in_project && !in_last && (git || (cmake && root.projects_only))) {
+            cur.in_project = true;
+            cur.left = std::max(cur.left, opt.project_depth);  // source trees are deep
+        }
+        if (root.projects_only && !cur.in_project) {
+            for (const Child& c : children)
+                if (c.is_dir && cur.left > 0 && !always_skipped(c.folded, true) && !matches_any(opt.project_exclude, c.folded))
+                    projects.push_back({c.path, cur.root, cur.left - 1, false, false});
+            continue;
+        }
+        if (!cur.in_project) std::erase_if(children, [](const Child& c) { return c.is_dir && project_dot_dir(c.folded); });
 
         const uint32_t dir = known ? *known : index.add_dir(std::move(path), cur.root, in_last, cur.left);
         if (known) index.dir_info_[dir].left = static_cast<uint8_t>(std::max<size_t>(index.dir_info_[dir].left, std::min<size_t>(cur.left, 255)));
@@ -202,7 +232,7 @@ FileIndex FileIndex::build(const std::vector<IndexRoot>& roots, const IndexOptio
                 const auto last_dir = index.enters(c.folded, in_last);
                 if (!last_dir) continue;
                 if (!first) index.add(dir, c.name, true, root.bonus, *last_dir);
-                if (cur.left > 0) (*last_dir ? last : normal).push_back({c.path, cur.root, cur.left - 1, cur.in_project});
+                if (cur.left > 0) (*last_dir ? last : root.projects_only ? projects : folders).push_back({c.path, cur.root, cur.left - 1, cur.in_project, false});
             } else {
                 if (in_last && compiler_file(c.folded)) continue;
                 if (!root.include.empty() && !matches_any(root.include, c.folded)) continue;
@@ -545,17 +575,6 @@ bool FileIndex::is_last_dir(std::wstring_view path) const {
     return id && dir_info_[*id].last;
 }
 
-bool FileIndex::beside_projects(std::wstring_view path) const {
-    const auto [dir, name] = split_path(path);
-    if (dir_id(dir) || always_skipped(fold(name), true)) return false;
-    const std::wstring key = dir_key(path);
-    return std::any_of(roots_.begin(), roots_.end(), [&](const IndexRoot& r) {
-        const std::wstring root = dir_key(r.path.wstring());
-        return r.projects_only && key.size() > root.size() && is_below(key, root) &&
-               static_cast<size_t>(std::count(key.begin() + static_cast<std::ptrdiff_t>(root.size()), key.end(), L'\\')) <= r.max_depth;
-    });
-}
-
 bool FileIndex::under_root(std::wstring_view path) const {
     const std::wstring key = dir_key(path);
     return std::any_of(roots_.begin(), roots_.end(), [&](const IndexRoot& r) { return is_below(key, dir_key(r.path.wstring())); });
@@ -629,6 +648,8 @@ uint64_t FileIndex::config_hash(const std::vector<IndexRoot>& roots, const Index
     for (const auto& g : options.exclude_dirs) add_str(g);
     add_str(L"#");
     for (const auto& g : options.last_dirs) add_str(g);
+    add_str(L"#");
+    for (const auto& g : options.project_exclude) add_str(g);
     h = fnv(h, &options.max_entries, sizeof(options.max_entries));
     h = fnv(h, &options.max_last, sizeof(options.max_last));
     h = fnv(h, &options.project_depth, sizeof(options.project_depth));

@@ -25,16 +25,18 @@ struct IndexRoot {
     int bonus = 0;                      // folder priority (-100..100)
     size_t max_depth = 6;
     std::vector<std::wstring> include;  // folded globs for file names; empty = every file
-    // dev.project_roots: only what lies in a project (a folder with .git, CMakeLists.txt or CMakePresets.json);
-    // max_depth says how many levels down projects are looked for.
+    // dev.project_roots: only what lies in a project (a folder with .git or CMakeLists.txt); max_depth says how many
+    // levels down projects are looked for.
     bool projects_only = false;
 };
 
 struct IndexOptions {
     std::vector<std::wstring> exclude_dirs;  // folded globs matched against directory names: not entered
     // Build outputs ("out", "build"): entered after everything else and listed after everything else. They
-    // win over exclude_dirs. What only a compiler reads (.obj, CMakeFiles) is left out below them.
+    // win over exclude_dirs. What only a compiler reads (.obj, CMakeFiles) is left out below them. Those of any
+    // other name ("build-debug", "x64\\Debug") are known by what CMake and MSBuild leave in them.
     std::vector<std::wstring> last_dirs;
+    std::vector<std::wstring> project_exclude;  // not entered while looking for projects (dev.scan_exclude)
     size_t project_depth = 12;  // levels below the folder of a git repository, whatever its root's depth is
     size_t max_entries = 300'000;
     size_t max_last = 100'000;  // of these, below last_dirs
@@ -48,9 +50,9 @@ public:
     FileIndex(const FileIndex&) = delete;  // dir_keys_ points into dir_ids_
     FileIndex& operator=(const FileIndex&) = delete;
 
-    // Walks the roots level by level, all of them at the same time: when max_entries cuts it short, the
-    // deepest folders are missing and not a whole root. `cancel` may abort a long scan (the partial index is
-    // returned).
+    // Walks the roots level by level, all of them at the same time, the projects (projects_only) after the others
+    // and build outputs at the end: when max_entries cuts it short, the deepest folders are missing and not a whole
+    // root. `cancel` may abort a long scan (the partial index is returned).
     static FileIndex build(const std::vector<IndexRoot>& roots, const IndexOptions& options,
                            const std::atomic<bool>* cancel = nullptr);
 
@@ -75,9 +77,6 @@ public:
     bool is_indexed_dir(std::wstring_view path) const;
     // ... and it is a build output or below one (IndexOptions::last_dirs).
     bool is_last_dir(std::wstring_view path) const;
-    // A new entry of this path may be a project of its own: it lies beside the known ones, where projects are
-    // looked for (IndexRoot::projects_only), and only a scan can tell.
-    bool beside_projects(std::wstring_view path) const;
     // True when `path` lies under one of the roots (changes there are relevant at all).
     bool under_root(std::wstring_view path) const;
     // The entry of a full path (folded compare), if it is in the index: no disk access.

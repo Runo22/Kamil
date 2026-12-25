@@ -356,9 +356,10 @@ TEST(file_index_project_files) {
     // New files and folders in a project count at once, beside it they do not.
     CHECK(idx.add_folder(t.at("GitHub/Sensor/src/new")) && idx.add_file(t.at("GitHub/Sensor/src/new/adc.cpp")));
     CHECK(!idx.wants(t.at("GitHub/other.txt")) && !idx.add_folder(t.at("GitHub/Another")));
-    // ... but a folder there may be a new clone: worth a scan. Not one inside a project, far below or elsewhere.
-    CHECK(idx.beside_projects(t.at("GitHub/Another")) && idx.beside_projects(t.at("GitHub/a/b/c/d")));
-    CHECK(!idx.beside_projects(t.at("GitHub/Sensor/src/new2")) && !idx.beside_projects(t.at("GitHub/a/b/c/d/e")) && !idx.beside_projects(t.at("other")));
+    // Projects are looked for where the list of projects looks for them: dev.scan_exclude, not search.exclude_dirs.
+    opt.project_exclude = {L"tools"};
+    CHECK(found(FileIndex::build({projects}, opt), L"main.cpp").empty());
+    opt.project_exclude = {};
 
     // The same folder below a search folder of little depth (Documents\GitHub\Sensor): a repository is searched to its end,
     // each file is listed once, and everything beside it is found as before.
@@ -381,6 +382,80 @@ TEST(file_index_project_files) {
     CHECK_EQ(found(scripts, L"uart_dma").size(), 1u);
     CHECK_EQ(found(scripts, L"release.yml").size(), 1u);
     CHECK(found(scripts, L"holiday").empty());
+
+    // They never take the place of what search.folders asks for: with too many files it is the projects that are cut.
+    documents.include = {};
+    documents.path = t.root / "Documents";
+    documents.max_depth = 6;
+    t.touch("Documents/a/b/c/d/letter.txt");
+    for (int i = 0; i < 40; ++i) t.touch(fs::path("GitHub/Sensor/src") / ("driver" + std::to_string(i) + ".cpp"));
+    opt.max_entries = 20;
+    const FileIndex full = FileIndex::build({projects, documents}, opt);
+    CHECK(full.truncated());
+    CHECK_EQ(found(full, L"letter").size(), 1u);
+}
+
+TEST(file_index_dot_folders) {
+    const TempTree t("kamil_test_index_dot_folders");
+    t.touch(".vscode/extensions/cpptools/package.json");  // as in the user's folder
+    t.touch(".github/notes.md");
+    t.touch("app/.git/HEAD");
+    t.touch("app/.vscode/tasks.json");
+    t.touch("app/.vs/app/v17/state.json");
+    IndexRoot r;
+    r.path = t.root;
+    r.max_depth = 8;
+    const FileIndex idx = FileIndex::build({r}, {});
+    CHECK_EQ(found(idx, L"tasks.json").size(), 1u);
+    CHECK(found(idx, L"package.json").empty() && found(idx, L"notes").empty() && found(idx, L"state.json").empty() && found(idx, L"HEAD").empty());
+}
+
+TEST(file_index_build_folders_of_other_names) {
+    const TempTree t("kamil_test_index_build_names");
+    t.touch("app/CMakeLists.txt");
+    t.touch("app/src/sensor.cpp");
+    t.touch("app/build-debug/CMakeCache.txt");
+    t.touch("app/build-debug/sensor.exe");
+    t.touch("app/build-debug/CMakeFiles/sensor.dir/sensor.cpp.obj");
+    t.touch("app/build-debug/_deps/gtest-src/sensor_test.cc");
+    t.touch("plugin/plugin.vcxproj");
+    t.touch("plugin/sensor.def");
+    t.touch("plugin/x64/Debug/plugin.tlog/CL.read.1.tlog");
+    t.touch("plugin/x64/Debug/sensor.obj");
+    t.touch("plugin/x64/Debug/sensor.log");
+    t.touch("insource/CMakeLists.txt");  // configured in place: the sources are there as well
+    t.touch("insource/CMakeCache.txt");
+    t.touch("insource/sensor_main.cpp");
+    IndexRoot r;
+    r.path = t.root;
+    r.max_depth = 8;
+    IndexOptions opt;
+    opt.last_dirs = {L"build"};
+    FileIndex idx = FileIndex::build({r}, opt);
+    auto last = [&](const char* p) {
+        const auto e = idx.lookup(t.at(p));
+        return e && idx.is_last(*e);
+    };
+    CHECK(last("app/build-debug") && last("app/build-debug/sensor.exe") && last("app/build-debug/_deps/gtest-src/sensor_test.cc") && last("plugin/x64/Debug/sensor.log"));
+    CHECK(idx.lookup(t.at("app/src/sensor.cpp")) && !last("app/src/sensor.cpp") && !last("plugin/sensor.def"));
+    CHECK(idx.lookup(t.at("insource/sensor_main.cpp")) && !last("insource/sensor_main.cpp"));
+    CHECK(found(idx, L"sensor.obj").empty() && found(idx, L"sensor.cpp.obj").empty() && found(idx, L"CL.read").empty());
+    CHECK(!idx.wants(t.at("app/build-debug/new.obj")) && idx.wants(t.at("app/build-debug/new.exe")));  // while it is being built
+    // One that is a search folder itself is wanted.
+    IndexRoot asked;
+    asked.path = t.root / "app" / "build-debug";
+    asked.max_depth = 3;
+    const FileIndex direct = FileIndex::build({asked}, opt);
+    const auto exe = direct.lookup(t.at("app/build-debug/sensor.exe"));
+    CHECK(exe && !direct.is_last(*exe));
+    // Without last_dirs build outputs are not searched, these neither; and no trace of them is left.
+    opt.last_dirs = {};
+    const FileIndex none = FileIndex::build({r}, opt);
+    CHECK(!none.lookup(t.at("app/build-debug")) && !none.lookup(t.at("app/build-debug/sensor.exe")) && !none.lookup(t.at("plugin/x64/Debug/sensor.log")));
+    CHECK(none.lookup(t.at("app/src/sensor.cpp")));
+    FileIndex::Totals totals;
+    found(none, L"build", 10, FileIndex::Want::All, &totals);
+    CHECK_EQ(totals.folders, 0u);
 }
 
 TEST(file_index_live_changes) {

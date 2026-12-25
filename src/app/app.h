@@ -231,6 +231,7 @@ private:
     void add_file_hits(const std::wstring& query, TypeFilter filter, bool has_card, std::vector<Hit>& hits, TypeCounts& counts);
     std::wstring searched_places() const;
     void add_search_folder(const std::wstring& path);
+    bool projects_touched(const FsChange& change) const;
     void run_detached(std::wstring exe, std::wstring args, std::wstring dir, bool admin, std::wstring title, const wchar_t* verb = nullptr);
     std::wstring python_for(bool windowed) const;
     void run_script(const Item& item, bool admin);
@@ -454,7 +455,9 @@ private:
     std::shared_ptr<std::atomic<bool>> file_scan_;  // the running scan (nullptr: none); true: give it up
     bool file_scan_again_ = false;                  // something it may have missed: scan once more
     std::vector<FsChange> fs_during_scan_;          // changes since it started
-    bool projects_changed_ = false;                 // a folder came or went below dev.project_roots
+    std::vector<std::filesystem::path> project_roots_;  // dev.project_roots, as of the last scan_repos()
+    RepoScanOptions project_scan_;
+    bool projects_changed_ = false;  // a project came or went: look for them again
     ULONGLONG files_scanned_at_ = 0;
     ULONGLONG files_scan_ms_ = 0;      // duration of the last full scan
     uint64_t index_hash_ = 0;          // settings the current file index was built for

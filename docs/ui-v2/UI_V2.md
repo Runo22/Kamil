@@ -249,3 +249,8 @@ Kaybolan dosyaların nedenleri ve yapılanlar:
   öne gelir, sonra diğerleri; yoksa `test`, `main.cpp` listeyi doldurur. Klasörde `Ctrl+K` → *İçindeki dosyaları da ara*.
 - Sınırlar yeni değildi (2026-10'dan beri: 50 sonuç, 300.000 dosya); README'de artık tablo hâlinde. *Dosyalar* filtresi 500
   satıra kadar listeler.
+- Projeler aranınca build klasörleri de geldi. `build-debug` gibi adlar ve `x64\Debug` listede yoktu; artık içindekilerden
+  tanınıyor (`CMakeCache.txt`; `.tlog`), kaynakların yanında yapılandırılmış proje (`CMakeLists.txt` de orada) hariç. İndeks
+  sırası: `search.folders`, projeler, build çıktıları; sınır dolarsa sondakiler eksik kalır.
+- Yeni proje kontrolü önce adlara bakar (`repo_scan_reaches`), diske ancak gerçekten proje olabilecek bir klasör için: bir
+  `npm install` ya da build tarama başlatmaz.

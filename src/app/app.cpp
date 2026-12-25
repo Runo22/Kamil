@@ -539,7 +539,8 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
             search_options_.folder_boosts.push_back({normalize_folder(expand_env(widen(p->as_string()))), static_cast<int>(prio->as_int())});
     }
     if (initial || touched(keys::kSearchFolders) || touched(keys::kFolderPriority) || touched(keys::kExcludeDirs) || touched(keys::kLastDirs) ||
-        touched(keys::kMaxFiles) || touched(keys::kProjectFiles) || touched(keys::kProjectRoots) || touched(keys::kScanDepth))
+        touched(keys::kMaxFiles) || touched(keys::kProjectFiles) || touched(keys::kProjectRoots) || touched(keys::kScanDepth) ||
+        touched(keys::kScanExclude))
         scan_files();
     usage_.set_half_life_days(static_cast<double>(s.get_int(keys::kLearningHalfLife)) / 86'400'000.0);
 
@@ -1051,26 +1052,26 @@ void App::run_command(const std::wstring& id) {
 
 void App::scan_repos() {
     const auto s = store_.current();
-    std::vector<std::filesystem::path> roots;
+    project_roots_.clear();
     for (const auto& r : s->get_list(keys::kProjectRoots)) {
         const std::wstring raw = widen(r);
         std::wstring expanded(32768, L'\0');
         const DWORD n = ExpandEnvironmentStringsW(raw.c_str(), expanded.data(), static_cast<DWORD>(expanded.size()));
         expanded.resize(n > 0 && n <= expanded.size() ? n - 1 : 0);
-        roots.emplace_back(expanded.empty() ? raw : expanded);
+        project_roots_.emplace_back(expanded.empty() ? raw : expanded);
     }
-    RepoScanOptions opt;
-    opt.max_depth = static_cast<size_t>(s->get_int(keys::kScanDepth));
-    opt.include_cmake_roots = true;
-    for (const auto& g : s->get_list(keys::kScanExclude)) opt.exclude.push_back(fold(widen(g)));
-    if (roots.empty()) {
+    project_scan_ = {};
+    project_scan_.max_depth = static_cast<size_t>(s->get_int(keys::kScanDepth));
+    project_scan_.include_cmake_roots = true;
+    for (const auto& g : s->get_list(keys::kScanExclude)) project_scan_.exclude.push_back(fold(widen(g)));
+    if (project_roots_.empty()) {
         if (!repos_.empty()) {
             repos_.clear();
             rebuild_items();
         }
         return;
     }
-    repo_provider_.scan_async(std::move(roots), std::move(opt), hwnd_);
+    repo_provider_.scan_async(project_roots_, project_scan_, hwnd_);
 }
 
 std::wstring App::default_repo_action() const {

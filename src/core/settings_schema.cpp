@@ -195,9 +195,9 @@ Schema build() {
                      Value::List{"node_modules", "__pycache__", "venv", "out", "build", "bin", "obj", "packages", "dist"},
                      {"Skipped folders", "Aranmayacak klasörler"},
                      {"Folder names (patterns) not entered while indexing, except those that last_dirs has too; names starting with '.' "
-                      "are always skipped",
+                      "are always skipped, except .github and .vscode in a project",
                       "Dosya indekslenirken taranmayacak klasör adları (desen), last_dirs'te de olanlar dışında; '.' ile başlayanlar "
-                      "zaten atlanır"});
+                      "zaten atlanır (projelerdeki .github ve .vscode hariç)"});
         d.apply = Apply::Reindex;
         s.add(std::move(d));
     }
@@ -205,9 +205,11 @@ Schema build() {
         auto d = def(keys::kLastDirs, Kind::GlobList, Value::List{"out", "build", "bin", "obj", "dist", "cmake-build-*"},
                      {"Folders listed last", "En sonda çıkan klasörler"},
                      {"Folder names (patterns) whose files come after all other results: build outputs. They are searched although "
-                      "exclude_dirs has the same names; object files and CMakeFiles are left out. []: they are not searched at all",
+                      "exclude_dirs has the same names; object files and CMakeFiles are left out. Build folders of CMake and Visual "
+                      "Studio are recognised under any name. []: they are not searched at all",
                       "Dosyaları diğer bütün sonuçlardan sonra çıkan klasör adları (desen): build çıktıları. exclude_dirs'te de yazılı "
-                      "oldukları hâlde aranırlar; obj dosyaları ve CMakeFiles alınmaz. []: hiç aranmazlar"});
+                      "oldukları hâlde aranırlar; obj dosyaları ve CMakeFiles alınmaz. CMake ve Visual Studio'nun build klasörleri adı "
+                      "ne olursa olsun tanınır. []: hiç aranmazlar"});
         d.apply = Apply::Reindex;
         s.add(std::move(d));
     }

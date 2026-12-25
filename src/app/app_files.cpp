@@ -102,6 +102,7 @@ void App::scan_files() {
     IndexOptions opt;
     for (const auto& g : s->get_list(keys::kExcludeDirs)) opt.exclude_dirs.push_back(fold(widen(g)));
     for (const auto& g : s->get_list(keys::kLastDirs)) opt.last_dirs.push_back(fold(widen(g)));
+    for (const auto& g : s->get_list(keys::kScanExclude)) opt.project_exclude.push_back(fold(widen(g)));
     opt.max_entries = static_cast<size_t>(s->get_int(keys::kMaxFiles));
 
     const uint64_t hash = FileIndex::config_hash(roots, opt);
@@ -171,15 +172,32 @@ void App::apply_fs_change(const FsChange& c, bool replay, bool* changed, bool* r
     }
 }
 
+// Whether the list of projects may be out of date, and with it whose files are searched: a clone, a "git init", a first
+// CMakeLists.txt, a project (or the folder it is in) that was moved or deleted. Asked for every file a build writes:
+// names first.
+bool App::projects_touched(const FsChange& c) const {
+    if (c.type == FsChange::Type::Overflow) return true;  // nobody knows what was lost
+    if (c.type == FsChange::Type::Removed)
+        return std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return is_in_folder(r.path, c.path); });
+    const std::filesystem::path path(c.path);
+    const std::wstring name = path.filename().wstring();
+    const bool git = name == L".git", cmake = _wcsicmp(name.c_str(), L"CMakeLists.txt") == 0;
+    const std::wstring dir = git || cmake ? path.parent_path().wstring() : c.path;
+    if (!repo_scan_reaches(dir, project_roots_, project_scan_)) return false;
+    for (const auto& r : repos_) {
+        if (!is_in_folder(dir, r.path)) continue;
+        // Inside a project nothing is a project of its own; and a CMakeLists.txt that is saved again is nothing new.
+        if (dir.size() > r.path.size() || (git && r.git) || (cmake && r.cmake)) return false;
+    }
+    return git || cmake || is_folder(dir);
+}
+
 void App::on_fs_changes(const std::vector<FsChange>& changes) {
     for (const auto& c : changes) {  // a CMakeLists.txt / CMakePresets.json appeared, changed name or went away
         const std::wstring name = std::filesystem::path(c.path).filename().wstring();
         if (_wcsicmp(name.c_str(), L"CMakeLists.txt") == 0 || _wcsicmp(name.c_str(), L"CMakePresets.json") == 0)
             cmake_dirs_.erase(std::filesystem::path(c.path).parent_path().wstring());
-        // A clone, a "git init", a project that was deleted: the list of projects has changed, and their files.
-        const bool added = c.type == FsChange::Type::Added;
-        if (added ? name == L".git" || (file_index_ && file_index_->beside_projects(c.path) && is_folder(c.path))
-                  : std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return r.path == c.path; })) {
+        if (projects_touched(c)) {
             projects_changed_ = true;
             SetTimer(hwnd_, kTimerFileRescan, 2000, nullptr);
         }

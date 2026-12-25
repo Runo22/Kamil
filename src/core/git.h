@@ -77,7 +77,10 @@ struct RepoScanOptions {
 };
 
 // Finds git work trees (and optionally CMake project roots) below the roots. Does not descend into a found repository (nested
-// repositories and submodules are not listed separately).
+// repositories and submodules are not listed separately), nor into a CMake build folder (the sources FetchContent put there).
 std::vector<std::filesystem::path> find_repos(const std::vector<std::filesystem::path>& roots, const RepoScanOptions& opt);
+// Whether find_repos() looks at this folder at all: not deeper than it goes, nor below a name it skips. For a folder that
+// has just appeared; compares names only, without touching the disk.
+bool repo_scan_reaches(std::wstring_view dir, const std::vector<std::filesystem::path>& roots, const RepoScanOptions& opt);
 
 }  // namespace kamil

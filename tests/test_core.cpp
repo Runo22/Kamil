@@ -469,3 +469,10 @@ TEST(search_scoped_query) {
     CHECK(!scoped_query(L"cona", L"conan"));
     CHECK(!scoped_query(L"", L"conan"));
 }
+
+TEST(search_is_in_folder) {
+    CHECK(is_in_folder(L"C:\\src\\app\\main.cpp", L"C:\\src") && is_in_folder(L"c:\\SRC\\App", L"C:/src/app/") && is_in_folder(L"C:\\x", L"C:\\"));
+    CHECK(is_in_folder(L"C:\\src", L"C:\\src\\"));  // the folder itself
+    CHECK(!is_in_folder(L"C:\\src2\\app", L"C:\\src") && !is_in_folder(L"C:\\sr", L"C:\\src") && !is_in_folder(L"D:\\src\\app", L"C:\\src") && !is_in_folder(L"C:\\x", L""));
+    CHECK(is_in_folder(L"C:\\\u0130\u015f\\a.txt", L"c:\\i\u015f"));  // Turkish letters as in the names: İş = iş
+}

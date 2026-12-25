@@ -27,6 +27,8 @@ struct FolderBoost {
 
 // Normalizes a path for FolderBoost: folds case/diacritics, '/' -> '\\', strips trailing separators.
 std::wstring normalize_folder(std::wstring_view path);
+// Whether `path` is the folder or lies in it: any case, either slash. No allocation: asked for every file a build writes.
+bool is_in_folder(std::wstring_view path, std::wstring_view folder);
 int folder_bonus(std::wstring_view path_folded, const std::vector<FolderBoost>& boosts);
 
 // A set of item kinds (Ctrl+P: only files, only apps ...), one bit for each.

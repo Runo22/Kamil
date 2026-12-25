@@ -574,7 +574,7 @@ komutlar **Kamil Console** penceresinde sekme sekme toplanır. Açmak için: *Ka
 **Nereler aranır?** İki yer:
 
 1. **Projelerin** (`dev.project_roots`, ör. GitHub klasörün): listede gördüğün her projenin bütün kaynak dosyaları. Ayar
-   gerekmez; istemezsen `search.project_files: false`. Yeni klonlanan depo da kendiliğinden eklenir.
+   gerekmez; istemezsen `search.project_files: false`. Yeni klonlanan ya da silinen depo birkaç saniyede fark edilir.
 2. **`search.folders`:** ilk kurulumda Masaüstü (3 düzey) ve Belgeler (5 düzey). İçlerindeki bir git deposu düzeyden
    bağımsız sonuna kadar aranır. Klasör eklemek için ayar dosyasına gerek yok: klasörü bul (`D:\` yazıp gezerek de olur),
    `Ctrl+K` → **İçindeki dosyaları da ara**.
@@ -586,14 +586,15 @@ Bunların dışındaki dosyalar bulunmaz. Klasörler izlenir: yeni, silinen ve y
 |---|---|---|
 | Listelenen sonuç, *Tümü* | en iyi 50 | `search.max_results` (10–500) |
 | Listelenen sonuç, *Dosyalar* filtresi | 500; başlıkta `500 / 1312` gibi toplam yazar | — |
-| İndeksteki dosya | 300.000; dolarsa en derindekiler dışarıda kalır | `search.max_files` |
+| İndeksteki dosya | 300.000; dolarsa önce build çıktıları, sonra projelerin en derindeki dosyaları dışarıda kalır | `search.max_files` |
 
 - **Build çıktıları en sonda:** `search.last_dirs` (varsayılan `out`, `build`, `bin`, `obj`, `dist`, `cmake-build-*`)
   klasörlerindeki dosyalar aranır ama diğer bütün sonuçlardan sonra çıkar; sık açtığın bir `.exe` yine yukarı gelir. Obj
-  dosyaları ve `CMakeFiles` alınmaz. Aynı adlar `exclude_dirs`'te de yazılıdır; iki listede de olan aranır. Hiç
-  istemiyorsan `last_dirs: []`.
+  dosyaları ve `CMakeFiles` alınmaz. Adı listede olmayanlar içindekilerden tanınır: `CMakeCache.txt` olan her klasör
+  (`build-debug` …) ve Visual Studio'nun `x64\Debug`'ı. Aynı adlar `exclude_dirs`'te de yazılıdır; iki listede de olan
+  aranır. Hiç istemiyorsan `last_dirs: []`.
 - **Hiç aranmayanlar:** `search.exclude_dirs` (`node_modules`, `__pycache__`, `venv`, `packages` …) ve adı `.` ile
-  başlayan klasörler. `.gitignore`, `.clang-format` gibi dosyalar aranır.
+  başlayan klasörler (projelerdeki `.github` ve `.vscode` hariç). `.gitignore`, `.clang-format` gibi dosyalar aranır.
 - *Dosyalar* filtresinde (`Ctrl+P`) sonuç yoksa altında **nerelerin arandığı** yazar: klasör eksikse `search.folders`'a ekle.
 
 ```yaml

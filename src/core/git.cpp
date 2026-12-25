@@ -1,11 +1,13 @@
 #include "core/git.h"
 
+#include <algorithm>
 #include <charconv>
 #include <set>
 #include <fstream>
 #include <sstream>
 #include <system_error>
 
+#include "core/search.h"
 #include "core/text.h"
 
 namespace kamil {
@@ -191,6 +193,26 @@ GitStatus parse_porcelain_v1(std::string_view out) {
     return s;
 }
 
+static bool skipped(std::wstring_view folded, const RepoScanOptions& opt) {  // a folder name
+    return folded.empty() || folded[0] == L'.' || folded[0] == L'$' ||
+           std::any_of(opt.exclude.begin(), opt.exclude.end(), [&](const std::wstring& pattern) { return glob_match(pattern, folded); });
+}
+
+bool repo_scan_reaches(std::wstring_view dir, const std::vector<fs::path>& roots, const RepoScanOptions& opt) {
+    return std::any_of(roots.begin(), roots.end(), [&](const fs::path& r) {
+        const std::wstring root = normalize_folder(r.wstring());
+        if (!is_in_folder(dir, root)) return false;
+        const std::wstring key = normalize_folder(dir);
+        size_t depth = 0;
+        for (size_t at = std::min(root.size() + 1, key.size()); at < key.size(); ++depth) {
+            const size_t end = std::min(key.find(L'\\', at), key.size());
+            if (skipped(std::wstring_view(key).substr(at, end - at), opt)) return false;
+            at = end + 1;
+        }
+        return depth <= opt.max_depth;
+    });
+}
+
 std::vector<fs::path> find_repos(const std::vector<fs::path>& roots, const RepoScanOptions& opt) {
     std::vector<fs::path> repos;
     struct Pending {
@@ -207,7 +229,7 @@ std::vector<fs::path> find_repos(const std::vector<fs::path>& roots, const RepoS
                 repos.push_back(cur.dir);
                 continue;
             }
-            if (cur.depth >= opt.max_depth) continue;
+            if (cur.depth >= opt.max_depth || fs::exists(cur.dir / "CMakeCache.txt", ec)) continue;
             fs::directory_iterator it(cur.dir, fs::directory_options::skip_permission_denied, ec);
             if (ec) continue;
             std::vector<fs::path> children;
@@ -215,17 +237,7 @@ std::vector<fs::path> find_repos(const std::vector<fs::path>& roots, const RepoS
                 if (ec) break;
                 std::error_code e2;
                 if (!it->is_directory(e2) || it->is_symlink(e2)) continue;
-                const std::wstring name = it->path().filename().wstring();
-                if (name.empty() || name[0] == L'.' || name[0] == L'$') continue;
-                const std::wstring folded = fold(name);
-                bool skip = false;
-                for (const auto& pattern : opt.exclude) {
-                    if (glob_match(pattern, folded)) {
-                        skip = true;
-                        break;
-                    }
-                }
-                if (!skip) children.push_back(it->path());
+                if (!skipped(fold(it->path().filename().wstring()), opt)) children.push_back(it->path());
             }
             // Reverse so that the stack visits children in directory order.
             for (auto c = children.rbegin(); c != children.rend(); ++c) stack.push_back({*c, cur.depth + 1});

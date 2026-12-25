@@ -40,6 +40,15 @@ std::wstring normalize_folder(std::wstring_view path) {
     return out;
 }
 
+bool is_in_folder(std::wstring_view path, std::wstring_view folder) {
+    auto slash = [](wchar_t c) { return c == L'\\' || c == L'/'; };
+    while (folder.size() > 1 && slash(folder.back())) folder.remove_suffix(1);
+    if (folder.empty() || path.size() < folder.size()) return false;
+    for (size_t i = folder.size(); i-- > 0;)  // from the end: that is where folders of one root differ
+        if (path[i] != folder[i] && fold_char(path[i]) != fold_char(folder[i]) && !(slash(path[i]) && slash(folder[i]))) return false;
+    return path.size() == folder.size() || slash(path[folder.size()]) || slash(folder.back());
+}
+
 int folder_bonus(std::wstring_view path, const std::vector<FolderBoost>& boosts) {
     size_t best_len = 0;
     int bonus = 0;
