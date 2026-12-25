@@ -1748,12 +1748,15 @@ bool LauncherWindow::draw_panel(ID2D1DeviceContext* dc, double now) {
         }
         float title_w = text_width(title.Get());
         if (!item.subtitle.empty()) {  // pick lists: the subtitle follows the title
-            title_w = std::min(title_w, avail * 0.6f);
+            const std::wstring text = short_path(item.subtitle);
+            dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt_kind_.Get(), avail, e.h, &sub);
+            // The title gets 60% of the room, and what the subtitle leaves free.
+            title_w = std::min(title_w, std::max(avail * 0.6f, avail - 8.f - (sub ? text_width(sub.Get()) : 0.f)));
             const float sub_w = avail - title_w - 8.f;
-            if (sub_w >= 24.f) {
-                const std::wstring text = short_path(item.subtitle);
-                dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt_kind_.Get(), sub_w, e.h, &sub);
+            if (sub && sub_w >= 24.f) {
+                sub->SetMaxWidth(sub_w);
             } else {
+                sub.Reset();
                 title_w = avail;
             }
         }
@@ -2629,7 +2632,8 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
                     8.f;
     }
 
-    // Title and subtitle on one line, sharing a baseline: the title takes up to 62% of the room.
+    // Title and subtitle on one line, sharing a baseline: the title takes up to 62% of the room, and
+    // what the subtitle leaves free.
     const float tx = ix + icon + 12.f;
     const float avail = std::max(10.f, right - 4.f - tx);
     ComPtr<IDWriteTextLayout> title, sub;
@@ -2650,17 +2654,19 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     // enough to tell two files of the same name apart.
     const bool in_folder = item.kind == ItemKind::File || item.kind == ItemKind::Folder;
     if (!item.subtitle.empty() && (!preview_on_ || in_folder)) {
-        title_w = std::min(title_w, avail * 0.62f);
+        std::wstring text = short_path(item.subtitle);
+        if (preview_on_) {
+            const size_t slash = text.find_last_of(L"\\/", text.size() >= 2 ? text.size() - 2 : 0);
+            if (slash != std::wstring::npos && slash + 1 < text.size()) text = text.substr(slash + 1);
+        }
+        dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt_subtitle_.Get(), avail, row_h_, &sub);
+        if (sub) sub->SetFontSize(static_cast<float>(style_.font_size) * 12.5f / 14.f, DWRITE_TEXT_RANGE{0, static_cast<UINT32>(text.size())});
+        title_w = std::min(title_w, std::max(avail * 0.62f, avail - sub_gap - (sub ? text_width(sub.Get()) : 0.f)));
         const float sub_w = avail - title_w - sub_gap;
-        if (sub_w >= 24.f) {
-            std::wstring text = short_path(item.subtitle);
-            if (preview_on_) {
-                const size_t slash = text.find_last_of(L"\\/", text.size() >= 2 ? text.size() - 2 : 0);
-                if (slash != std::wstring::npos && slash + 1 < text.size()) text = text.substr(slash + 1);
-            }
-            dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt_subtitle_.Get(), sub_w, row_h_, &sub);
-            if (sub) sub->SetFontSize(static_cast<float>(style_.font_size) * 12.5f / 14.f, DWRITE_TEXT_RANGE{0, static_cast<UINT32>(text.size())});
+        if (sub && sub_w >= 24.f) {
+            sub->SetMaxWidth(sub_w);
         } else {
+            sub.Reset();
             title_w = avail;
         }
     }
