@@ -114,6 +114,7 @@ void App::write_diagnostics() {
         line(L"Indexed files and folders", std::to_wstring(file_index_->size()) + (file_index_->truncated() ? L" (truncated: raise search.max_files)" : L""));
         line(L"Search folders", std::to_wstring(index_roots_.size()) + L", live-watched: " + std::to_wstring(fs_watcher_.watched()) + L" of " + std::to_wstring(index_watches_));
         for (const auto& r : index_roots_) line(L"", r.wstring());
+        line(L"Programs of PATH", std::to_wstring(programs_.size()));
         line(L"Last full scan", ms_text(static_cast<double>(files_scan_ms_)) + (file_scan_ ? L" (another one is running)" : L""));
     } else {
         line(L"Indexed files and folders", L"none (no search.folders, or the first scan is running)");
