@@ -337,6 +337,9 @@ TEST(file_index_project_files) {
     t.touch("GitHub/Sensor/build/sensor.elf");
     t.touch("GitHub/tools/calc/CMakeLists.txt");
     t.touch("GitHub/tools/calc/main.cpp");
+    t.touch("GitHub/tools/CMakeCache.txt");  // CMake was once started in the wrong folder: calc is a project all the same
+    t.touch("GitHub/calc-debug/_deps/gtest-src/CMakeLists.txt");
+    t.touch("GitHub/calc-debug/_deps/gtest-src/gtest_main.cc");
     t.touch("GitHub/stray.txt");
     t.touch("GitHub/photos/holiday.jpg");
     IndexRoot projects;
@@ -351,7 +354,8 @@ TEST(file_index_project_files) {
     CHECK_EQ(found(idx, L"uart_dma").size(), 1u);
     CHECK_EQ(found(idx, L"release.yml").size(), 1u);
     CHECK_EQ(found(idx, L"sensor.elf").size(), 1u);
-    CHECK(contains(found(idx, L"main.cpp"), t.at("GitHub/tools/calc/main.cpp")));
+    CHECK(contains(found(idx, L"main.cpp"), t.at("GitHub/tools/calc/main.cpp")) && !idx.is_last(idx.lookup(t.at("GitHub/tools/calc/main.cpp")).value()));
+    CHECK(found(idx, L"gtest").empty());
     CHECK(found(idx, L"stray").empty() && found(idx, L"holiday").empty() && found(idx, L"HEAD").empty());
     // New files and folders in a project count at once, beside it they do not.
     CHECK(idx.add_folder(t.at("GitHub/Sensor/src/new")) && idx.add_file(t.at("GitHub/Sensor/src/new/adc.cpp")));

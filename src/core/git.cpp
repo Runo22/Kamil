@@ -193,9 +193,9 @@ GitStatus parse_porcelain_v1(std::string_view out) {
     return s;
 }
 
-static bool skipped(std::wstring_view folded, const RepoScanOptions& opt) {  // a folder name
-    return folded.empty() || folded[0] == L'.' || folded[0] == L'$' ||
-           std::any_of(opt.exclude.begin(), opt.exclude.end(), [&](const std::wstring& pattern) { return glob_match(pattern, folded); });
+bool repo_scan_skips(std::wstring_view folded, const std::vector<std::wstring>& exclude) {
+    return folded.empty() || folded[0] == L'.' || folded[0] == L'$' || folded == L"_deps" ||
+           std::any_of(exclude.begin(), exclude.end(), [&](const std::wstring& pattern) { return glob_match(pattern, folded); });
 }
 
 bool repo_scan_reaches(std::wstring_view dir, const std::vector<fs::path>& roots, const RepoScanOptions& opt) {
@@ -206,7 +206,7 @@ bool repo_scan_reaches(std::wstring_view dir, const std::vector<fs::path>& roots
         size_t depth = 0;
         for (size_t at = std::min(root.size() + 1, key.size()); at < key.size(); ++depth) {
             const size_t end = std::min(key.find(L'\\', at), key.size());
-            if (skipped(std::wstring_view(key).substr(at, end - at), opt)) return false;
+            if (repo_scan_skips(std::wstring_view(key).substr(at, end - at), opt.exclude)) return false;
             at = end + 1;
         }
         return depth <= opt.max_depth;
@@ -229,7 +229,7 @@ std::vector<fs::path> find_repos(const std::vector<fs::path>& roots, const RepoS
                 repos.push_back(cur.dir);
                 continue;
             }
-            if (cur.depth >= opt.max_depth || fs::exists(cur.dir / "CMakeCache.txt", ec)) continue;
+            if (cur.depth >= opt.max_depth) continue;
             fs::directory_iterator it(cur.dir, fs::directory_options::skip_permission_denied, ec);
             if (ec) continue;
             std::vector<fs::path> children;
@@ -237,7 +237,7 @@ std::vector<fs::path> find_repos(const std::vector<fs::path>& roots, const RepoS
                 if (ec) break;
                 std::error_code e2;
                 if (!it->is_directory(e2) || it->is_symlink(e2)) continue;
-                if (!skipped(fold(it->path().filename().wstring()), opt)) children.push_back(it->path());
+                if (!repo_scan_skips(fold(it->path().filename().wstring()), opt.exclude)) children.push_back(it->path());
             }
             // Reverse so that the stack visits children in directory order.
             for (auto c = children.rbegin(); c != children.rend(); ++c) stack.push_back({*c, cur.depth + 1});

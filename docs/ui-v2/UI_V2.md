@@ -254,3 +254,5 @@ Kaybolan dosyaların nedenleri ve yapılanlar:
   sırası: `search.folders`, projeler, build çıktıları; sınır dolarsa sondakiler eksik kalır.
 - Yeni proje kontrolü önce adlara bakar (`repo_scan_reaches`), diske ancak gerçekten proje olabilecek bir klasör için: bir
   `npm install` ya da build tarama başlatmaz.
+- Proje listesi `CMakeCache.txt`'ye bakmaz: yanlış klasörde çalıştırılmış bir `cmake` projeleri gizlemesin. Yalnız CMake'in
+  indirdiği kaynakları (`_deps`) atlar.

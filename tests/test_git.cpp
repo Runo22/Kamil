@@ -115,7 +115,8 @@ TEST(git_find_repos_and_worktree) {
     CHECK(!has(root / "plain" / "src"));
     // A build folder beside its sources: what FetchContent put there is no project.
     fs::create_directories(root / "plain-debug" / "_deps" / "gtest" / ".git");
-    std::ofstream(root / "plain-debug" / "CMakeCache.txt") << "CMAKE_BUILD_TYPE:STRING=Debug\n";
+    // CMake started in the wrong folder leaves its cache there: that hides no project.
+    std::ofstream(root / "CMakeCache.txt") << "CMAKE_BUILD_TYPE:STRING=Debug\n";
     repos = find_repos({root}, opt);
     CHECK(has(root / "plain") && !has(root / "plain-debug" / "_deps" / "gtest"));
     fs::remove_all(root);

@@ -76,8 +76,11 @@ struct RepoScanOptions {
     bool include_cmake_roots = false;  // also stop at (and return) folders with a CMakeLists.txt
 };
 
+// Folder names that are not entered while looking for repositories: hidden ones, those of `exclude` and CMake's _deps, where
+// FetchContent keeps copies of other projects.
+bool repo_scan_skips(std::wstring_view folded_name, const std::vector<std::wstring>& exclude);
 // Finds git work trees (and optionally CMake project roots) below the roots. Does not descend into a found repository (nested
-// repositories and submodules are not listed separately), nor into a CMake build folder (the sources FetchContent put there).
+// repositories and submodules are not listed separately).
 std::vector<std::filesystem::path> find_repos(const std::vector<std::filesystem::path>& roots, const RepoScanOptions& opt);
 // Whether find_repos() looks at this folder at all: not deeper than it goes, nor below a name it skips. For a folder that
 // has just appeared; compares names only, without touching the disk.

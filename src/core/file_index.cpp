@@ -6,6 +6,7 @@
 #include <system_error>
 #include <thread>
 
+#include "core/git.h"
 #include "core/text.h"
 
 namespace kamil {
@@ -199,9 +200,15 @@ FileIndex FileIndex::build(const std::vector<IndexRoot>& roots, const IndexOptio
             vcxproj |= !c.is_dir && c.folded.ends_with(L".vcxproj");
             if (!always_skipped(c.folded, c.is_dir) || (c.is_dir && project_dot_dir(c.folded))) children.push_back(std::move(c));
         }
+        const bool project = cur.in_project || git || (cmake && root.projects_only);
+        if (root.projects_only && !project) {  // on the way to the projects: exactly as find_repos() looks for them
+            for (const Child& c : children)
+                if (c.is_dir && cur.left > 0 && !repo_scan_skips(c.folded, opt.project_exclude))
+                    projects.push_back({c.path, cur.root, cur.left - 1, false, false});
+            continue;
+        }
         // A build folder that last_dirs does not know by name. Not one that has the sources as well.
         if (!in_last && !cur.top && !cmake && (cmake_cache || (msbuild && !vcxproj))) {
-            if (root.projects_only && !cur.in_project) continue;
             const auto e = index.find_entry(path);  // the folder's own name was added before it was opened
             if (!opt.last_dirs.empty()) {
                 if (e) index.entries_[*e].flags |= kLast;
@@ -212,15 +219,9 @@ FileIndex FileIndex::build(const std::vector<IndexRoot>& roots, const IndexOptio
             }
             continue;
         }
-        if (!cur.in_project && !in_last && (git || (cmake && root.projects_only))) {
+        if (project && !cur.in_project && !in_last) {
             cur.in_project = true;
             cur.left = std::max(cur.left, opt.project_depth);  // source trees are deep
-        }
-        if (root.projects_only && !cur.in_project) {
-            for (const Child& c : children)
-                if (c.is_dir && cur.left > 0 && !always_skipped(c.folded, true) && !matches_any(opt.project_exclude, c.folded))
-                    projects.push_back({c.path, cur.root, cur.left - 1, false, false});
-            continue;
         }
         if (!cur.in_project) std::erase_if(children, [](const Child& c) { return c.is_dir && project_dot_dir(c.folded); });
 
