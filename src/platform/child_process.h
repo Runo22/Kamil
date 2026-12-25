@@ -26,17 +26,21 @@ public:
     // Returns false (with `error`) if the program cannot start.
     bool start(uint64_t tab, const std::wstring& exe, const std::wstring& args, const std::wstring& dir, HWND target,
                std::wstring* error);
-    void stop();  // ends the program (it was started by Kamil for this tab)
+    // Ends the program and everything it started: a command line runs in cmd.exe, ending only that
+    // would leave the real program running (and the tab waiting for it).
+    void stop();
     bool running() const { return state_ && state_->running.load(); }
     unsigned long pid() const { return state_ ? state_->pid : 0; }
 
 private:
     struct State {
         HANDLE process = nullptr;
+        HANDLE job = nullptr;  // holds the process and its children; closing it does not end them
         unsigned long pid = 0;
         std::atomic<bool> running{true};
         ~State() {
             if (process) CloseHandle(process);
+            if (job) CloseHandle(job);
         }
     };
     std::shared_ptr<State> state_;

@@ -190,15 +190,19 @@ uint64_t ConsoleWindow::open_tab(const std::wstring& title, const std::wstring& 
         if (tabs_.size() >= kMaxTabs) {
             for (size_t i = 0; i < tabs_.size(); ++i) {
                 if (tabs_[i]->state == ConsoleTab::State::Running) continue;
+                const uint64_t dropped = tabs_[i]->id;
                 tabs_.erase(tabs_.begin() + static_cast<std::ptrdiff_t>(i));
                 if (active_ >= i && active_ > 0) --active_;
+                if (cb_.closed) cb_.closed(dropped);
                 break;
             }
             index = tabs_.size();
         }
         tabs_.push_back(std::make_unique<ConsoleTab>());
     } else {
+        const uint64_t replaced = tabs_[index]->id;
         tabs_[index] = std::make_unique<ConsoleTab>();
+        if (cb_.closed) cb_.closed(replaced);
     }
     ConsoleTab& t = *tabs_[index];
     t.id = next_id_++;
@@ -267,13 +271,17 @@ void ConsoleWindow::activate_tab(size_t index) {
 
 void ConsoleWindow::close_tab(size_t index) {
     if (index >= tabs_.size()) return;
-    ConsoleTab& t = *tabs_[index];
-    if (t.state == ConsoleTab::State::Running && t.stoppable) {
-        const std::wstring q = fmt(loc(L"\"{}\" is still running. Stop it and close the tab?", L"\"{}\" hâlâ çalışıyor. Durdurulup sekme kapatılsın mı?"), t.title);
+    const uint64_t id = tabs_[index]->id;
+    if (tabs_[index]->state == ConsoleTab::State::Running && tabs_[index]->stoppable) {
+        const std::wstring q = fmt(loc(L"\"{}\" is still running. Stop it and close the tab?", L"\"{}\" hâlâ çalışıyor. Durdurulup sekme kapatılsın mı?"),
+                                   tabs_[index]->title);
         if (MessageBoxW(hwnd_, q.c_str(), L"Kamil", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
-        if (cb_.stop) cb_.stop(t.id);
+        // Output went on while the question was open: the tab may have finished, moved or been replaced.
+        index = 0;
+        while (index < tabs_.size() && tabs_[index]->id != id) ++index;
+        if (index == tabs_.size()) return;
+        if (tabs_[index]->state == ConsoleTab::State::Running && cb_.stop) cb_.stop(id);
     }
-    const uint64_t id = t.id;
     tabs_.erase(tabs_.begin() + static_cast<std::ptrdiff_t>(index));
     if (active_ >= tabs_.size() && active_ > 0) active_ = tabs_.size() - 1;
     if (cb_.closed) cb_.closed(id);
@@ -717,8 +725,12 @@ LRESULT ConsoleWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 x_offset_ = std::max(0.f, x_offset_ + (msg == WM_MOUSEHWHEEL ? 1.f : -1.f) * static_cast<float>(delta) / 120.f * char_w_ * 8.f);
                 schedule_render();
             } else if (ConsoleTab* t = active()) {
-                const long long lines = -static_cast<long long>(delta) * 3 / 120;
-                scroll_to(*t, static_cast<size_t>(std::max<long long>(0, static_cast<long long>(t->top) + lines)));
+                // Three lines per notch. Touchpads and fine wheels send small steps: they add up.
+                if ((delta > 0) != (wheel_ > 0)) wheel_ = 0;
+                wheel_ += delta * 3;
+                const long long lines = -(wheel_ / WHEEL_DELTA);
+                wheel_ %= WHEEL_DELTA;
+                if (lines) scroll_to(*t, static_cast<size_t>(std::max<long long>(0, static_cast<long long>(t->top) + lines)));
             }
             return 0;
         }

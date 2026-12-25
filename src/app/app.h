@@ -171,6 +171,9 @@ private:
     void add_user_command_items(std::vector<Item>& items) const;
     // `project`: the CMake project an action applies to (the selected one); nullptr: the project used last.
     void run_user_command(size_t index, const std::wstring* input = nullptr, const std::wstring* project = nullptr);
+    // The command called `name`, later: a prompt's answer or the console's Run again. settings.yaml may
+    // have changed meanwhile, so it is looked up by name and not by its position in the list.
+    void run_user_command_named(const std::wstring& name, const std::wstring& input, const std::wstring& project);
     std::map<std::string, std::string> placeholder_values(const std::wstring& input, const std::wstring& project);
     void set_last_project(const std::wstring& root);
     void load_last_project();

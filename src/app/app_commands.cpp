@@ -170,6 +170,15 @@ std::map<std::string, std::string> App::placeholder_values(const std::wstring& i
     return v;
 }
 
+void App::run_user_command_named(const std::wstring& name, const std::wstring& input, const std::wstring& project) {
+    for (size_t i = 0; i < user_commands_.size(); ++i)
+        if (user_commands_[i].name == name) {
+            run_user_command(i, &input, project.empty() ? nullptr : &project);
+            return;
+        }
+    notify(name, loc(L"This command is no longer in settings.yaml.", L"Bu komut artık settings.yaml'da yok."), Tray::Balloon::Warning);
+}
+
 void App::run_user_command(size_t index, const std::wstring* input, const std::wstring* project_override) {
     if (index >= user_commands_.size()) return;
     const UserCommand c = user_commands_[index];  // copy: the prompt callback may outlive a settings reload
@@ -188,8 +197,8 @@ void App::run_user_command(size_t index, const std::wstring* input, const std::w
         parent.title = c.name;
         if (!launcher_.visible()) launcher_.show();
         launcher_.prompt(parent, c.name, {}, loc(L"Value for {input}; Enter runs the command", L"{input} değeri; Enter komutu çalıştırır"),
-                         [this, index, project = project_override ? *project_override : std::wstring()](const std::wstring& text) {
-                             run_user_command(index, &text, project.empty() ? nullptr : &project);
+                         [this, name = c.name, project = project_override ? *project_override : std::wstring()](const std::wstring& text) {
+                             run_user_command_named(name, text, project);
                          });
         return;
     }
@@ -230,9 +239,10 @@ void App::run_user_command(size_t index, const std::wstring* input, const std::w
 
     if (c.console == L"hidden" && !c.admin) {
         // No window: the output goes into a console tab (not shown) and the result is a notification.
+        // Run again: the same command with the same input on the same project, whatever was used last.
         const std::wstring typed = input ? *input : std::wstring();
         start_in_console(c.name, line, dir, cmd, L"/S /C \"" + line + L"\"", dir,
-                         [this, index, typed] { run_user_command(index, &typed); }, c.name);
+                         [this, name = c.name, typed, project] { run_user_command_named(name, typed, project); }, c.name);
         return;
     }
     const std::wstring args = std::wstring(c.console == L"close" || c.console == L"hidden" ? L"/S /C \"" : L"/S /K \"") + line + L"\"";

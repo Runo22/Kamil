@@ -69,6 +69,7 @@ void ConsoleBuffer::put(wchar_t c) {
         return;
     }
     if (cr_) {
+        if (c == L'\r') return;  // CR CR LF ("\r\n" written in text mode, serial output): still one line end
         cr_ = false;
         if (c == L'\n') {
             end_line();

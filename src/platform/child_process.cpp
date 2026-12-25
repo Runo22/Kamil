@@ -77,7 +77,9 @@ bool ChildProcess::start(uint64_t tab, const std::wstring& exe, const std::wstri
     cmd.push_back(L'\0');
     auto env = child_environment();
     PROCESS_INFORMATION pi{};
-    const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, env.data(),
+    // Suspended until it is in its job object, so nothing it starts can be missed.
+    const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE,
+                                   CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED, env.data(),
                                    dir.empty() ? nullptr : dir.c_str(), &si, &pi);
     const DWORD err = GetLastError();
     CloseHandle(write_end);
@@ -87,10 +89,16 @@ bool ChildProcess::start(uint64_t tab, const std::wstring& exe, const std::wstri
         *error = win32_error_message(err);
         return false;
     }
-    CloseHandle(pi.hThread);
     state_ = std::make_shared<State>();
     state_->process = pi.hProcess;
     state_->pid = pi.dwProcessId;
+    state_->job = CreateJobObjectW(nullptr, nullptr);
+    if (state_->job && !AssignProcessToJobObject(state_->job, pi.hProcess)) {
+        CloseHandle(state_->job);
+        state_->job = nullptr;  // stop() then ends the program alone
+    }
+    ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
 
     std::thread([state = state_, read_end, tab, target] {
         std::string carry;
@@ -118,7 +126,8 @@ bool ChildProcess::start(uint64_t tab, const std::wstring& exe, const std::wstri
 }
 
 void ChildProcess::stop() {
-    if (state_ && state_->running) TerminateProcess(state_->process, 1);
+    if (!state_ || !state_->running) return;
+    if (!state_->job || !TerminateJobObject(state_->job, 1)) TerminateProcess(state_->process, 1);
 }
 
 }  // namespace kamil

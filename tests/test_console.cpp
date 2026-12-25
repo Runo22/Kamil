@@ -25,6 +25,18 @@ TEST(console_lines_and_carriage_return) {
     CHECK(b.line(5).kind == ConsoleLine::Kind::Note);
 }
 
+TEST(console_double_carriage_return) {
+    // A program that prints a serial line ending in CR in text mode sends CR CR LF: the text must stay.
+    ConsoleBuffer b;
+    b.append(L"T=23.5\r\r\nT=23.6\r");
+    b.append(L"\r\n");
+    CHECK_EQ(b.size(), 2u);
+    CHECK(b.line(0).text == L"T=23.5");
+    CHECK(b.line(1).text == L"T=23.6");
+    b.append(L"10%\r\r20%\n");  // still a rewrite when text follows
+    CHECK(b.line(2).text == L"20%");
+}
+
 TEST(console_strips_ansi_and_classifies) {
     ConsoleBuffer b;
     b.append(L"\x1b[31mred\x1b[0m text\n\x1b]0;title\x07" L"after\n\x1b[1");  // escape split across chunks

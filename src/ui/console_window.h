@@ -43,7 +43,7 @@ public:
         std::function<void(uint64_t tab)> stop;
         std::function<void(uint64_t tab)> rerun;
         std::function<void(const ConsoleTab& tab, const std::wstring& file, int line)> open_location;
-        std::function<void(uint64_t tab)> closed;  // after the user closed it
+        std::function<void(uint64_t tab)> closed;  // the tab is gone: closed by the user, dropped or replaced by a new run
     };
 
     ~ConsoleWindow();
@@ -119,6 +119,7 @@ private:
     int hover_line_ = -1;
     bool dragging_thumb_ = false;
     float drag_offset_ = 0;
+    int wheel_ = 0;  // wheel movement not yet worth a line
 
     std::vector<std::unique_ptr<ConsoleTab>> tabs_;
     size_t active_ = 0;
