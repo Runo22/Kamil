@@ -316,6 +316,8 @@ private:
     void add_git_actions(const std::wstring& path, std::vector<Item>& list) const;
     bool run_git_action(const Item& parent, const std::wstring& action);
     void run_git(const std::wstring& repo, const std::wstring& args, bool show_output);
+    // "push", or "push -u origin <branch>" for a branch that was never pushed: git refuses the short form.
+    std::wstring push_args(const std::wstring& repo) const;
     void after_git(const std::wstring& repo);  // the branch / status shown may have changed
     void check_bookmarks(bool notify_missing);  // logs (and reports) bookmarks whose path does not exist
 

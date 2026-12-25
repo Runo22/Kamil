@@ -44,9 +44,19 @@ void App::add_git_actions(const std::wstring& path, std::vector<Item>& list) con
     list.push_back(make_action(L"git-fetch", loc(L"Git fetch", L"Git fetch"), {}, kGlyphSync, L"git fetch --all --prune"));
     list.push_back(make_action(L"git-pull", loc(L"Git pull", L"Git pull"), {}, kGlyphDownload,
                                L"git pull --ff-only" + behind));
-    list.push_back(make_action(L"git-push", loc(L"Git push", L"Git push"), {}, kGlyphUpload, L"git push" + ahead));
+    const std::wstring push = push_args(path);
+    list.push_back(make_action(L"git-push", push == L"push" ? L"Git push" : loc(L"Git push (new branch)", L"Git push (yeni dal)"), {}, kGlyphUpload,
+                               L"git " + push + ahead));
     list.push_back(make_action(L"git-log", loc(L"Git log", L"Git geçmişi"), {}, kGlyphHistory,
                                loc(L"Last 30 commits (git log --oneline --graph)", L"Son 30 commit (git log --oneline --graph)")));
+}
+
+std::wstring App::push_args(const std::wstring& repo) const {
+    const auto it = repo_states_.find(repo);
+    if (it == repo_states_.end() || !never_pushed(it->second.status)) return L"push";
+    const auto git_dir = resolve_git_dir(std::filesystem::path(repo));
+    const std::string remote = push_remote(git_dir ? list_branches(*git_dir) : GitBranches{});
+    return L"push -u " + quote_arg(widen(remote)) + L" " + quote_arg(widen(it->second.status.branch));
 }
 
 bool App::run_git_action(const Item& parent, const std::wstring& action) {
@@ -59,7 +69,7 @@ bool App::run_git_action(const Item& parent, const std::wstring& action) {
     else if (action == L"git-fetch") run_git(repo, L"fetch --all --prune", false);
     // --ff-only: never a merge commit by surprise; when the branches diverged git says so.
     else if (action == L"git-pull") run_git(repo, L"pull --ff-only", false);
-    else if (action == L"git-push") run_git(repo, L"push", false);
+    else if (action == L"git-push") run_git(repo, push_args(repo), false);
     else if (action == L"git-switch-pick") {
         const auto git_dir = resolve_git_dir(std::filesystem::path(repo));
         if (!git_dir) return true;

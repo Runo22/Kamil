@@ -85,13 +85,14 @@ Yazmaya başla: sonuçlar her tuşta güncellenir. Boş pencerede en sık / son 
 | `Ctrl+P` / `Ctrl+Shift+P` | **Tür filtresi**: Tümü → Uygulamalar → Projeler → Dosyalar → Klasörler → Komutlar (geri) |
 | `F1` | **Kısayol sayfası**: seçili öğenin tuşları en üstte, sonra hepsi; `Esc` ile geri |
 | `Alt` (basılı tut) | Hızlı eylem harflerini ve satır numaralarını (`Alt+1` … `Alt+9`) göster |
-| `Ctrl+C` | Metin seçili değilse seçili öğenin yolunu kopyala |
+| `Ctrl+C` | Metin seçili değilse seçili öğenin yolunu kopyala (uzak cihazda adresini, komutta adını); ne kopyalandığı altta yazar |
 | `Ctrl+A` `Ctrl+V` `Ctrl+X`, `Ctrl+Backspace` | Arama kutusunda düzenleme (`Ctrl+←/→` kelime kelime) |
 | `Alt+harf` | Seçili öğeye özel hızlı eylem (aşağıdaki tablolar) |
 | Kendi kısayolların | `commands:` içindeki `hotkey`'ler (bkz. [Özel komutlar](#özel-komutlar)) |
 | `Alt+F4` | Pencereyi kapat |
 
-Fareyle de seçilebilir; başka bir yere tıklamak pencereyi kapatır (`general.hide_on_focus_loss`).
+Fareyle de seçilebilir: tek tık açar, sağ tık eylem panelini getirir. Başka bir yere tıklamak pencereyi kapatır
+(`general.hide_on_focus_loss`).
 
 ### Dönüşümler
 
@@ -298,7 +299,7 @@ Git deposu olan her proje, depo ya da klasörün `Ctrl+K` listesinde (git.exe bu
 | Git: dal değiştir… | `git switch <dal>` | Yerel dallar (şu anki ✓ en üstte) ve yerelde olmayan uzak dallar (`origin/x` → izleyen yerel `x` oluşur); sonuç bildirimle |
 | Git fetch | `git fetch --all --prune` | bildirim |
 | Git pull | `git pull --ff-only` | bildirim; dallar ayrıştıysa git birleştirmez, nedenini söyler |
-| Git push | `git push` | bildirim |
+| Git push | `git push`; hiç gönderilmemiş yeni dalda `git push -u origin <dal>` | bildirim |
 | Git geçmişi | `git log --oneline --graph --decorate -30` | Kamil Console |
 
 - Dal listesi `.git` içinden okunur (git.exe beklenmez, worktree'ler dahil). Yeni uzak dallar için önce *Git fetch*.

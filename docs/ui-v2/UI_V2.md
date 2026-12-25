@@ -216,3 +216,15 @@ Hepsi offline ve geliştirici odaklı:
   - Pahalı kısım: ekrandan renk alma. Büyüteçli bir katman pencere, ekran görüntüsü ve monitör başına DPI gerekir.
   - Sahibin zaten bir renk seçici uygulaması var. Ekrandan alma pahalı görünürse yapılmaz.
 - **Ayarlar arayüzü**: yapıldı, launcher'ın içinde (aşağıda *Ayarlar sayfası*). Ayrı pencere yapılmadı.
+
+### İnceleme (2026-12-25)
+
+Bütün kod okundu; pencere Wine'da gerçekten çalıştırılarak denendi (Visual Studio, TeamViewer ve gerçek Windows'ta değil).
+
+- **Düzeltilen hatalar:** *Durdur* yalnız `cmd.exe`'yi bitiriyordu, başlattığı program çalışmaya devam ediyordu; *Tekrar
+  çalıştır* başka projeye uygulanabiliyordu; `CR CR LF` ile biten seri port satırları boş görünüyordu; projeyi seçmek
+  build klasörü oluşturuyordu; Windows'un düşürdüğü klavye kancası geri gelmiyordu; Türkçe arayüzde `0.125 nm` 125 mil
+  okunuyordu; uzak cihazda `Ctrl+C` iç adını kopyalıyordu; tarama bitince seçim başa dönüyordu; yanıt vermeyen bir ağ
+  klasörü (`dev.project_roots`) yeniden taramada ve çıkışta pencereyi bekletebiliyordu.
+- **Eklenenler:** hesap kartı, `err <kod>`, konsolda `Ctrl+F`, çökme kodlarının açıklaması, sağ tıkla eylemler, uzak
+  cihazların durumu, yeni dalda ilk `git push`.

@@ -5,28 +5,45 @@
 
 namespace kamil {
 
-RepoProvider::~RepoProvider() {
-    if (worker_.joinable()) worker_.join();
+void RepoProvider::scan_async(std::vector<std::filesystem::path> roots, RepoScanOptions options, HWND target) {
+    Request request{std::move(roots), std::move(options), target};
+    {
+        std::lock_guard lock(shared_->mutex);
+        if (shared_->running) {
+            shared_->next = std::move(request);
+            return;
+        }
+        shared_->running = true;
+    }
+    std::thread([shared = shared_, r = std::move(request)]() mutable {
+        while (true) {
+            scan(r);
+            std::lock_guard lock(shared->mutex);
+            if (!shared->next) {
+                shared->running = false;
+                return;
+            }
+            r = std::move(*shared->next);
+            shared->next.reset();
+        }
+    }).detach();
 }
 
-void RepoProvider::scan_async(std::vector<std::filesystem::path> roots, RepoScanOptions options, HWND target) {
-    if (worker_.joinable()) worker_.join();
-    worker_ = std::thread([roots = std::move(roots), options = std::move(options), target] {
-        auto* repos = new std::vector<RepoInfo>();
-        for (const auto& path : find_repos(roots, options)) {
-            RepoInfo info;
-            info.path = path.wstring();
-            info.name = path.filename().wstring();
-            if (auto git_dir = resolve_git_dir(path)) {
-                info.git = true;
-                info.branch = read_head(*git_dir).display();
-            }
-            std::error_code ec;
-            info.cmake = std::filesystem::exists(path / "CMakeLists.txt", ec);
-            repos->push_back(std::move(info));
+void RepoProvider::scan(const Request& r) {
+    auto* repos = new std::vector<RepoInfo>();
+    for (const auto& path : find_repos(r.roots, r.options)) {
+        RepoInfo info;
+        info.path = path.wstring();
+        info.name = path.filename().wstring();
+        if (auto git_dir = resolve_git_dir(path)) {
+            info.git = true;
+            info.branch = read_head(*git_dir).display();
         }
-        post_owned(target, WM_KAMIL_REPOS_READY, repos);
-    });
+        std::error_code ec;
+        info.cmake = std::filesystem::exists(path / "CMakeLists.txt", ec);
+        repos->push_back(std::move(info));
+    }
+    post_owned(r.target, WM_KAMIL_REPOS_READY, repos);
 }
 
 GitService::GitService(HWND target) : target_(target), thread_([this] { run(); }) {}

@@ -47,6 +47,11 @@ struct GitBranches {
 };
 GitBranches list_branches(const std::filesystem::path& git_dir);
 
+// The remote a new branch is pushed to: "origin", or the first one when there is no "origin".
+std::string push_remote(const GitBranches& branches);
+// On a branch without an upstream: a plain "git push" refuses it.
+bool never_pushed(const GitStatus& status);
+
 // Remote branches without a local branch of the same name ("origin/feature/y" when there is no
 // "feature/y"): `git switch feature/y` creates the local branch tracking it.
 std::vector<std::string> remote_only_branches(const GitBranches& b);

@@ -399,7 +399,9 @@ derlemeyi VS yapar. Test koşturma (CTest) kapsam dışı.
 - **Hedef (target)**: çalıştırılabilir hedefler ve çıktı yolları **CMake File API** yanıtından okunur. VS Open
   Folder configure ederken File API'yi zaten kullandığı için yanıt build klasöründe hazırdır
   (`<binaryDir>\.cmake\api\v1\reply`); Kamil ayrıca kendi istemci sorgusunu
-  (`query\client-kamil\codemodel-v2`) bırakır ki VS'in bir sonraki configure'unda codemodel kesin üretilsin.
+  (`query\client-kamil\codemodel-v2`) bırakır ki VS'in bir sonraki configure'unda codemodel kesin üretilsin. Bunu
+  yalnız build klasörü zaten configure edilmişse ya da Kamil'den VS işi gönderilirken yapar: projeye bakmak
+  (seçmek, `Ctrl+K`) depoda yeni klasör oluşturmaz.
 - **Varsayılan VS**: Ayarlar → Araç zincirleri'nde seçilir (`vs2022` | `vs2026`); proje veya plan bazında
   değiştirilebilir. Kurulumlar `vswhere.exe` ile bulunur (17.x = 2022, 18.x = 2026).
 - **Plan** = `preset + hedef + VS sürümü + COM port + argüman profili + çalışma dizini + ön/son adımlar`.
@@ -817,15 +819,15 @@ Altta her zaman: **Dosyada aç** (ilgili YAML'i VS Code'da açar), **Varsayılan
 | İş | Neden | Büyüklük |
 |---|---|---|
 | ~~Özel komutlar (Kamil açıkken kısayol + keyword)~~ | Yapıldı (v1.2); global komut kısayolları kullanıcı isteğiyle kaldırıldı | — |
-| LAN / intranet: yer imleri, UNC yolları, şablonlu URL'ler (`bug 1234`), erişilebilirlik testi (SMB donmasını önler) | İlk istek: "offline olsa bile LAN üzerinden klasör ve web siteleri" | O |
+| LAN / intranet: ~~yer imleri, UNC yolları, uzak bilgisayarlar ve açık olup olmadıkları~~ (yapıldı), şablonlu URL'ler (`bug 1234`) | İlk istek: "offline olsa bile LAN üzerinden klasör ve web siteleri" | O |
 
 **Faz C — Geliştirici araçları**
 
 | İş | Neden | Büyüklük |
 |---|---|---|
 | ~~Konsol penceresi: çalıştırma/build çıktıları sekmelerde, hata → satıra git (VS / VS Code)~~ | Yapıldı (v1.2): Kamil Console | — |
-| Konsol: arama (Ctrl+F), satır kaydırma, ANSI renkleri, girdi gönderme | Gerçek kullanıma göre | K–O |
-| Hata kodu (`err 0x80070005`), hex/bin hesap (`= 0x1F<<3`) | C++ geliştirmede sık; küçük iş | K |
+| Konsol: ~~arama (Ctrl+F)~~ (yapıldı), satır kaydırma, ANSI renkleri, girdi gönderme | Gerçek kullanıma göre | K–O |
+| ~~Hata kodu (`err 0x80070005`), hex/bin hesap (`= 0x1F<<3`)~~ | Yapıldı (2026-12-25): `src/core/error_code.h`, `src/core/calc.h` | — |
 | VS: IDE içi F5 modu (`launch.vs.json`), preset değiştirme (bulunabilirse) | Gerçek kullanım geri bildirimine göre | O |
 
 **Faz D — İsteğe bağlı (ihtiyaç doğarsa)**

@@ -60,6 +60,18 @@ TEST(git_parse_porcelain) {
     CHECK_EQ(parse_porcelain_v1("## dev...origin/dev [behind 5]\r\n").behind, 5);
 }
 
+TEST(git_first_push) {
+    // A new branch has no upstream: "git push" refuses it, "git push -u origin <branch>" does not.
+    CHECK(never_pushed(parse_porcelain_v1("## feature/x\n")));
+    CHECK(!never_pushed(parse_porcelain_v1("## main...origin/main [ahead 1]\n")));
+    CHECK(!never_pushed(parse_porcelain_v1("## main...origin/main [gone]\n")));
+    CHECK(!never_pushed(parse_porcelain_v1("## HEAD (no branch)\n")));  // detached
+    CHECK(!never_pushed(GitStatus{}));                               // not known yet
+    CHECK_EQ(push_remote(GitBranches{{"main"}, {"backup/main", "origin/main"}}), std::string("origin"));
+    CHECK_EQ(push_remote(GitBranches{{"main"}, {"gitea/main"}}), std::string("gitea"));
+    CHECK_EQ(push_remote(GitBranches{}), std::string("origin"));
+}
+
 TEST(git_find_repos_and_worktree) {
     const fs::path root = fs::temp_directory_path() / "kamil_test_repos";
     fs::remove_all(root);

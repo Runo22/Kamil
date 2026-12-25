@@ -130,6 +130,14 @@ GitBranches list_branches(const fs::path& git_dir) {
     return out;
 }
 
+std::string push_remote(const GitBranches& branches) {
+    for (const auto& r : branches.remote)
+        if (r.rfind("origin/", 0) == 0) return "origin";
+    return branches.remote.empty() ? "origin" : branches.remote.front().substr(0, branches.remote.front().find('/'));
+}
+
+bool never_pushed(const GitStatus& status) { return status.valid && !status.branch.empty() && status.upstream.empty(); }
+
 std::vector<std::string> remote_only_branches(const GitBranches& b) {
     std::vector<std::string> out;
     std::set<std::string> seen(b.local.begin(), b.local.end());
