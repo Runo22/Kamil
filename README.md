@@ -577,9 +577,9 @@ komutlar **Kamil Console** penceresinde sekme sekme toplanır. Açmak için: *Ka
 | Yer | Kapatmak için |
 |---|---|
 | `search.folders`: ilk kurulumda Masaüstü ve Belgeler; `priority` kadar öne alınır | klasörü listeden çıkar |
-| **PATH'teki programlar:** aynı addan birden çok varsa terminalin çalıştırdığı. Konsol programının penceresi çıktısı okunsun diye açık kalır (`scripts.keep_console_open`) | `apps.path: false` |
+| **PATH'teki programlar:** aynı addan birden çok varsa terminalin çalıştırdığı. Konsol programının penceresi çıktısı okunsun diye açık kalır (`scripts.keep_console_open`) | `apps.path_programs: false` |
 | **Projelerinin dosyaları** (`dev.project_roots`, ör. GitHub klasörün): listede gördüğün her projenin bütün kaynak dosyaları. Yeni klonlanan ya da silinen depo birkaç saniyede fark edilir | `search.project_files: false` |
-| **Kullanıcı klasörünün tamamı:** İndirilenler, OneDrive, kendi açtığın klasörler; `AppData` hariç | `search.home: false` |
+| **Kullanıcı klasörünün tamamı:** İndirilenler, OneDrive, kendi açtığın klasörler; `AppData` hariç | `search.user_folder: false` |
 
 Klasörler izlenir: yeni, silinen ve yeniden adlandırılan dosyalar anında güncellenir (PATH ise açılışta, değiştiğinde ve
 yarım saatte bir okunur). İndeks diske kaydedilir; Kamil açılır açılmaz arama yapılabilir.

@@ -237,7 +237,7 @@ Ayarlar → Öğrenme sekmesinden görüntülenir/sıfırlanır.
 ### 5.1 Uygulamalar
 Başlat Menüsü `.lnk`, Masaüstü, `PATH` exe'leri, UWP (`shell:AppsFolder`), Denetim Masası,
 `ms-settings:` sayfaları. Aynı hedefe giden kısayollar birleştirilir.
-> `PATH` programları yapıldı (2026-12-25, `apps.path`): aynı addan terminalin çalıştıracağı ilki, Başlat menüsünün ardından.
+> `PATH` programları yapıldı (2026-12-25, `apps.path_programs`): aynı addan terminalin çalıştıracağı ilki, Başlat menüsünün ardından.
 
 ### 5.2 Dosya ve klasörler
 

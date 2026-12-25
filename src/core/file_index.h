@@ -173,6 +173,7 @@ private:
     // The root that takes a file of this name in this folder; nullptr: none does.
     const IndexRoot* accepting_root(std::wstring_view dir, std::wstring_view folded_name) const;
     bool left_out(uint32_t dir, std::wstring_view folded_name) const;  // IndexRoot::skip
+    void drop(uint32_t e);                                             // a live entry
 
     std::wstring names_;   // original names, back to back
     std::wstring folded_;  // folded names at the same offsets

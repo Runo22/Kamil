@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cwctype>
 #include <fstream>
-#include <sstream>
 #include <unordered_set>
 
 #include "app/action_item.h"
@@ -29,6 +28,7 @@ constexpr wchar_t kGlyphFind = 0xE721;      // "Search"
 constexpr int kProjectFilesBonus = -15;     // source files come just behind equally good apps, commands and documents
 constexpr int kHomeBonus = -25;             // the rest of the user's folder: behind the folders and projects that were named
 constexpr size_t kHomeDepth = 8;
+constexpr UINT kSaveIndexMs = 5 * 60'000;   // after the last change: the saved index is only for a quick start
 constexpr size_t kUsedFiles = 500;          // of what is used most: files that are found whatever else has their name
 constexpr size_t kFilesShown = 500;         // with the type filter on Files: whoever looks for one file may scroll
 constexpr int kSameName = 5;                // of each name that come first among all types ("main.cpp", "test") ...
@@ -145,11 +145,12 @@ void App::scan_files() {
     // watch the roots; the scan below then brings it up to date.
     if (hash != index_hash_) {
         index_hash_ = hash;  // the old index stays in use until the new one is there
-        std::ifstream in(paths_.cache_dir / "files.bin", std::ios::binary);
+        std::ifstream in(paths_.cache_dir / "files.bin", std::ios::binary | std::ios::ate);
         if (in) {
-            std::ostringstream ss;
-            ss << in.rdbuf();
-            if (auto cached = FileIndex::deserialize(ss.str(), hash, roots, opt)) {
+            std::string data(static_cast<size_t>(std::max<std::streamoff>(in.tellg(), 0)), '\0');
+            in.seekg(0);
+            in.read(data.data(), static_cast<std::streamsize>(data.size()));
+            if (auto cached = in ? FileIndex::deserialize(data, hash, roots, opt) : std::nullopt) {
                 file_index_ = std::make_unique<FileIndex>(std::move(*cached));
                 log_line("[files] cached index loaded: " + std::to_string(file_index_->size()) + " entries");
             }
@@ -164,8 +165,17 @@ void App::scan_files() {
     const HWND target = hwnd_;
     // Detached: a network folder that does not answer holds up neither the window nor quitting.
     file_scan_ = std::make_shared<std::atomic<bool>>(false);
-    std::thread([scan = file_scan_, roots = std::move(roots), opt = std::move(opt), target] {
+    std::thread([scan = file_scan_, roots = std::move(roots), opt = std::move(opt), target, nothing_yet = !file_index_] {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        // The first start of a version, or other settings: nothing can be found until the scan is done, and the user's
+        // folder may take a while. The folders that were named and the projects do not wait for it.
+        std::vector<IndexRoot> named;
+        std::copy_if(roots.begin(), roots.end(), std::back_inserter(named), [](const IndexRoot& r) { return r.kind != RootKind::Home; });
+        if (nothing_yet && !named.empty() && named.size() < roots.size()) {
+            auto* part = new FilesReady{scan, FileIndex::build(named, opt, scan.get()), true};
+            if (*scan) delete part;
+            else post_owned(target, WM_KAMIL_FILES_READY, part);
+        }
         auto* ready = new FilesReady{scan, FileIndex::build(roots, opt, scan.get())};
         if (*scan) delete ready;
         else post_owned(target, WM_KAMIL_FILES_READY, ready);
@@ -241,7 +251,7 @@ void App::on_fs_changes(const std::vector<FsChange>& changes) {
     bool changed = false, rescan = false;
     for (const auto& c : changes) apply_fs_change(c, false, &changed, &rescan);
     if (rescan) SetTimer(hwnd_, kTimerFileRescan, 2000, nullptr);  // debounced: folder operations come in bursts
-    if (changed) SetTimer(hwnd_, kTimerSaveIndex, 30'000, nullptr);
+    if (changed) SetTimer(hwnd_, kTimerSaveIndex, kSaveIndexMs, nullptr);
 }
 
 void App::save_index_cache() {
@@ -264,6 +274,12 @@ void App::save_index_cache() {
 
 void App::on_files_ready(std::unique_ptr<FilesReady> ready) {
     if (ready->scan != file_scan_) return;  // of a scan that was given up
+    if (ready->more) {
+        file_index_ = std::make_unique<FileIndex>(std::move(ready->index));
+        log_line("[files] first " + std::to_string(file_index_->size()) + " entries after " + std::to_string(GetTickCount64() - files_scanned_at_) + " ms");
+        if (launcher_.visible() && !launcher_.in_action_panel() && !launcher_.query().empty()) run_query(launcher_.query());
+        return;
+    }
     file_scan_.reset();
     files_scan_ms_ = GetTickCount64() - files_scanned_at_;
     const bool first = !file_index_;

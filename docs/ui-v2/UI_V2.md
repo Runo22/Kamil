@@ -259,16 +259,20 @@ Kaybolan dosyaların nedenleri ve yapılanlar:
 
 ## PATH, kullanıcı klasörü ve bütün diskler (2026-12-25)
 
-Sahibin beklentisi: "path'i ve tüm klasörleri tarıyor zannediyordum". Tasarımda PATH vardı, yapılmamıştı.
+Beklenen: yazılan ad PATH'te de, herhangi bir klasörde de olsa bulunur. Tasarımda PATH vardı, yapılmamıştı.
 
-- **PATH programları** (`apps.path`, `src/core/programs.h`): *Uygulama* türünde, −8 puanla Başlat menüsünün hemen ardında;
+- **PATH programları** (`apps.path_programs`, `src/core/programs.h`): *Uygulama* türünde, −8 puanla Başlat menüsünün hemen ardında;
   `Windows` klasöründekiler −28 ile dosyaların da ardında (yüzlerce). Bir programın Başlat menüsündeki adı exe'nin adını
   içeriyorsa tek satır (*Notepad*); içermiyorsa ikisi de kalır, yoksa `cmd` hiçbir şey bulmaz.
 - Konsol programı tek başına başlatılınca penceresi hemen kapanıyordu; artık `cmd /K` ile açılır (kabuklar ve
   yorumlayıcılar hariç) ve PATH programları kullanıcı klasöründe başlar.
-- **Kullanıcı klasörü** (`search.home`) indeksin son kökü: sınır dolarsa adı verilen klasörlerin ve projelerin yerini almaz.
+- **Kullanıcı klasörü** (`search.user_folder`) indeksin son kökü: sınır dolarsa adı verilen klasörlerin ve projelerin yerini almaz.
   `AppData` değişiklikleri pencereye hiç gelmez. İçindeki `search.folders` ve proje kökleri yine kendi izleyicisini alır
   (başka diske bağlantı olabilirler); her değişikliği yalnız bir izleyici bildirir.
 - **Bütün disklerde ara** (`src/core/disk_search.h`): indeks değil, o anda tarama. Liste yalnız sonuna eklenerek büyür:
   seçim ve kaydırma yeri korunur, geç gelen daha iyi bir eşleşme `Enter`'ın altındaki satırı değiştirmez.
 - Diskten bulunup açılan dosya kullanım kaydından tanınır ve bir daha disk taranmadan çıkar.
+- Arka plan yükü: izleyiciler çalışırken bütün klasörler yarım saatte bir değil 4 saatte bir okunur; otomatik yeniden tarama
+  diskin zamanının yirmide birini geçmez. Kamil'in kendi yazdıkları değişiklik sayılmaz: taşınabilir kopya aranan bir
+  klasördeyse indeksi kaydetmek indeksi değiştiriyor, dosya 30 saniyede bir yeniden yazılıyordu.
+- İlk açılışta (ya da ayar değişince) adı verilen klasörler ve projeler önce gelir, kullanıcı klasörünün taranmasını beklemez.

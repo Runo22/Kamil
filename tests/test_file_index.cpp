@@ -505,6 +505,22 @@ TEST(file_index_home_folder) {
     CHECK_EQ(found(cut, L"invoice.cpp").size(), 1u);
 }
 
+TEST(file_index_folder_nobody_may_open) {
+    const TempTree t("kamil_test_index_denied");
+    t.touch("mine/a.txt");
+    t.touch("My Music/b.txt");
+    std::error_code ec;
+    fs::permissions(t.root / "My Music", fs::perms::none, ec);
+    fs::directory_iterator probe(t.root / "My Music", ec);
+    const bool denied = ec == std::errc::permission_denied;  // not for root, nor on Windows
+    IndexRoot r;
+    r.path = t.root;
+    const FileIndex idx = FileIndex::build({r}, {});
+    CHECK_EQ(found(idx, L"mine").size(), 1u);
+    CHECK_EQ(found(idx, L"music").size(), denied ? 0u : 1u);
+    fs::permissions(t.root / "My Music", fs::perms::owner_all, ec);
+}
+
 TEST(file_index_watched_folders) {
     auto root = [](const wchar_t* path, std::vector<std::wstring> skip = {}) {
         IndexRoot r;

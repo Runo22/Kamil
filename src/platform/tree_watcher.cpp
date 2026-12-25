@@ -64,7 +64,10 @@ void TreeWatcher::run(Shared& shared, const std::wstring& path, const WatchedFol
 }
 
 void TreeWatcher::watch(Shared& shared, const std::wstring& path, const WatchedFolder& folder, HANDLE dir, HWND target) {
-    std::vector<DWORD> buffer(16 * 1024);  // 64 KB: the limit for network folders. DWORD aligned, as required
+    // DWORD aligned, as required. 64 KB is the limit for network folders; on a local disk there may be more, so that
+    // a program unpacking thousands of files does not outrun this thread.
+    const bool local = path.size() > 2 && path[1] == L':' && GetDriveTypeW(path.substr(0, 3).c_str()) == DRIVE_FIXED;
+    std::vector<DWORD> buffer((local ? 64 : 16) * 1024);
     OVERLAPPED ov{};
     ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!ov.hEvent) return;

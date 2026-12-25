@@ -41,6 +41,7 @@ constexpr UINT_PTR kTimerSaveUsage = 2;
 constexpr UINT_PTR kTimerRescanApps = 3;
 
 constexpr UINT kRescanIntervalMs = 30 * 60 * 1000;
+constexpr ULONGLONG kFullScanMs = 4 * 60 * 60 * 1000;  // of all searched folders, while they are watched
 
 enum MenuId : UINT {
     IDM_SHOW = 100,
@@ -1771,7 +1772,12 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_KAMIL_FS_CHANGES: {
             std::unique_ptr<std::vector<FsChange>> changes(reinterpret_cast<std::vector<FsChange>*>(lp));
-            on_fs_changes(*changes);
+            // What Kamil writes itself is no news. A portable copy may lie in a searched folder: saving the index would
+            // change the index, which would be saved again, for ever.
+            std::erase_if(*changes, [this](const FsChange& c) {
+                return c.type != FsChange::Type::Overflow && (is_in_folder(c.path, paths_.config_dir.native()) || is_in_folder(c.path, paths_.cache_dir.native()));
+            });
+            if (!changes->empty()) on_fs_changes(*changes);
             return 0;
         }
         case WM_KAMIL_VS_EVENT: {
@@ -1824,11 +1830,11 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                     projects_changed_ = false;
                     scan_repos();
                 }
-                // At most one automatic rescan per 30 s: a build writing into a search folder
-                // must not keep the scanner busy.
-                const ULONGLONG since = GetTickCount64() - files_scanned_at_;
-                if (since < 30'000) {
-                    SetTimer(hwnd_, kTimerFileRescan, static_cast<UINT>(30'000 - since), nullptr);
+                // At most one automatic rescan per 30 s, and none that would keep the disk busy for more than a
+                // twentieth of the time: a build writing into a search folder asks for one again and again.
+                const ULONGLONG since = GetTickCount64() - files_scanned_at_, pause = std::max<ULONGLONG>(30'000, files_scan_ms_ * 20);
+                if (since < pause) {
+                    SetTimer(hwnd_, kTimerFileRescan, static_cast<UINT>(pause - since), nullptr);
                 } else {
                     KillTimer(hwnd_, kTimerFileRescan);
                     scan_files();
@@ -1843,7 +1849,9 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 apps_provider_.scan_async(hwnd_);
                 scan_programs();
                 scan_repos();
-                scan_files();
+                // The watches keep the index current; all folders are read again only now and then, or when one of them
+                // cannot be watched.
+                if (fs_watcher_.watched() < index_watches_ || GetTickCount64() - files_scanned_at_ > kFullScanMs) scan_files();
                 scan_conan();
             }
             return 0;

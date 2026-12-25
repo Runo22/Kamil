@@ -36,7 +36,7 @@ inline constexpr const char* kAliases = "search.aliases";
 inline constexpr const char* kFolderPriority = "search.folder_priority";
 inline constexpr const char* kSearchFolders = "search.folders";
 inline constexpr const char* kProjectFiles = "search.project_files";
-inline constexpr const char* kHomeFolder = "search.home";
+inline constexpr const char* kHomeFolder = "search.user_folder";
 inline constexpr const char* kExcludeDirs = "search.exclude_dirs";
 inline constexpr const char* kLastDirs = "search.last_dirs";
 inline constexpr const char* kMaxFiles = "search.max_files";
@@ -71,7 +71,7 @@ inline constexpr const char* kConanHome = "dev.conan_home";
 
 // Applications
 inline constexpr const char* kBringRunning = "apps.bring_running";
-inline constexpr const char* kPathPrograms = "apps.path";
+inline constexpr const char* kPathPrograms = "apps.path_programs";
 
 // Remote connections (TeamViewer, Remote Desktop)
 inline constexpr const char* kRemoteLan = "remote.lan";

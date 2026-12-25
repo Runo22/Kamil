@@ -210,8 +210,13 @@ FileIndex FileIndex::build(const std::vector<IndexRoot>& roots, const IndexOptio
         if (first && first->include.empty() && cur.left <= index.dir_info_[*known].left && (cur.in_project || !only_projects)) continue;
 
         std::error_code ec;
-        fs::directory_iterator it(cur.dir, fs::directory_options::skip_permission_denied, ec);
-        if (ec) continue;
+        fs::directory_iterator it(cur.dir, ec);
+        if (ec) {
+            // The names older programs know ("My Music", "Belgelerim") are links that nobody may enter: no results.
+            const auto e = ec == std::errc::permission_denied ? index.find_entry(path) : std::nullopt;
+            if (e) index.drop(*e);
+            continue;
+        }
         std::vector<Child> children;
         bool git = false, cmake = false, cmake_cache = false, msbuild = false, vcxproj = false;
         for (; it != fs::directory_iterator(); it.increment(ec)) {
@@ -243,9 +248,8 @@ FileIndex FileIndex::build(const std::vector<IndexRoot>& roots, const IndexOptio
             if (!opt.last_dirs.empty()) {
                 if (e) index.entries_[*e].flags |= kLast;
                 last.push_back(std::move(cur));
-            } else if (e) {  // build outputs are not searched at all
-                index.entries_[*e].flags |= kRemoved;
-                ++index.removed_;
+            } else if (e) {
+                index.drop(*e);  // build outputs are not searched at all
             }
             continue;
         }
@@ -581,12 +585,13 @@ bool FileIndex::add_folder(std::wstring_view path) {
     return true;
 }
 
+void FileIndex::drop(uint32_t e) {
+    entries_[e].flags |= kRemoved;
+    ++removed_;
+}
+
 bool FileIndex::remove(std::wstring_view path) {
     const size_t before = removed_;
-    auto drop = [this](uint32_t i) {
-        entries_[i].flags |= kRemoved;
-        ++removed_;
-    };
     if (const auto e = find_entry(path)) drop(*e);
     if (const auto id = dir_id(path)) {
         // Deleting a tree reports its files and folders one by one, moving it only the top folder.
@@ -595,7 +600,7 @@ bool FileIndex::remove(std::wstring_view path) {
         const std::wstring key = *dir_info_[*id].key;
         for (uint32_t d = folders ? 0 : *id; d < (folders ? dirs_.size() : *id + 1); ++d) {
             if (dir_info_[d].gone || !is_below(*dir_info_[d].key, key)) continue;
-            for_each_child(d, drop);
+            for_each_child(d, [this](uint32_t i) { drop(i); });
             dir_info_[d].gone = true;
         }
     }

@@ -104,6 +104,7 @@ struct DiskBatch {  // WM_KAMIL_DISK_HITS
 struct FilesReady {
     std::shared_ptr<std::atomic<bool>> scan;
     FileIndex index;
+    bool more = false;  // without the user's folder, which is still being read
 };
 
 // Whether a remote computer answers (platform/net_probe.h), asked off the UI thread.
@@ -476,7 +477,7 @@ private:
     Tools tools_;
     bool tools_ready_ = false;
     std::vector<Item> items_;  // commands + filtered apps; LauncherWindow keeps pointers into it
-    std::vector<Item> programs_;  // apps.path: the programs of PATH
+    std::vector<Item> programs_;  // apps.path_programs: the programs of PATH
     std::unique_ptr<FileIndex> file_index_;
     FileIndex::SearchState file_search_;  // previous keystroke's matches (narrowing while typing)
     std::vector<Item> query_items_;  // file results of the current query (the launcher points into it)
