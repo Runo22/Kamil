@@ -283,6 +283,7 @@ private:
     bool remote_query(const std::wstring& query, std::vector<Hit>& hits);  // "ip 50", "tw", "rdp ofis", "192.168.1.50"
     // Whether the listed computers answer (remote.show_state): asked on threads a moment after the list
     // of "ip" appears, shown as a tag of the row.
+    void check_hosts_soon();
     void check_listed_hosts();
     void on_host_checked(const HostChecked& checked);
     const HostState* host_state(const std::wstring& host) const;  // nullptr: not known (any more)

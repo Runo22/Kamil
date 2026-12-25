@@ -744,6 +744,7 @@ void App::run_query(const std::wstring& query) {
     LARGE_INTEGER t0, t1, freq;
     QueryPerformanceCounter(&t0);
     search_options_.now_unix = now_unix();
+    remote_listed_.clear();  // remote_query() fills it
     std::vector<Hit> hits;
     bool plain_search = false;
     // "main.cpp:120" opens a file at a line; "C:\x\" lists a folder; otherwise the normal search.

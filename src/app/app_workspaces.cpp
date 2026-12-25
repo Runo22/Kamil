@@ -137,6 +137,7 @@ bool App::conan_query(const std::wstring& query, std::vector<Hit>& hits) {
 void App::before_show() {
     // conan install / remove while the window was closed: a quick rescan (folders only).
     if (store_.current()->get_bool(keys::kConan) && GetTickCount64() - conan_scanned_at_ > 60'000) scan_conan();
+    check_hosts_soon();  // the last search may be shown again (general.remember_query)
 }
 
 // ---------------------------------------------------------------------------------------------

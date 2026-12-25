@@ -218,9 +218,14 @@ void App::add_remote_preview(const Item& item, Preview& pv) const {
     }
 }
 
+void App::check_hosts_soon() {
+    if (!remote_listed_.empty()) SetTimer(hwnd_, kTimerRemoteCheck, kCheckDelayMs, nullptr);
+}
+
 void App::check_listed_hosts() {
     KillTimer(hwnd_, kTimerRemoteCheck);
-    if (!launcher_.visible() || !store_.current()->get_bool(keys::kRemoteShowState)) return;
+    if (remote_listed_.empty() || !launcher_.visible() || !store_.current()->get_bool(keys::kRemoteShowState)) return;
+    SetTimer(hwnd_, kTimerRemoteCheck, static_cast<UINT>(kCheckFreshMs) + 3'500, nullptr);  // again while the list stays open: a computer may be starting
     const ULONGLONG now = GetTickCount64();
     for (const auto& host : remote_listed_) {
         HostCheck& c = host_checks_[host];
@@ -288,13 +293,12 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
         return a.item->title_folded < b.item->title_folded;
     });
     // Asked whether they answer: saved devices and typed addresses. A name still being typed is not looked up.
-    remote_listed_.clear();
     for (const Hit& h : found) {
         if (remote_listed_.size() == kChecksAtOnce) break;
         std::wstring host;
         if (remote_of(*h.item, nullptr, &host) && (remote_device(host) || !is_computer_name(host))) remote_listed_.push_back(std::move(host));
     }
-    if (!remote_listed_.empty()) SetTimer(hwnd_, kTimerRemoteCheck, kCheckDelayMs, nullptr);
+    check_hosts_soon();
     hits = std::move(found);
     return true;
 }
