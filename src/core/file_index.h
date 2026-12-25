@@ -25,6 +25,9 @@ struct IndexRoot {
     int bonus = 0;                      // folder priority (-100..100)
     size_t max_depth = 6;
     std::vector<std::wstring> include;  // folded globs for file names; empty = every file
+    // dev.project_roots: only what lies in a project (a folder with .git, CMakeLists.txt or CMakePresets.json);
+    // max_depth says how many levels down projects are looked for.
+    bool projects_only = false;
 };
 
 struct IndexOptions {
@@ -32,6 +35,7 @@ struct IndexOptions {
     // Build outputs ("out", "build"): entered after everything else and listed after everything else. They
     // win over exclude_dirs. What only a compiler reads (.obj, CMakeFiles) is left out below them.
     std::vector<std::wstring> last_dirs;
+    size_t project_depth = 12;  // levels below the folder of a git repository, whatever its root's depth is
     size_t max_entries = 300'000;
     size_t max_last = 100'000;  // of these, below last_dirs
 };
@@ -71,6 +75,9 @@ public:
     bool is_indexed_dir(std::wstring_view path) const;
     // ... and it is a build output or below one (IndexOptions::last_dirs).
     bool is_last_dir(std::wstring_view path) const;
+    // A new entry of this path may be a project of its own: it lies beside the known ones, where projects are
+    // looked for (IndexRoot::projects_only), and only a scan can tell.
+    bool beside_projects(std::wstring_view path) const;
     // True when `path` lies under one of the roots (changes there are relevant at all).
     bool under_root(std::wstring_view path) const;
     // The entry of a full path (folded compare), if it is in the index: no disk access.
@@ -134,7 +141,7 @@ private:
 
     void add(uint32_t dir, std::wstring_view name, bool is_dir, int bonus, bool last);
     void attach(const Entry& e);
-    uint32_t add_dir(std::wstring path, uint16_t root, bool last);
+    uint32_t add_dir(std::wstring path, uint16_t root, bool last, size_t left);
     std::optional<uint32_t> find_entry(std::wstring_view path) const;
     std::optional<uint32_t> dir_id(std::wstring_view path) const;
     template <typename F>
@@ -154,6 +161,7 @@ private:
         uint16_t root = 0;
         bool last = false;
         bool gone = false;                  // removed since the scan
+        uint8_t left = 0;                   // how many levels below it belong to the index
         uint32_t first = 0, count = 0;      // its entries that lie together (a scan adds a folder at a time)
         const std::wstring* key = nullptr;  // folded path, owned by dir_ids_
     };

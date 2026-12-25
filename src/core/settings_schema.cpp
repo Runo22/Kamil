@@ -160,9 +160,11 @@ Schema build() {
         auto d = def(keys::kSearchFolders, Kind::ObjectList,
                      Value::Objects{folder("%USERPROFILE%\\Desktop", 20, 3), folder("%USERPROFILE%\\Documents", 0, 5)},
                      {"Search folders", "Aranacak klasörler"},
-                     {"Files and folders here (scripts included) appear in search, moved up by 'priority'. "
+                     {"Files and folders here (scripts included) appear in search, moved up by 'priority'. A git repository in "
+                      "them is searched to its end, whatever 'depth' says. "
                       "Scripts (.bat .cmd .ps1 .py .pyw .sh .exe): Enter runs, Alt+E edits",
-                      "Bu klasörlerdeki dosya ve klasörler (script'ler dahil) aramada çıkar ve 'priority' kadar öne alınır. "
+                      "Bu klasörlerdeki dosya ve klasörler (script'ler dahil) aramada çıkar ve 'priority' kadar öne alınır. İçlerindeki "
+                      "bir git deposu 'depth' ne olursa olsun sonuna kadar aranır. "
                       "Script'lerde (.bat .cmd .ps1 .py .pyw .sh .exe) Enter çalıştırır, Alt+E düzenler"});
         d.fields.push_back(field("path", Kind::Path, "", {"'D:\\tools' (%ENVIRONMENT_VARIABLES% allowed)", "'D:\\tools' (%ORTAM_DEĞİŞKENİ% kullanılabilir)"}, true));
         SettingDef prio = field("priority", Kind::Int, 40, {"-100..100: boost (typical match scores are 50-300)", "-100..100: öne alma puanı (tipik eşleşme puanı 50-300)"});
@@ -176,6 +178,15 @@ Schema build() {
         d.fields.push_back(field("include", Kind::GlobList, Value::List{},
                                  {"only these patterns, e.g. ['*.py', '*.bat']; empty: all files",
                                   "sadece bu desenler, örn. ['*.py', '*.bat']; boş: tüm dosyalar"}));
+        d.apply = Apply::Reindex;
+        s.add(std::move(d));
+    }
+    {
+        auto d = def(keys::kProjectFiles, Kind::Bool, true, {"Files of projects", "Proje dosyaları"},
+                     {"Source code is found too: the files of every project under dev.project_roots, just behind those of search.folders. "
+                      "Off: only search.folders are searched",
+                      "Kaynak kodlar da bulunur: dev.project_roots altındaki bütün projelerin dosyaları, search.folders'takilerin hemen "
+                      "ardından. Kapalı: yalnız search.folders aranır"});
         d.apply = Apply::Reindex;
         s.add(std::move(d));
     }

@@ -539,7 +539,7 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
             search_options_.folder_boosts.push_back({normalize_folder(expand_env(widen(p->as_string()))), static_cast<int>(prio->as_int())});
     }
     if (initial || touched(keys::kSearchFolders) || touched(keys::kFolderPriority) || touched(keys::kExcludeDirs) || touched(keys::kLastDirs) ||
-        touched(keys::kMaxFiles))
+        touched(keys::kMaxFiles) || touched(keys::kProjectFiles) || touched(keys::kProjectRoots) || touched(keys::kScanDepth))
         scan_files();
     usage_.set_half_life_days(static_cast<double>(s.get_int(keys::kLearningHalfLife)) / 86'400'000.0);
 
@@ -1761,6 +1761,10 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             } else if (wp == 4) {  // job clock in the footer
                 launcher_.refresh_footer();
             } else if (wp == kTimerFileRescan) {
+                if (projects_changed_) {
+                    projects_changed_ = false;
+                    scan_repos();
+                }
                 // At most one automatic rescan per 30 s: a build writing into a search folder
                 // must not keep the scanner busy.
                 const ULONGLONG since = GetTickCount64() - files_scanned_at_;

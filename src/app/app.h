@@ -230,6 +230,7 @@ private:
     // `counts`: the number of matches of each type for the filter menu, whatever `filter` and the limit leave out.
     void add_file_hits(const std::wstring& query, TypeFilter filter, bool has_card, std::vector<Hit>& hits, TypeCounts& counts);
     std::wstring searched_places() const;
+    void add_search_folder(const std::wstring& path);
     void run_detached(std::wstring exe, std::wstring args, std::wstring dir, bool admin, std::wstring title, const wchar_t* verb = nullptr);
     std::wstring python_for(bool windowed) const;
     void run_script(const Item& item, bool admin);
@@ -286,7 +287,7 @@ private:
     RemoteVia remote_way(const std::wstring& host) const;  // what Enter uses: the way used last, else `with`
     // `forced`: "tw" / "rdp" rows; none: the way used last.
     Item make_remote_item(const std::wstring& host, const std::wstring& name, std::optional<RemoteVia> forced, bool saved) const;
-    std::vector<std::wstring> known_hosts(std::optional<RemoteVia> via) const;
+    std::vector<std::wstring> known_hosts(std::optional<RemoteVia> via, const std::vector<std::wstring>& with_password) const;
     void save_remote_device(const std::wstring& host, const std::wstring& name);
     void add_remote_items(std::vector<Item>& items) const;
     bool remote_of(const Item& item, RemoteVia* via, std::wstring* host) const;  // false: not a remote result
@@ -453,6 +454,7 @@ private:
     std::shared_ptr<std::atomic<bool>> file_scan_;  // the running scan (nullptr: none); true: give it up
     bool file_scan_again_ = false;                  // something it may have missed: scan once more
     std::vector<FsChange> fs_during_scan_;          // changes since it started
+    bool projects_changed_ = false;                 // a folder came or went below dev.project_roots
     ULONGLONG files_scanned_at_ = 0;
     ULONGLONG files_scan_ms_ = 0;      // duration of the last full scan
     uint64_t index_hash_ = 0;          // settings the current file index was built for

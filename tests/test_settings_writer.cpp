@@ -178,7 +178,7 @@ TEST(writer_list_reads_back) {
 }
 
 TEST(writer_adds_an_object) {
-    using Fields = std::vector<std::pair<std::string, std::string>>;
+    using Fields = std::vector<std::pair<std::string, Value>>;
     auto add = [](const std::string& yaml, const Fields& f) { return add_yaml_object(yaml, "remote.devices", f).value_or("<nullopt>"); };
     const Fields lab{{"name", "Lab"}, {"host", "192.168.1.50"}};
     const std::string line = "- { name: Lab, host: '192.168.1.50' }\n";
@@ -202,6 +202,12 @@ TEST(writer_adds_an_object) {
     const auto devices = r.settings->get_objects(keys::kRemoteDevices);
     CHECK_EQ(devices.size(), 1u);
     if (devices.size() == 1) CHECK_EQ(devices[0].find("name")->as_string(), std::string("Üst kat, {oda}: 5 # 'x'"));
+    // A folder for the file search: a path as it is written on Windows, and a number.
+    r = load_settings_text(builtin_schema(), add_yaml_object("search:\n  max_results: 50\n", "search.folders", {{"path", "D:\\my work\\GitHub"}, {"depth", int64_t{8}}}).value_or(""), "t.yaml");
+    CHECK(r.diagnostics.empty());
+    const auto folders = r.settings->get_objects(keys::kSearchFolders);
+    CHECK_EQ(folders.size(), 1u);
+    if (folders.size() == 1) CHECK(folders[0].find("path")->as_string() == "D:\\my work\\GitHub" && folders[0].find("depth")->as_int() == 8);
 }
 
 TEST(writer_list_comment_between_items) {

@@ -14,6 +14,7 @@
 #include "core/i18n.h"
 #include "core/log.h"
 #include "core/settings_schema.h"
+#include "core/settings_writer.h"
 #include "core/text.h"
 #include "platform/process.h"
 
@@ -22,11 +23,21 @@ namespace kamil {
 namespace {
 
 constexpr wchar_t kGlyphOpenWith = 0xE7AC;  // "OpenWith"
+constexpr wchar_t kGlyphFind = 0xE721;      // "Search"
+constexpr int kProjectFilesBonus = -15;     // source files come just behind equally good apps, commands and documents
+constexpr size_t kFilesShown = 500;         // with the type filter on Files: whoever looks for one file may scroll
+constexpr int kSameName = 5;                // of each name that come first among all types ("main.cpp", "test") ...
+constexpr int kRepeatPenalty = 60;          // ... before the others get their turn
 
 std::wstring lower_ext(const std::wstring& path) {
     std::wstring ext = std::filesystem::path(path).extension().wstring();
     for (auto& c : ext) c = static_cast<wchar_t>(std::towlower(c));
     return ext;
+}
+
+bool is_folder(const std::wstring& path) {
+    const DWORD attr = GetFileAttributesW(path.c_str());
+    return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
 }
 
 bool own_icon(const std::wstring& ext) {
@@ -77,6 +88,17 @@ void App::scan_files() {
         const Value* prio = o.find("priority");
         if (path && prio) add_root(widen(path->as_string()), static_cast<int>(prio->as_int()), 6, {});
     }
+    // The files of the projects need no setting of their own: who has the project in the list looks for them too.
+    if (s->get_bool(keys::kProjectFiles)) {
+        for (const auto& p : s->get_list(keys::kProjectRoots)) {
+            IndexRoot r;
+            r.path = expand_env(widen(p));
+            r.bonus = kProjectFilesBonus;
+            r.max_depth = static_cast<size_t>(s->get_int(keys::kScanDepth));
+            r.projects_only = true;
+            roots.push_back(std::move(r));
+        }
+    }
     IndexOptions opt;
     for (const auto& g : s->get_list(keys::kExcludeDirs)) opt.exclude_dirs.push_back(fold(widen(g)));
     for (const auto& g : s->get_list(keys::kLastDirs)) opt.last_dirs.push_back(fold(widen(g)));
@@ -93,8 +115,7 @@ void App::scan_files() {
     // New settings (or the first scan): show the index saved for these settings right away and
     // watch the roots; the scan below then brings it up to date.
     if (hash != index_hash_) {
-        index_hash_ = hash;
-        file_index_.reset();
+        index_hash_ = hash;  // the old index stays in use until the new one is there
         std::ifstream in(paths_.cache_dir / "files.bin", std::ios::binary);
         if (in) {
             std::ostringstream ss;
@@ -155,6 +176,13 @@ void App::on_fs_changes(const std::vector<FsChange>& changes) {
         const std::wstring name = std::filesystem::path(c.path).filename().wstring();
         if (_wcsicmp(name.c_str(), L"CMakeLists.txt") == 0 || _wcsicmp(name.c_str(), L"CMakePresets.json") == 0)
             cmake_dirs_.erase(std::filesystem::path(c.path).parent_path().wstring());
+        // A clone, a "git init", a project that was deleted: the list of projects has changed, and their files.
+        const bool added = c.type == FsChange::Type::Added;
+        if (added ? name == L".git" || (file_index_ && file_index_->beside_projects(c.path) && is_folder(c.path))
+                  : std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return r.path == c.path; })) {
+            projects_changed_ = true;
+            SetTimer(hwnd_, kTimerFileRescan, 2000, nullptr);
+        }
     }
     // A running scan may have passed this folder already: its index gets the change too, when it is ready.
     if (file_scan_) {
@@ -674,10 +702,12 @@ void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_c
     // The type filter is part of the search: applied to the best results of all types, it would only show
     // what is left of them ("Files" stayed empty while fifty folders matched better).
     using Want = FileIndex::Want;
+    using Match = FileIndex::Match;
     const Want want = filter == TypeFilter::File ? Want::Files : all ? Want::All : Want::Folders;
     const bool nothing_wanted = filter == TypeFilter::App || filter == TypeFilter::Command;  // only the numbers for the menu
+    const size_t shown = filter == TypeFilter::File ? std::max(limit, kFilesShown) : limit;
     FileIndex::Totals totals;
-    std::vector<FileIndex::Match> matches = file_index_->search(matcher, nothing_wanted ? 0 : limit, &file_search_, want, &totals);
+    std::vector<Match> matches = file_index_->search(matcher, nothing_wanted ? 0 : all ? shown * 4 : shown, &file_search_, want, &totals);
     counts[static_cast<size_t>(TypeFilter::File)] += totals.files;
     counts[static_cast<size_t>(TypeFilter::Folder)] += totals.folders;
     if (nothing_wanted) return;
@@ -689,38 +719,60 @@ void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_c
             if (key.rfind(L"file:", 0) != 0) continue;
             const auto e = file_index_->lookup(std::wstring_view(key).substr(5));
             if (!e || (want != Want::All && file_index_->is_dir(*e) != (want == Want::Folders))) continue;
-            if (std::none_of(matches.begin(), matches.end(), [&](const FileIndex::Match& m) { return m.entry == *e; })) used.push_back(*e);
+            if (std::none_of(matches.begin(), matches.end(), [&](const Match& m) { return m.entry == *e; })) used.push_back(*e);
         }
         for (const auto& m : file_index_->match(matcher, used)) matches.push_back(m);
     }
 
-    query_items_.reserve(matches.size());
-    const std::wstring folded_query = matcher.folded_query();
     // Letters picked from all over the name ("sensorcfg" for sensor_config.h) are a last resort: when nothing
     // else is found, and at the end of the list when only files are asked for.
     const bool last_resort = !all || (!has_card && std::all_of(hits.begin(), hits.end(), [](const Hit& h) { return h.scattered; }) &&
-                                      std::all_of(matches.begin(), matches.end(), [](const FileIndex::Match& m) { return m.scattered; }));
+                                      std::all_of(matches.begin(), matches.end(), [](const Match& m) { return m.scattered; }));
+    struct Found {
+        uint32_t entry;
+        int score;
+        std::wstring path;
+    };
+    std::vector<Found> found;
+    const std::wstring folded_query = matcher.folded_query();
     for (const auto& m : matches) {
         if (m.scattered && !last_resort) continue;
-        const std::wstring path = file_index_->path(m.entry);
+        Found f{m.entry, m.score - (m.scattered ? 10'000 : 0), file_index_->path(m.entry)};
         // Projects from dev.project_roots are already in the list.
-        if (file_index_->is_dir(m.entry) && std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return r.path == path; }))
-            continue;
-        query_items_.push_back(make_file_item(path, file_index_->is_dir(m.entry)));
+        if (file_index_->is_dir(m.entry) && std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return r.path == f.path; })) continue;
+        const std::wstring key = L"file:" + f.path;
+        if (search_options_.learning) f.score += learning_bonus(usage_.frecency(key, now), usage_.affinity(folded_query, key, now));
+        found.push_back(std::move(f));
+    }
+    auto better = [](const Found& a, const Found& b) {
+        if (a.score != b.score) return a.score > b.score;
+        if (a.path.size() != b.path.size()) return a.path.size() < b.path.size();
+        return a.path < b.path;
+    };
+    std::sort(found.begin(), found.end(), better);
+    if (all) {
+        std::unordered_map<std::wstring_view, int> seen;
+        for (Found& f : found)
+            if (++seen[file_index_->folded_name(f.entry)] > kSameName) f.score -= kRepeatPenalty;
+        std::sort(found.begin(), found.end(), better);
+    }
+    if (found.size() > shown) found.resize(shown);
+
+    query_items_.reserve(found.size());  // hits point into it
+    for (const Found& f : found) {
+        query_items_.push_back(make_file_item(f.path, file_index_->is_dir(f.entry)));
         const Item& item = query_items_.back();
         if (!all && type_filter_of(item.kind) != filter) {  // a folder that is a project, or the other way round
             query_items_.pop_back();
             continue;
         }
-        int score = m.score - (m.scattered ? 10'000 : 0);
-        if (search_options_.learning) score += learning_bonus(usage_.frecency(item.key, now), usage_.affinity(folded_query, item.key, now));
-        Hit hit{&item, score, {}};
+        Hit hit{&item, f.score, {}};
         matcher.highlight(item.title, item.title_folded, &hit.positions);
         // A bookmarked file is listed once, under the bookmark's name.
         if (!add_unique_hit(hits, std::move(hit))) query_items_.pop_back();
     }
     std::sort(hits.begin(), hits.end(), hit_better);
-    if (hits.size() > limit) hits.resize(limit);
+    if (hits.size() > shown) hits.resize(shown);
 }
 
 // For an empty list of files: where Kamil has looked.
@@ -737,6 +789,7 @@ std::wstring App::searched_places() const {
             for (size_t i = 0; i < r.include.size() && i < 3; ++i) path += (i ? L", " : L"") + r.include[i];
             path += r.include.size() > 3 ? L", …)" : L")";
         }
+        if (r.projects_only) path += loc(L" (projects)", L" (projeler)");
         list += (list.empty() ? L"" : L", ") + path;
     }
     if (list.empty()) return loc(L"No folder is searched yet: add one to search.folders", L"Henüz aranan klasör yok: search.folders'a ekle");
@@ -901,6 +954,8 @@ std::vector<Item> App::file_actions(const Item& item) const {
         add_solution_actions(item.path, list);
         list.push_back(make_action(L"file-terminal", loc(L"Open in terminal", L"Terminalde aç"), {}, kGlyphTerminal, item.path));
         list.push_back(make_action(L"file-copy", loc(L"Copy path", L"Yolu kopyala"), {}, kGlyphCopy, item.path));
+        if (file_index_ && !file_index_->is_indexed_dir(item.path))  // its files are not found yet
+            list.push_back(make_action(L"search-add", loc(L"Search its files too", L"İçindeki dosyaları da ara"), {}, kGlyphFind, L"search.folders"));
         return list;
     }
 
@@ -927,6 +982,33 @@ std::vector<Item> App::file_actions(const Item& item) const {
     return list;
 }
 
+// "Search its files too": adds a folder to search.folders in settings.yaml, in place.
+void App::add_search_folder(const std::wstring& path) {
+    const std::wstring name = std::filesystem::path(path).filename().empty() ? path : std::filesystem::path(path).filename().wstring();
+    std::optional<std::string> text = settings_text_;
+    auto add = [&](const std::string& folder, int64_t priority, int64_t depth) {
+        if (text) text = add_yaml_object(*text, keys::kSearchFolders, {{"path", folder}, {"priority", priority}, {"depth", depth}});
+    };
+    // Not in the file: the default folders are in use, and must stay.
+    if (store_.current()->line(keys::kSearchFolders) == 0)
+        for (const auto& o : store_.current()->get_objects(keys::kSearchFolders))
+            add(o.find("path")->as_string(), o.find("priority")->as_int(), o.find("depth")->as_int());
+    add(narrow(path), 0, 8);
+    if (!text) {  // "folders: [{…}]"
+        notify(name, loc(L"search.folders is written on one line: add the folder there by hand.", L"search.folders tek satırda yazılmış: klasörü oraya elle ekle."),
+               Tray::Balloon::Warning);
+        open_setting_in_file(keys::kSearchFolders);
+        return;
+    }
+    if (commit_settings_text(keys::kSearchFolders, *text, std::string(keys::kSearchFolders) + " + " + narrow(path))) {
+        notify(name, loc(L"Its files are found from now on (search.folders).", L"İçindeki dosyalar artık aranıyor (search.folders)."), Tray::Balloon::Info);
+    } else {
+        const auto error = setting_errors_.find(keys::kSearchFolders);
+        notify(name, error == setting_errors_.end() ? std::wstring() : error->second, Tray::Balloon::Warning);
+    }
+    launcher_.back_to_results();
+}
+
 bool App::run_file_action(const Item& item, const std::wstring& action) {
     if (item.kind != ItemKind::File && item.kind != ItemKind::Folder) return false;
     // Folder-level actions reuse the repository implementations on the right directory.
@@ -940,6 +1022,7 @@ bool App::run_file_action(const Item& item, const std::wstring& action) {
     };
     const std::wstring dir = item.kind == ItemKind::Folder ? item.path : std::filesystem::path(item.path).parent_path().wstring();
     if (action == L"file-run") run_script(item, false);
+    else if (action == L"search-add") add_search_folder(item.path);
     else if (action == L"file-admin") run_script(item, true);
     else if (action == L"file-open") open_file(item, LaunchMode::Normal);
     else if (action == L"file-edit") edit_file(item);

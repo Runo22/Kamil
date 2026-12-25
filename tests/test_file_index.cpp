@@ -21,7 +21,7 @@ TEST(file_index_build_and_search) {
     touch("tools/py/flash_device.pyw");
     touch("tools/py/sub/deep/deeper/too_deep.py");
     touch("tools/node_modules/pkg/index.js");
-    touch("tools/.git/HEAD");
+    touch("repo/.git/HEAD");  // not in tools: a repository has no depth limit
 #ifndef __MINGW32__  // the MinGW compile-check build under Wine cannot create non-ANSI names; MSVC CI covers it
     fs::create_directories(root / L"belgeler" / widen("Çalışma Planı"));
 #else
@@ -326,6 +326,61 @@ TEST(file_index_folder_inside_another) {
     CHECK_EQ(totals.files, 2u);
     CHECK(list[0] == t.at("tools/scripts/flash.py"));  // with the inner folder's priority
     CHECK_EQ(found(idx, L"scripts").size(), 1u);
+}
+
+TEST(file_index_project_files) {
+    const TempTree t("kamil_test_index_projects");
+    // GitHub\Sensor is a repository, GitHub\tools\calc a CMake project, the rest belongs to neither.
+    t.touch("GitHub/Sensor/.git/HEAD");
+    t.touch("GitHub/Sensor/src/hal/drivers/uart/v2/impl/detail/uart_dma.cpp");  // far deeper than the 4 levels projects are looked for
+    t.touch("GitHub/Sensor/.github/workflows/release.yml");
+    t.touch("GitHub/Sensor/build/sensor.elf");
+    t.touch("GitHub/tools/calc/CMakeLists.txt");
+    t.touch("GitHub/tools/calc/main.cpp");
+    t.touch("GitHub/stray.txt");
+    t.touch("GitHub/photos/holiday.jpg");
+    IndexRoot projects;
+    projects.path = t.root / "GitHub";
+    projects.bonus = -15;
+    projects.max_depth = 4;
+    projects.projects_only = true;
+    IndexOptions opt;
+    opt.exclude_dirs = {L"build"};
+    opt.last_dirs = {L"build"};
+    FileIndex idx = FileIndex::build({projects}, opt);
+    CHECK_EQ(found(idx, L"uart_dma").size(), 1u);
+    CHECK_EQ(found(idx, L"release.yml").size(), 1u);
+    CHECK_EQ(found(idx, L"sensor.elf").size(), 1u);
+    CHECK(contains(found(idx, L"main.cpp"), t.at("GitHub/tools/calc/main.cpp")));
+    CHECK(found(idx, L"stray").empty() && found(idx, L"holiday").empty() && found(idx, L"HEAD").empty());
+    // New files and folders in a project count at once, beside it they do not.
+    CHECK(idx.add_folder(t.at("GitHub/Sensor/src/new")) && idx.add_file(t.at("GitHub/Sensor/src/new/adc.cpp")));
+    CHECK(!idx.wants(t.at("GitHub/other.txt")) && !idx.add_folder(t.at("GitHub/Another")));
+    // ... but a folder there may be a new clone: worth a scan. Not one inside a project, far below or elsewhere.
+    CHECK(idx.beside_projects(t.at("GitHub/Another")) && idx.beside_projects(t.at("GitHub/a/b/c/d")));
+    CHECK(!idx.beside_projects(t.at("GitHub/Sensor/src/new2")) && !idx.beside_projects(t.at("GitHub/a/b/c/d/e")) && !idx.beside_projects(t.at("other")));
+
+    // The same folder below a search folder of little depth (Documents\GitHub\Sensor): a repository is searched to its end,
+    // each file is listed once, and everything beside it is found as before.
+    IndexRoot documents;
+    documents.path = t.root;
+    documents.max_depth = 3;
+    for (const auto& roots : {std::vector<IndexRoot>{documents}, std::vector<IndexRoot>{documents, projects}, std::vector<IndexRoot>{projects, documents}}) {
+        const FileIndex both = FileIndex::build(roots, opt);
+        CHECK_EQ(found(both, L"uart_dma").size(), 1u);
+        CHECK_EQ(found(both, L"release.yml").size(), 1u);
+        CHECK_EQ(found(both, L"holiday").size(), 1u);
+        FileIndex::Totals totals;
+        found(both, L"sensor", 50, FileIndex::Want::All, &totals);
+        CHECK_EQ(totals.files, 1u);
+        CHECK_EQ(totals.folders, 1u);
+    }
+    // Only scripts are wanted from the search folder: the project's other files are there all the same.
+    documents.include = {L"*.yml"};
+    const FileIndex scripts = FileIndex::build({documents, projects}, opt);
+    CHECK_EQ(found(scripts, L"uart_dma").size(), 1u);
+    CHECK_EQ(found(scripts, L"release.yml").size(), 1u);
+    CHECK(found(scripts, L"holiday").empty());
 }
 
 TEST(file_index_live_changes) {

@@ -96,11 +96,14 @@ std::optional<std::string> set_yaml_list(std::string_view yaml, std::string_view
 }
 
 std::optional<std::string> add_yaml_object(std::string_view yaml, std::string_view key,
-                                           const std::vector<std::pair<std::string, std::string>>& fields) {
+                                           const std::vector<std::pair<std::string, Value>>& fields) {
     std::string item = "- {";
     for (const auto& [name, value] : fields) {
+        std::string text;
+        if (std::holds_alternative<int64_t>(value.data)) text = yaml_scalar(Kind::Int, value);
         // Inside { } these characters end a plain text.
-        const std::string text = value.find_first_of(",[]{}") == std::string::npos ? yaml_scalar(Kind::String, Value(value)) : quoted(value);
+        else if (value.as_string().find_first_of(",[]{}") == std::string::npos) text = yaml_scalar(Kind::String, value);
+        else text = quoted(value.as_string());
         item += (item.back() == '{' ? " " : ", ") + name + ": " + text;
     }
     return set_value(yaml, key, NewValue{{}, {item + " }"}, true});

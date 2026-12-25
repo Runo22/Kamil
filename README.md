@@ -137,8 +137,9 @@ sonunda ve bildirimde de görünür.
 
 - **Uygulamalar:** Başlat Menüsü ve Store uygulamaları, kendi ikonlarıyla.
 - **Projeler:** `dev.project_roots` altındaki git depoları ve CMake projeleri (dal adıyla).
-- **Dosyalar ve klasörler:** `search.folders` altındaki her şey (Everything gerekmez); yeni dosyalar anında görünür.
-  `build`, `out` gibi klasörlerdekiler en sonda çıkar (bkz. [Dosyalar ve script'ler](#dosyalar-ve-scriptler)).
+- **Dosyalar ve klasörler:** projelerinin içindekiler ve `search.folders` altındaki her şey (Everything gerekmez); yeni
+  dosyalar anında görünür. `build`, `out` gibi klasörlerdekiler en sonda çıkar (bkz.
+  [Dosyalar ve script'ler](#dosyalar-ve-scriptler)).
 - **Yer imleri:** `search.bookmarks` ile kendi adını verdiğin klasör, dosya ve script'ler; gizli klasörler dahil
   (bkz. [Yer imleri](#yer-imleri-searchbookmarks)).
 - **Bilinen klasörler:** kullanıcı klasörün, Downloads, Desktop, Documents, Pictures, Music, Videos, AppData Roaming /
@@ -445,8 +446,14 @@ kaydedersen her bağlantıda TeamViewer'a o verir:
 1. **Karşı bilgisayarda** TeamViewer → Ekstralar → Seçenekler: *Genel* → *Gelen LAN bağlantıları: kabul et*;
    *Güvenlik* → **Kişisel şifre** belirle. TeamViewer penceresinde görünen *rastgele* şifre olmaz, her seferinde değişir.
 2. **Kamil'de** cihazın üstünde `Ctrl+K` → *TeamViewer şifresini kaydet…* (şifre kayıtlı değilken bağlanınca çıkan
-   kartta da aynı düğme var). Bütün bilgisayarlarda aynı kişisel şifre varsa bir kez *Tüm adreslere tek TeamViewer
-   şifresi…* yeter: kendi şifresi kayıtlı olmayan her adreste o kullanılır.
+   kartta da aynı düğme var).
+
+- **Her bilgisayarın şifresi farklıysa** her biri için bir kez kaydet: şifre adrese göre saklanır, her bağlantıda o
+  bilgisayarın kendi şifresi verilir. `tw` listesinde hangisinin kayıtlı olduğu yazar (*şifre kayıtlı / şifre yok*).
+- **Hepsinde aynıysa** bir kez *Tüm adreslere tek TeamViewer şifresi…* yeter: kendi şifresi kayıtlı olmayan her adreste o
+  kullanılır.
+- Bilgisayarların IP adresi değişiyorsa (DHCP) kayıtlı şifre başka bir bilgisayarda denenir, TeamViewer yine sorar: modemde
+  adresi sabitle ya da cihazı adıyla kaydet (`host: ofis-pc`).
 
 - Şifre `settings.yaml`'a ya da başka bir dosyaya asla yazılmaz: Windows'un kendi penceresinde sorulur ve **Windows
   Kimlik Bilgisi Yöneticisi**'nde saklanır (`Kamil:TeamViewer:<adres>`, ortak olan `Kamil:TeamViewer`).
@@ -564,8 +571,22 @@ komutlar **Kamil Console** penceresinde sekme sekme toplanır. Açmak için: *Ka
 
 ## Dosyalar ve script'ler
 
-`search.folders` altındaki dosya ve klasörler aramada çıkar, `priority` kadar öne alınır. Klasörler izlenir: yeni, silinen
-ve yeniden adlandırılan dosyalar anında güncellenir. İndeks diske kaydedilir; Kamil açılır açılmaz arama yapılabilir.
+**Nereler aranır?** İki yer:
+
+1. **Projelerin** (`dev.project_roots`, ör. GitHub klasörün): listede gördüğün her projenin bütün kaynak dosyaları. Ayar
+   gerekmez; istemezsen `search.project_files: false`. Yeni klonlanan depo da kendiliğinden eklenir.
+2. **`search.folders`:** ilk kurulumda Masaüstü (3 düzey) ve Belgeler (5 düzey). İçlerindeki bir git deposu düzeyden
+   bağımsız sonuna kadar aranır. Klasör eklemek için ayar dosyasına gerek yok: klasörü bul (`D:\` yazıp gezerek de olur),
+   `Ctrl+K` → **İçindeki dosyaları da ara**.
+
+Bunların dışındaki dosyalar bulunmaz. Klasörler izlenir: yeni, silinen ve yeniden adlandırılan dosyalar anında güncellenir.
+İndeks diske kaydedilir; Kamil açılır açılmaz arama yapılabilir.
+
+| Sınır | Değer | Ayar |
+|---|---|---|
+| Listelenen sonuç, *Tümü* | en iyi 50 | `search.max_results` (10–500) |
+| Listelenen sonuç, *Dosyalar* filtresi | 500; başlıkta `500 / 1312` gibi toplam yazar | — |
+| İndeksteki dosya | 300.000; dolarsa en derindekiler dışarıda kalır | `search.max_files` |
 
 - **Build çıktıları en sonda:** `search.last_dirs` (varsayılan `out`, `build`, `bin`, `obj`, `dist`, `cmake-build-*`)
   klasörlerindeki dosyalar aranır ama diğer bütün sonuçlardan sonra çıkar; sık açtığın bir `.exe` yine yukarı gelir. Obj
@@ -574,7 +595,6 @@ ve yeniden adlandırılan dosyalar anında güncellenir. İndeks diske kaydedili
 - **Hiç aranmayanlar:** `search.exclude_dirs` (`node_modules`, `__pycache__`, `venv`, `packages` …) ve adı `.` ile
   başlayan klasörler. `.gitignore`, `.clang-format` gibi dosyalar aranır.
 - *Dosyalar* filtresinde (`Ctrl+P`) sonuç yoksa altında **nerelerin arandığı** yazar: klasör eksikse `search.folders`'a ekle.
-- `search.max_files` dolarsa en derindeki klasörler dışarıda kalır; bunu aynı satır ve *Diagnostics* söyler.
 
 ```yaml
 search:
@@ -754,7 +774,7 @@ spell:
 | VS'e gönderilen komut olmuyor | *Kamil: VS jobs* işin neyi beklediğini gösterir; takılan işi oradan iptal et. *Kamil: Test VS connection* raporu ve `kamil.log` ayrıntıyı verir. |
 | "Visual Studio … yönetici olarak çalışıyor" | Normal çalışan Kamil, yönetici olarak açılmış VS'i yönetemez (Windows kısıtı). VS'i normal aç ya da Kamil'i de yönetici olarak çalıştır. |
 | "Visual Studio bulunamadı" / *Open in Visual Studio* uyarı veriyor | `dev.devenv_path` ile `devenv.exe` yolunu ver. |
-| Dosya / script aramada çıkmıyor | `Ctrl+P` ile *Dosyalar*'ı seç: sonuç yoksa altında aranan klasörler yazar. Klasörü `search.folders`'a ekle; `exclude_dirs`, `include` ve `depth` ayarlarına bak; indeks `max_files`'ta kesildiyse *Diagnostics* söyler. Adı `.` ile başlayan (gizli) klasörler hiç taranmaz: onları `search.bookmarks` ile ekle ya da klasörde `\` ile gez. |
+| Dosya / script aramada çıkmıyor | `Ctrl+P` ile *Dosyalar*'ı seç: sonuç yoksa altında aranan klasörler yazar. Klasörü bulup `Ctrl+K` → *İçindeki dosyaları da ara*; `exclude_dirs`, `include` ve `depth` ayarlarına bak; indeks `max_files`'ta kesildiyse *Diagnostics* söyler. Adı `.` ile başlayan (gizli) klasörler hiç taranmaz: onları `search.bookmarks` ile ekle ya da klasörde `\` ile gez. |
 | Program çıktısı geç geliyor / Türkçe karakterler bozuk | Python'a `PYTHONUNBUFFERED` verilir; diğer programlar çıktıyı kendileri tamponluyor olabilir. Kodlama UTF-8 veya OEM olarak otomatik seçilir. |
 | Kamil kapandı | Bir sonraki açılışta balon çıkar; döküm (`crash-*.dmp`) önbellek klasöründedir. *Diagnostics* raporuyla birlikte gönder. |
 

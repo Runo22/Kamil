@@ -40,12 +40,14 @@ appearance:
 - `settings.yaml`'a yalnızca değiştirdiğini kopyala; gerisi varsayılanında kalır.)",
      nullptr},
     {"files", "Files, folders and bookmarks", "Dosyalar, klasörler ve yer imleri",
-     R"(Files under `search.folders` are found as you type; scripts run with `Enter` (`Alt+E` edits).
+     R"(The files of your projects (`dev.project_roots`) and everything under `search.folders` are found as you type; scripts run with `Enter` (`Alt+E` edits).
+- Another folder: find it (or type `D:\` and browse), `Ctrl+K` → **Search its files too**.
 - Words may also be folder names: `sensor main` finds `sensor\src\main.cpp`. Build outputs (`search.last_dirs`: out, build …) come last.
 - Not found? `Ctrl+P` to **Files**: an empty list says which folders were searched.
 - **Bookmarks** give any folder or file a name, hidden folders too (`~\.conan`); the `keyword` puts it first.
 - **Aliases**: typing the alias exactly puts that app first.)",
-     R"(`search.folders` altındaki dosyalar yazdıkça bulunur; script'ler `Enter` ile çalışır (`Alt+E` düzenler).
+     R"(Projelerinin (`dev.project_roots`) dosyaları ve `search.folders` altındaki her şey yazdıkça bulunur; script'ler `Enter` ile çalışır (`Alt+E` düzenler).
+- Başka bir klasör için: klasörü bul (ya da `D:\` yazıp gez), `Ctrl+K` → **İçindeki dosyaları da ara**.
 - Kelimeler klasör adı da olabilir: `sensor main`, `sensor\src\main.cpp`'yi bulur. Build çıktıları (`search.last_dirs`: out, build …) en sonda gelir.
 - Bulunmadı mı? `Ctrl+P` ile **Dosyalar**: boş liste hangi klasörlerin arandığını yazar.
 - **Yer imleri** herhangi bir klasöre ya da dosyaya ad verir, gizli klasörlere de (`~\.conan`); `keyword` onu en üste getirir.
@@ -144,7 +146,7 @@ appearance:
 - `tw` lists the TeamViewer connections: saved devices and every address you connected to before; `Ctrl+K` → **Save with a name…** keeps one. `rdp` does the same for Remote Desktop.
 - `tw 50` always uses TeamViewer, `rdp 50` Remote Desktop, also with a computer name that is not saved: `rdp newpc`.
 - The rows say whether the computer answers: *online*, *not answering* (it is on, but that way is closed) or *unreachable*. Kamil asks only the listed computers; `remote.show_state: false` turns it off.
-- **TeamViewer asks for the password by IP even when you are signed in.** So that it does not: on the other computer accept *Incoming LAN connections* and set a **personal password** (Options → Security; the random one in its window changes every time), then `Ctrl+K` → **Save TeamViewer password…** here. One password can serve all addresses.
+- **TeamViewer asks for the password by IP even when you are signed in.** So that it does not: on the other computer accept *Incoming LAN connections* and set a **personal password** (Options → Security; the random one in its window changes every time), then `Ctrl+K` → **Save TeamViewer password…** here. Every address keeps its own password; one for all of them is possible too.
 - Passwords are never in `settings.yaml`: Kamil asks in a Windows dialog and keeps them in the Windows Credential Manager; Remote Desktop and Explorer keep their own.
 - TeamViewer still asks? Check that the saved one is that computer's personal password, then try `remote.teamviewer_base64: true`.)",
      R"(Yerel ağdaki bilgisayarlara IP adresi ya da adla, internetsiz. `ip` listeler, `ip ofis` süzer; tam bir IP adresi ya da yalnız adı da bulur.
@@ -153,7 +155,7 @@ appearance:
 - `tw` TeamViewer bağlantılarını listeler: kayıtlı cihazlar ve daha önce bağlandığınız her adres; `Ctrl+K` → **Ad verip kaydet…** birini saklar. `rdp` Uzak Masaüstü için aynısını yapar.
 - `tw 50` her zaman TeamViewer, `rdp 50` Uzak Masaüstü kullanır; kayıtlı olmayan bir bilgisayar adıyla da: `rdp yenipc`.
 - Satırlar bilgisayarın durumunu gösterir: *açık*, *yanıt vermiyor* (açık ama o yol kapalı) ya da *ulaşılamıyor*. Kamil yalnızca listelenen bilgisayarlara sorar; `remote.show_state: false` kapatır.
-- **IP ile bağlanınca TeamViewer, hesaba giriş yapılmış olsa da şifre sorar.** Sormaması için karşı bilgisayarda *Gelen LAN bağlantıları: kabul et* seçili olsun ve bir **kişisel şifre** belirleyin (Seçenekler → Güvenlik; penceresindeki rastgele şifre her seferinde değişir), sonra burada `Ctrl+K` → **TeamViewer şifresini kaydet…**. Tek bir şifre bütün adresler için de kaydedilebilir.
+- **IP ile bağlanınca TeamViewer, hesaba giriş yapılmış olsa da şifre sorar.** Sormaması için karşı bilgisayarda *Gelen LAN bağlantıları: kabul et* seçili olsun ve bir **kişisel şifre** belirleyin (Seçenekler → Güvenlik; penceresindeki rastgele şifre her seferinde değişir), sonra burada `Ctrl+K` → **TeamViewer şifresini kaydet…**. Her adresin şifresi ayrı saklanır; hepsi için tek bir şifre de kaydedilebilir.
 - Şifre `settings.yaml`'a asla yazılmaz: bir Windows penceresinde sorulur ve Windows Kimlik Bilgisi Yöneticisi'nde saklanır; Uzak Masaüstü ve Gezgin kendininkini saklar.
 - TeamViewer yine soruyorsa kayıtlı şifrenin o bilgisayarın kişisel şifresi olduğuna bakın, sonra `remote.teamviewer_base64: true` deneyin.)",
      R"(remote:

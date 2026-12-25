@@ -243,3 +243,9 @@ Kaybolan dosyaların nedenleri ve yapılanlar:
 - `max_files` dolunca sonraki klasörler hiç taranmıyordu; artık bütün klasörler düzey düzey birlikte taranır.
 - Sahibin fikri: `out` / `build` içindekiler atılmak yerine en sonda (`search.last_dirs`, `exclude_dirs`'i ezer).
 - `tw`: TeamViewer bağlantılarının listesi; daha önce bağlanılan ve şifresi kayıtlı adresler dahil, *Ad verip kaydet…*.
+- Aranan dosya GitHub klasöründeki bir depodaydı: projeler listede çıkıyor ama **dosyaları** ancak `search.folders`'a da
+  yazılırsa aranıyordu. Artık `dev.project_roots` altındaki projelerin dosyaları ayarsız aranır (`search.project_files`,
+  12 düzey, normal dosyaların hemen ardında); proje olmayan komşu klasörler alınmaz. *Tümü* listesinde aynı addan ilk beşi
+  öne gelir, sonra diğerleri; yoksa `test`, `main.cpp` listeyi doldurur. Klasörde `Ctrl+K` → *İçindeki dosyaları da ara*.
+- Sınırlar yeni değildi (2026-10'dan beri: 50 sonuç, 300.000 dosya); README'de artık tablo hâlinde. *Dosyalar* filtresi 500
+  satıra kadar listeler.

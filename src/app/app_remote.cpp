@@ -182,7 +182,7 @@ Item App::make_remote_item(const std::wstring& host, const std::wstring& name, s
 
 // Addresses that are known although they are no saved devices: opened before (in that way), or with a
 // saved TeamViewer password.
-std::vector<std::wstring> App::known_hosts(std::optional<RemoteVia> via) const {
+std::vector<std::wstring> App::known_hosts(std::optional<RemoteVia> via, const std::vector<std::wstring>& with_password) const {
     std::vector<std::wstring> out;
     auto add = [&](const std::wstring& host) {
         if (!remote_device(host) && std::find(out.begin(), out.end(), host) == out.end()) out.push_back(host);
@@ -190,7 +190,7 @@ std::vector<std::wstring> App::known_hosts(std::optional<RemoteVia> via) const {
     for (const auto& [host, last] : remote_last_)
         if (!via || last == *via) add(host);
     if (!via || *via == RemoteVia::TeamViewer)
-        for (const auto& host : hosts_with_password()) add(host);
+        for (const auto& host : with_password) add(host);
     return out;
 }
 
@@ -289,7 +289,8 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
         rest = std::wstring(trim(std::wstring_view(query)));
     }
     const std::vector<std::wstring> addresses = expand_remote_address(*rest, remote_lan_);
-    const std::vector<std::wstring> known = known_hosts(forced);
+    const std::vector<std::wstring> with_password = hosts_with_password();
+    const std::vector<std::wstring> known = known_hosts(forced, with_password);
     if (remote_.empty() && remote_lan_.empty() && known.empty() && addresses.empty()) {
         // "tw" says how to start when TeamViewer is installed; "ip ..." is an ordinary search then.
         const bool installed = std::any_of(apps_.begin(), apps_.end(), [](const Item& a) { return a.title_folded.rfind(L"teamviewer", 0) == 0; });
@@ -300,9 +301,15 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
     remote_scoped_.reserve(remote_.size() + known.size() + addresses.size() + 1);  // hits point into it
     const FuzzyMatcher matcher(*rest);
     std::vector<Hit> found;
+    const bool shared = has_password({});
     auto add = [&](const std::wstring& host, const std::wstring& name, bool saved) {
         remote_scoped_.push_back(make_remote_item(host, name, forced, saved));
-        const Item& it = remote_scoped_.back();
+        Item& it = remote_scoped_.back();
+        // Every computer may have a password of its own: which ones are still missing here?
+        if ((forced ? *forced : remote_way(host)) == RemoteVia::TeamViewer)
+            it.subtitle += std::find(with_password.begin(), with_password.end(), host) != with_password.end() ? loc(L"   ·  password saved", L"   ·  şifre kayıtlı")
+                           : shared                                                                         ? loc(L"   ·  shared password", L"   ·  ortak şifre")
+                                                                                                            : loc(L"   ·  no password yet", L"   ·  şifre yok");
         Hit h{&it, 0, {}};
         if (!matcher.empty()) {
             if (std::find(addresses.begin(), addresses.end(), host) != addresses.end()) h.score = 1'000'000;  // "ip 50": that device
@@ -466,7 +473,7 @@ bool App::run_remote_action(const Item& item, const std::wstring& action) {
 // Adds an address that was typed or used before to remote.devices, in place: the rest of settings.yaml stays.
 void App::save_remote_device(const std::wstring& host, const std::wstring& name) {
     if (name.empty()) return;  // the prompt stays open
-    std::vector<std::pair<std::string, std::string>> fields{{"name", narrow(name)}, {"host", narrow(host)}};
+    std::vector<std::pair<std::string, Value>> fields{{"name", narrow(name)}, {"host", narrow(host)}};
     if (const RemoteVia via = remote_way(host); via != RemoteVia::TeamViewer) fields.push_back({"with", via == RemoteVia::Rdp ? "rdp" : "folder"});
     const auto patched = add_yaml_object(settings_text_, keys::kRemoteDevices, fields);
     if (!patched) {  // "devices: [{…}]"

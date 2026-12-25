@@ -35,6 +35,7 @@ inline constexpr const char* kExcludeApps = "search.exclude_apps";
 inline constexpr const char* kAliases = "search.aliases";
 inline constexpr const char* kFolderPriority = "search.folder_priority";
 inline constexpr const char* kSearchFolders = "search.folders";
+inline constexpr const char* kProjectFiles = "search.project_files";
 inline constexpr const char* kExcludeDirs = "search.exclude_dirs";
 inline constexpr const char* kLastDirs = "search.last_dirs";
 inline constexpr const char* kMaxFiles = "search.max_files";
