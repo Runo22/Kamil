@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/settings.h"
@@ -28,5 +29,10 @@ std::optional<std::string> set_yaml_scalar(std::string_view yaml, std::string_vi
 // "[]" when empty). The key line and its trailing comment stay; lines of the old list, including
 // comments between its items, are replaced. Same failure as set_yaml_scalar.
 std::optional<std::string> set_yaml_list(std::string_view yaml, std::string_view key, const std::vector<std::string>& items);
+
+// Adds an object ("- { name: Office, host: '192.168.1.50' }") at the end of the list "section.key"; what is
+// there stays as it is, comments included. nullopt also for a list written on one line ("[{…}, {…}]").
+std::optional<std::string> add_yaml_object(std::string_view yaml, std::string_view key,
+                                           const std::vector<std::pair<std::string, std::string>>& fields);
 
 }  // namespace kamil

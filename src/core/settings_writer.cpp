@@ -76,6 +76,7 @@ size_t comment_start(std::string_view rest) {
 struct NewValue {
     std::string inline_part;
     std::vector<std::string> items;
+    bool append = false;  // the items go below the ones that are there
 };
 
 std::optional<std::string> set_value(std::string_view yaml, std::string_view key, const std::optional<NewValue>& value);
@@ -92,6 +93,17 @@ std::optional<std::string> set_yaml_list(std::string_view yaml, std::string_view
     if (items.empty()) v.inline_part = " []";
     for (const auto& item : items) v.items.push_back("- " + yaml_scalar(Kind::String, Value(item)));
     return set_value(yaml, key, v);
+}
+
+std::optional<std::string> add_yaml_object(std::string_view yaml, std::string_view key,
+                                           const std::vector<std::pair<std::string, std::string>>& fields) {
+    std::string item = "- {";
+    for (const auto& [name, value] : fields) {
+        // Inside { } these characters end a plain text.
+        const std::string text = value.find_first_of(",[]{}") == std::string::npos ? yaml_scalar(Kind::String, Value(value)) : quoted(value);
+        item += (item.back() == '{' ? " " : ", ") + name + ": " + text;
+    }
+    return set_value(yaml, key, NewValue{{}, {item + " }"}, true});
 }
 
 std::string yaml_scalar(Kind kind, const Value& value) {
@@ -213,11 +225,26 @@ std::optional<std::string> set_value(std::string_view yaml, std::string_view key
                 }
                 // A list keeps the indent its items had ("  - a" or "    - a").
                 std::string item_pad = pad + "  ";
-                for (size_t j = k + 1; j <= last; ++j) {
+                bool has_items = false;
+                for (size_t j = k + 1; j <= last && !has_items; ++j) {
                     const size_t in = indent_of(lines[j]);
                     if (in < lines[j].size() && lines[j][in] == '-') {
                         item_pad.assign(in, ' ');
-                        break;
+                        has_items = true;
+                    }
+                }
+                if (scalar->append) {
+                    std::string_view old = rest.substr(0, c);
+                    while (!old.empty() && (old.front() == ' ' || old.front() == '\t')) old.remove_prefix(1);
+                    while (!old.empty() && (old.back() == ' ' || old.back() == '\t')) old.remove_suffix(1);
+                    if (has_items || (old != "" && old != "[]" && old != "~" && old != "null")) {
+                        if (!has_items || !old.empty()) return std::nullopt;  // "[{…}]", or an anchor or a tag before the items
+                        std::vector<std::string> add;
+                        for (const auto& item : scalar->items) add.push_back(item_pad + item);
+                        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(last + 1), add.begin(), add.end());
+                        std::string all = bom ? std::string(kBom) : std::string();
+                        for (const auto& l : lines) all += l + nl;
+                        return all;
                     }
                 }
                 lines[k] = head + scalar->inline_part + comment;

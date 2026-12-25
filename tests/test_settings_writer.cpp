@@ -177,6 +177,33 @@ TEST(writer_list_reads_back) {
     }
 }
 
+TEST(writer_adds_an_object) {
+    using Fields = std::vector<std::pair<std::string, std::string>>;
+    auto add = [](const std::string& yaml, const Fields& f) { return add_yaml_object(yaml, "remote.devices", f).value_or("<nullopt>"); };
+    const Fields lab{{"name", "Lab"}, {"host", "192.168.1.50"}};
+    const std::string line = "- { name: Lab, host: '192.168.1.50' }\n";
+    // Below the devices that are there; their comments and layout stay.
+    CHECK_EQ(add("remote:\n  lan: ['192.168.1.']\n  devices:   # mine\n    # the office\n    - { name: Ofis, host: 50 }  # upstairs\n    - name: NAS\n      host: 20\nspell:\n  hotkey: ''\n", lab),
+             std::string("remote:\n  lan: ['192.168.1.']\n  devices:   # mine\n    # the office\n    - { name: Ofis, host: 50 }  # upstairs\n    - name: NAS\n      host: 20\n    ") +
+                 line + "spell:\n  hotkey: ''\n");
+    // The empty list of a new settings.yaml, a missing key, a missing section, an empty file.
+    CHECK_EQ(add("remote:\n  devices: []  # none yet\n", lab), "remote:\n  devices:  # none yet\n    " + line);
+    CHECK_EQ(add("remote:\n  lan: []\n", lab), "remote:\n  lan: []\n  devices:\n    " + line);
+    CHECK_EQ(add("general:\n  language: tr\n", lab), "general:\n  language: tr\nremote:\n  devices:\n    " + line);
+    CHECK_EQ(add("", lab), "remote:\n  devices:\n    " + line);
+    CHECK_EQ(add("remote:\r\n  devices:\r\n  - { name: A, host: a }\r\n", lab),
+             std::string("remote:\r\n  devices:\r\n  - { name: A, host: a }\r\n  - { name: Lab, host: '192.168.1.50' }\r\n"));
+    // On one line: not touched.
+    CHECK_EQ(add("remote:\n  devices: [{ name: A, host: a }]\n", lab), std::string("<nullopt>"));
+    // Whatever the name is, it reads back.
+    const std::string odd = add("", {{"name", "Üst kat, {oda}: 5 # 'x'"}, {"host", "buildpc"}, {"with", "rdp"}});
+    LoadResult r = load_settings_text(builtin_schema(), odd, "t.yaml");
+    CHECK(r.diagnostics.empty());
+    const auto devices = r.settings->get_objects(keys::kRemoteDevices);
+    CHECK_EQ(devices.size(), 1u);
+    if (devices.size() == 1) CHECK_EQ(devices[0].find("name")->as_string(), std::string("Üst kat, {oda}: 5 # 'x'"));
+}
+
 TEST(writer_list_comment_between_items) {
     // A comment inside the list does not end it: the items after it are replaced too.
     const std::string yaml = "dev:\n  project_roots:\n  - C:\\a\n  # - C:\\old\n  - C:\\b\n  vs_wait_seconds: 30\n";

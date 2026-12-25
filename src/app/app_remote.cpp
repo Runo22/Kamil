@@ -18,6 +18,7 @@
 #include "core/log.h"
 #include "core/search.h"
 #include "core/settings_schema.h"
+#include "core/settings_writer.h"
 #include "core/text.h"
 #include "platform/process.h"
 #include "platform/shell.h"
@@ -118,6 +119,23 @@ bool has_password(const std::wstring& host) {
     return true;
 }
 
+// The hosts that have a password of their own.
+std::vector<std::wstring> hosts_with_password() {
+    std::vector<std::wstring> out;
+    const std::wstring prefix = teamviewer_credential_name(L"x").substr(0, teamviewer_credential_name(L"x").size() - 1);  // "Kamil:TeamViewer:"
+    DWORD count = 0;
+    PCREDENTIALW* creds = nullptr;
+    if (!CredEnumerateW((prefix + L"*").c_str(), 0, &count, &creds)) return out;
+    for (DWORD i = 0; i < count; ++i) {
+        const std::wstring name = creds[i]->TargetName ? creds[i]->TargetName : L"";
+        if (creds[i]->Type == CRED_TYPE_GENERIC && name.size() > prefix.size() && name.compare(0, prefix.size(), prefix) == 0)
+            out.push_back(name.substr(prefix.size()));
+        SecureZeroMemory(creds[i]->CredentialBlob, creds[i]->CredentialBlobSize);
+    }
+    CredFree(creds);
+    return out;
+}
+
 void post_note(HWND hwnd, Notification::Level level, std::wstring title, std::wstring text) {
     post_owned(hwnd, WM_KAMIL_NOTIFY, new Notification{level, std::move(title), std::move(text)});
 }
@@ -152,12 +170,28 @@ Item App::make_remote_item(const std::wstring& host, const std::wstring& name, s
     it.key = kRemotePrefix + host;
     it.target = std::wstring(kRemotePrefix) + (forced ? way_code(*forced) : L"auto") + L":" + host;
     it.title = name;
-    it.subtitle = std::wstring(way_name(via)) + L"   " + (via == RemoteVia::Folder ? remote_share_path(host) : host) +
-                  (saved ? L"" : std::wstring(L"   ·  ") + loc(L"not in remote.devices", L"remote.devices'ta yok"));
+    it.subtitle = way_name(via);
+    if (via == RemoteVia::Folder) it.subtitle += L"   " + remote_share_path(host);
+    else if (saved) it.subtitle += L"   " + host;  // else the title is the address
+    if (!saved) it.subtitle += remote_last_.count(host) ? loc(L"   ·  used before", L"   ·  önceden bağlanıldı") : loc(L"   ·  not saved", L"   ·  kayıtlı değil");
     it.keywords = L"remote uzak ip teamviewer tw rdp mstsc " + host;
     set_way_icon(it, via, teamviewer_exe_);
     it.prepare();
     return it;
+}
+
+// Addresses that are known although they are no saved devices: opened before (in that way), or with a
+// saved TeamViewer password.
+std::vector<std::wstring> App::known_hosts(std::optional<RemoteVia> via) const {
+    std::vector<std::wstring> out;
+    auto add = [&](const std::wstring& host) {
+        if (!remote_device(host) && std::find(out.begin(), out.end(), host) == out.end()) out.push_back(host);
+    };
+    for (const auto& [host, last] : remote_last_)
+        if (!via || last == *via) add(host);
+    if (!via || *via == RemoteVia::TeamViewer)
+        for (const auto& host : hosts_with_password()) add(host);
+    return out;
 }
 
 void App::add_remote_items(std::vector<Item>& items) const {
@@ -255,34 +289,58 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
         rest = std::wstring(trim(std::wstring_view(query)));
     }
     const std::vector<std::wstring> addresses = expand_remote_address(*rest, remote_lan_);
-    if (remote_.empty() && remote_lan_.empty() && addresses.empty()) return false;  // not used: "ip ..." is an ordinary search
+    const std::vector<std::wstring> known = known_hosts(forced);
+    if (remote_.empty() && remote_lan_.empty() && known.empty() && addresses.empty()) {
+        // "tw" says how to start when TeamViewer is installed; "ip ..." is an ordinary search then.
+        const bool installed = std::any_of(apps_.begin(), apps_.end(), [](const Item& a) { return a.title_folded.rfind(L"teamviewer", 0) == 0; });
+        if (forced != RemoteVia::TeamViewer || !rest->empty() || !installed) return false;
+    }
 
     remote_scoped_.clear();
-    remote_scoped_.reserve(remote_.size() + addresses.size() + 1);  // hits point into it
+    remote_scoped_.reserve(remote_.size() + known.size() + addresses.size() + 1);  // hits point into it
     const FuzzyMatcher matcher(*rest);
     std::vector<Hit> found;
-    for (const auto& d : remote_) {
-        remote_scoped_.push_back(make_remote_item(d.host, d.name, forced, true));
+    auto add = [&](const std::wstring& host, const std::wstring& name, bool saved) {
+        remote_scoped_.push_back(make_remote_item(host, name, forced, saved));
         const Item& it = remote_scoped_.back();
         Hit h{&it, 0, {}};
         if (!matcher.empty()) {
-            if (std::find(addresses.begin(), addresses.end(), d.host) != addresses.end()) h.score = 1'000'000;  // "ip 50": that device
+            if (std::find(addresses.begin(), addresses.end(), host) != addresses.end()) h.score = 1'000'000;  // "ip 50": that device
             else if (auto score = matcher.match(it.title, it.title_folded, &h.positions)) h.score = *score;
-            else if (auto by_host = matcher.match(d.host, fold(d.host))) h.score = *by_host;  // "ip 192.168"
-            else continue;
+            else if (auto by_host = matcher.match(host, fold(host))) h.score = *by_host;  // "ip 192.168"
+            else return;
         }
         found.push_back(std::move(h));
-    }
-    // Addresses that are not saved devices can be opened as well, and a computer name no device goes by.
+    };
+    // "tw" alone lists the TeamViewer connections: a device that is opened in another way needs its name
+    // ("tw nas"), or there is no other.
+    auto of_this_way = [&](const RemoteDevice& d) { return !forced || d.via == *forced || remote_way(d.host) == *forced; };
+    const bool only_these = matcher.empty() && (!known.empty() || std::any_of(remote_.begin(), remote_.end(), of_this_way));
+    for (const auto& d : remote_)
+        if (!only_these || of_this_way(d)) add(d.host, d.name, true);
+    for (const auto& host : known) add(host, host, false);
+    // Any other address can be opened as well, and a computer name no device goes by.
     int order = 0;  // in remote.lan order
     for (const auto& a : addresses) {
-        if (remote_device(a)) continue;
+        if (remote_device(a) || std::find(known.begin(), known.end(), a) != known.end()) continue;
         remote_scoped_.push_back(make_remote_item(a, a, forced, false));
         found.push_back(Hit{&remote_scoped_.back(), 500'000 - order++, {}});
     }
     if (found.empty() && is_computer_name(*rest)) {
         const std::wstring name = fold(*rest);  // Windows ignores the case of computer names
         remote_scoped_.push_back(make_remote_item(name, name, forced, false));
+        found.push_back(Hit{&remote_scoped_.back(), 0, {}});
+    }
+    if (found.empty() && rest->empty()) {
+        Item it;
+        it.kind = ItemKind::Command;
+        it.key = L"hint:remote";
+        it.target = L"remote-devices";
+        it.title = loc(L"No connection saved yet", L"Henüz kayıtlı bağlantı yok");
+        it.subtitle = loc(L"type an address: tw 192.168.1.50  ·  Enter: remote.devices in settings.yaml", L"adres yaz: tw 192.168.1.50  ·  Enter: settings.yaml'da remote.devices");
+        set_way_icon(it, forced.value_or(RemoteVia::TeamViewer), teamviewer_exe_);
+        it.prepare();
+        remote_scoped_.push_back(std::move(it));
         found.push_back(Hit{&remote_scoped_.back(), 0, {}});
     }
     const int64_t now = search_options_.now_unix;
@@ -341,6 +399,10 @@ std::vector<Item> App::remote_actions(const Item& item) const {
     list.push_back(make_action(L"remote-rdp-full", loc(L"Remote Desktop, full screen", L"Uzak Masaüstü, tam ekran"), {}, kGlyphFullScreen, host));
     list.push_back(make_action(L"remote-files", loc(L"TeamViewer file transfer", L"TeamViewer dosya aktarımı"), {}, kGlyphFiles, host));
     list.push_back(make_action(L"remote-copy", loc(L"Copy address", L"Adresi kopyala"), {}, kGlyphCopy, host));
+    if (!remote_device(host)) {
+        list.push_back(make_action(L"remote-name", loc(L"Save with a name…", L"Ad verip kaydet…"), {}, kGlyphEdit, L"remote.devices"));
+        if (remote_last_.count(host)) list.push_back(make_action(L"remote-forget", loc(L"Remove from the list", L"Listeden kaldır"), {}, kGlyphDelete, host));
+    }
     if (own || shared) list.push_back(save);
     // The shared password: for every address that has none of its own.
     list.push_back(make_action(L"remote-save-pw-all", shared ? loc(L"Change the shared TeamViewer password…", L"Ortak TeamViewer şifresini değiştir…")
@@ -373,6 +435,16 @@ bool App::run_remote_action(const Item& item, const std::wstring& action) {
     } else if (action == L"remote-copy") {
         copy_to_clipboard(hwnd_, host);
         launcher_.hide();
+    } else if (action == L"remote-name") {
+        launcher_.prompt(item, loc(L"Name, e.g. Office", L"Ad, ör. Ofis"), {},
+                         fmt(loc(L"Name for {}; Enter saves it in remote.devices (settings.yaml)", L"{} için ad; Enter remote.devices'a kaydeder (settings.yaml)"), host),
+                         [this, host](const std::wstring& text) { save_remote_device(host, std::wstring(trim(std::wstring_view(text)))); });
+    } else if (action == L"remote-forget") {
+        remote_last_.erase(host);
+        write_ui_state();
+        usage_.forget(item.key);
+        schedule_usage_save();
+        launcher_.back_to_results();
     } else if (action == L"remote-save-pw") {
         // Hidden first: the launcher is topmost and would cover the dialog. Kamil got the last key
         // press, so the dialog may still take the foreground.
@@ -389,6 +461,25 @@ bool App::run_remote_action(const Item& item, const std::wstring& action) {
                    Tray::Balloon::Info);
     }
     return true;
+}
+
+// Adds an address that was typed or used before to remote.devices, in place: the rest of settings.yaml stays.
+void App::save_remote_device(const std::wstring& host, const std::wstring& name) {
+    if (name.empty()) return;  // the prompt stays open
+    std::vector<std::pair<std::string, std::string>> fields{{"name", narrow(name)}, {"host", narrow(host)}};
+    if (const RemoteVia via = remote_way(host); via != RemoteVia::TeamViewer) fields.push_back({"with", via == RemoteVia::Rdp ? "rdp" : "folder"});
+    const auto patched = add_yaml_object(settings_text_, keys::kRemoteDevices, fields);
+    if (!patched) {  // "devices: [{…}]"
+        notify(name, loc(L"remote.devices is written on one line: add the device there by hand.", L"remote.devices tek satırda yazılmış: cihazı oraya elle ekle."),
+               Tray::Balloon::Warning);
+        open_setting_in_file(keys::kRemoteDevices);
+        return;
+    }
+    if (!commit_settings_text(keys::kRemoteDevices, *patched, std::string(keys::kRemoteDevices) + " + " + narrow(name))) {
+        const auto error = setting_errors_.find(keys::kRemoteDevices);
+        notify(name, error == setting_errors_.end() ? std::wstring() : error->second, Tray::Balloon::Warning);
+    }
+    launcher_.back_to_results();  // now with its name
 }
 
 void App::connect_remote(const Item& item) {
