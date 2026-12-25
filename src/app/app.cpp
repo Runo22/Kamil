@@ -840,8 +840,8 @@ void App::add_error_hits(uint32_t code, bool asked, std::vector<Hit>& hits) {
     for (const ErrorMeaning& m : meanings) {
         const std::wstring text = m.hint.empty() ? error_code_text(m.kind, m.code) : m.hint;
         if (text.empty() && m.name.empty() && !asked) continue;  // 0x80001234 may be an address
-        const bool small = m.kind == ErrorMeaning::Kind::Win32 || m.kind == ErrorMeaning::Kind::Errno;
-        const std::wstring number = small ? std::to_wstring(m.code) : std::wstring(hex);
+        const bool decimal = m.kind == ErrorMeaning::Kind::Win32 || m.kind == ErrorMeaning::Kind::Errno;
+        const std::wstring number = decimal ? std::to_wstring(m.code) : std::wstring(hex);
         Item it;
         it.kind = ItemKind::Command;
         it.key = std::wstring(L"error:") + error_kind_name(m.kind) + L":" + number;
@@ -1716,8 +1716,8 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_KAMIL_HOST_CHECKED: {
-            std::unique_ptr<std::pair<std::wstring, HostState>> checked(reinterpret_cast<std::pair<std::wstring, HostState>*>(lp));
-            on_host_checked(checked->first, checked->second);
+            std::unique_ptr<HostChecked> checked(reinterpret_cast<HostChecked*>(lp));
+            on_host_checked(*checked);
             return 0;
         }
         case WM_KAMIL_ASK_PASSWORD: {

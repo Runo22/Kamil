@@ -14,6 +14,7 @@
 // (generic credentials "Kamil:TeamViewer:<host>", and "Kamil:TeamViewer" for every host that has none
 // of its own); Remote Desktop remembers its own.
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,6 +40,10 @@ std::wstring normalize_lan_prefix(std::wstring_view text);
 // "2.50" (1 to 3 octets) is completed from each LAN prefix ("192.168.1." + "50", "192.168." + "2.50"),
 // in prefix order, without repeats. Anything else (a name) gives nothing.
 std::vector<std::wstring> expand_remote_address(std::wstring_view typed, const std::vector<std::wstring>& lan);
+
+// Addresses of private networks (10.x, 172.16-31.x, 192.168.x, link-local, 100.64-127.x of VPNs) and of this
+// computer, in host byte order. Kamil connects to no other one before Enter is pressed.
+bool is_private_address(uint32_t ipv4);
 
 // Letters, digits, '-', '.', '_', with at least one letter: "buildpc", "nas-2.local".
 bool is_computer_name(std::wstring_view s);

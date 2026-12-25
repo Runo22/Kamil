@@ -199,7 +199,7 @@ Hepsi offline ve geliştirici odaklı:
     bütün adresler için ortak şifre (`Kamil:TeamViewer`), kayıtlı olmayan adreslere de şifre, `-` ile başlayan şifre için
     `--PasswordB64`, elle denemek için `remote.teamviewer_base64`. TeamViewer yerine komut satırını günlüğe yazan bir
     programla denendi; gerçek TeamViewer ile denenmedi.
-  - Durum etiketi (`remote.show_state`, varsayılan açık): 5938 / 3389 / 445'e bağlantı ve ARP, yalnız listelenen
+  - Durum etiketi (`remote.show_state`, varsayılan açık): 5938 / 3389 / 445'e bağlantı ve ARP, yalnız listelenen özel
     adreslere, liste açıkken, adres başına en çok 20 sn'de bir. TeamViewer'ın LAN'da 5938'i dinlediği topluluk yazılarından biliniyor.
 - **Önizlemeyi (Ctrl+I) daha çok kullanılır yapmak**: sahip önizlemeyi kullanışlı buldu.
   - Bugün: `appearance.preview: true` ile her açılışta açık gelir. `Ctrl+I` yalnız Kamil kapanana kadar açıp kapatır,

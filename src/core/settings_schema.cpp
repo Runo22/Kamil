@@ -391,11 +391,11 @@ Schema build() {
                "önek için bir sonuç), 'tw 2.50' 192.168.2.50; bir cihazın host'u yalnızca '50' olabilir"}));
     s.add(def(keys::kRemoteShowState, Kind::Bool, true, {"Show whether computers answer", "Bilgisayarların durumunu göster"},
               {"The rows of 'ip', 'tw' and 'rdp' say whether the computer answers. While they are listed Kamil opens and closes a "
-               "connection to TeamViewer's port (5938), Remote Desktop's (3389) and file sharing's (445) on those computers only; off: "
-               "nothing is sent before you press Enter",
+               "connection to TeamViewer's port (5938), Remote Desktop's (3389) and file sharing's (445) on those computers only, never "
+               "outside private networks; off: nothing is sent before you press Enter",
                "'ip', 'tw' ve 'rdp' satırları bilgisayarın yanıt verip vermediğini gösterir. Liste açıkken Kamil yalnızca o bilgisayarların "
-               "TeamViewer (5938), Uzak Masaüstü (3389) ve dosya paylaşımı (445) portlarına bağlanıp kapatır; kapalı: Enter'a basmadan "
-               "hiçbir şey gönderilmez"}));
+               "TeamViewer (5938), Uzak Masaüstü (3389) ve dosya paylaşımı (445) portlarına bağlanıp kapatır, yerel ağ dışına asla çıkmaz; "
+               "kapalı: Enter'a basmadan hiçbir şey gönderilmez"}));
     s.add(def(keys::kRemoteTeamViewerBase64, Kind::Bool, false, {"TeamViewer password as Base64", "TeamViewer şifresi Base64 ile"},
               {"How TeamViewer gets the password saved in Kamil. off: --Password, on: --PasswordB64. Try the other one if TeamViewer still "
                "asks although the saved password is the other computer's personal password",

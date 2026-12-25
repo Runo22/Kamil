@@ -33,6 +33,22 @@ TEST(remote_expand_address) {
     CHECK(expand_remote_address(L"256", lan).empty());
 }
 
+TEST(remote_private_addresses) {
+    auto ip = [](uint32_t a, uint32_t b, uint32_t c, uint32_t d) { return a << 24 | b << 16 | c << 8 | d; };
+    CHECK(is_private_address(ip(192, 168, 1, 50)));
+    CHECK(is_private_address(ip(10, 0, 5, 7)));
+    CHECK(is_private_address(ip(172, 16, 0, 1)));
+    CHECK(is_private_address(ip(172, 31, 255, 254)));
+    CHECK(is_private_address(ip(169, 254, 3, 4)));
+    CHECK(is_private_address(ip(100, 100, 1, 1)));  // a VPN such as Tailscale
+    CHECK(is_private_address(ip(127, 0, 0, 1)));
+    CHECK(!is_private_address(ip(8, 8, 8, 8)));
+    CHECK(!is_private_address(ip(172, 32, 0, 1)));
+    CHECK(!is_private_address(ip(192, 169, 1, 1)));
+    CHECK(!is_private_address(ip(100, 128, 0, 1)));
+    CHECK(!is_private_address(ip(11, 0, 0, 1)));
+}
+
 TEST(remote_command_line) {
     CHECK_EQ(teamviewer_args(L"192.168.1.50", TeamViewerMode::Control, L""), std::wstring(L"-i 192.168.1.50"));
     CHECK_EQ(teamviewer_args(L"10.0.0.7", TeamViewerMode::FileTransfer, L"abc"),

@@ -409,7 +409,7 @@ remote:
 - Satırın sağında bilgisayarın durumu yazar: **● açık** (Enter'ın kullanacağı yol bağlantı kabul ediyor), **○ yanıt
   vermiyor** (bilgisayar açık ama o yol kapalı; nedeni alt bilgide), **○ ulaşılamıyor**. Kamil bunun için liste açıkken
   yalnızca listelenen bilgisayarların 5938 (TeamViewer), 3389 (Uzak Masaüstü) ve 445 (paylaşım) portlarına bağlanıp
-  kapatır. İstemezsen: `remote.show_state: false`.
+  kapatır; yerel ağ (özel adresler) dışındaki bir adrese hiç bağlanmaz. İstemezsen: `remote.show_state: false`.
 - **Enter o adres için en son kullandığın yolu açar** (TeamViewer, Uzak Masaüstü ya da paylaşılan klasörler); satırın
   alt yazısı hangisi olduğunu söyler. İlk seferde `with` kullanılır (varsayılan `teamviewer`). Son seçim adres başına
   bir satır olarak `ui-state.tsv`'de tutulur.

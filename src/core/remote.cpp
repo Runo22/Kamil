@@ -62,6 +62,11 @@ std::wstring join(const std::vector<std::wstring>& parts, size_t n) {
 
 }  // namespace
 
+bool is_private_address(uint32_t ip) {
+    auto in = [ip](uint32_t network, int bits) { return (ip ^ network) >> (32 - bits) == 0; };
+    return in(0x0A000000, 8) || in(0xAC100000, 12) || in(0xC0A80000, 16) || in(0xA9FE0000, 16) || in(0x64400000, 10) || in(0x7F000000, 8);
+}
+
 bool is_computer_name(std::wstring_view s) {
     if (s.empty() || s.size() > 253) return false;
     bool letter = false;

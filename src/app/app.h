@@ -93,6 +93,12 @@ struct ProjectView {
 ProjectView build_project_view(const std::wstring& root, const ProjectChoice& choice, const std::string& default_args,
                                const std::vector<ComPort>& ports);
 
+// Whether a remote computer answers (platform/net_probe.h), asked off the UI thread.
+struct HostChecked {
+    std::wstring host;
+    std::optional<HostState> state;
+};
+
 // Whether frequently used files still exist, checked off the UI thread.
 struct FileState {
     bool exists = false;
@@ -278,7 +284,7 @@ private:
     // Whether the listed computers answer (remote.show_state): asked on threads a moment after the list
     // of "ip" appears, shown as a tag of the row.
     void check_listed_hosts();
-    void on_host_checked(const std::wstring& host, const HostState& state);
+    void on_host_checked(const HostChecked& checked);
     const HostState* host_state(const std::wstring& host) const;  // nullptr: not known (any more)
     static RowTag remote_tag(RemoteVia via, const HostState& state);
     std::wstring remote_footer(const Item& item) const;  // why Enter may not get through, else the subtitle
@@ -484,8 +490,8 @@ private:
     std::vector<Item> remote_scoped_;       // "ip ..." / "tw ..." / "rdp ..." results (hits point here)
     std::vector<std::wstring> remote_listed_;  // ... and their hosts, first rows only
     struct HostCheck {
-        HostState state;
-        ULONGLONG at = 0;  // GetTickCount64() of the answer, 0: none yet
+        std::optional<HostState> state;  // empty: none yet, or not a LAN address
+        ULONGLONG at = 0;                // GetTickCount64() of the answer
         bool running = false;
     };
     std::unordered_map<std::wstring, HostCheck> host_checks_;

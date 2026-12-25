@@ -31,7 +31,7 @@ enum : UINT {
     WM_KAMIL_PREVIEW_READY = WM_APP + 16, // lParam: FilePreview* (ownership transferred)
     WM_KAMIL_PROJECT_READY = WM_APP + 17, // lParam: ProjectView* (ownership transferred)
     WM_KAMIL_FILES_CHECKED = WM_APP + 18, // lParam: FileChecks* (ownership transferred)
-    WM_KAMIL_HOST_CHECKED = WM_APP + 19,  // lParam: std::pair<std::wstring, HostState>* (ownership transferred)
+    WM_KAMIL_HOST_CHECKED = WM_APP + 19,  // lParam: HostChecked* (ownership transferred)
     WM_KAMIL_ASK_PASSWORD = WM_APP + 20,  // lParam: std::wstring*, a host without a saved TeamViewer password (ownership transferred)
 };
 

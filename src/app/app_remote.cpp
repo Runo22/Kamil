@@ -186,8 +186,8 @@ const RemoteDevice* App::remote_device(const std::wstring& host) const {
 
 const HostState* App::host_state(const std::wstring& host) const {
     const auto it = host_checks_.find(host);
-    if (it == host_checks_.end() || !it->second.at || GetTickCount64() - it->second.at > kCheckShownMs) return nullptr;
-    return &it->second.state;
+    if (it == host_checks_.end() || !it->second.state || GetTickCount64() - it->second.at > kCheckShownMs) return nullptr;
+    return &*it->second.state;
 }
 
 RowTag App::remote_tag(RemoteVia via, const HostState& state) {
@@ -227,12 +227,12 @@ void App::check_listed_hosts() {
         if (c.running || (c.at && now - c.at < kCheckFreshMs)) continue;
         c.running = true;
         const HWND hwnd = hwnd_;
-        std::thread([hwnd, host] { post_owned(hwnd, WM_KAMIL_HOST_CHECKED, new std::pair<std::wstring, HostState>(host, probe_host(host))); }).detach();
+        std::thread([hwnd, host] { post_owned(hwnd, WM_KAMIL_HOST_CHECKED, new HostChecked{host, probe_host(host)}); }).detach();
     }
 }
 
-void App::on_host_checked(const std::wstring& host, const HostState& state) {
-    host_checks_[host] = HostCheck{state, GetTickCount64(), false};
+void App::on_host_checked(const HostChecked& checked) {
+    host_checks_[checked.host] = HostCheck{checked.state, GetTickCount64(), false};
     if (launcher_.visible()) launcher_.refresh_footer();  // redraws the rows too
 }
 
@@ -287,11 +287,12 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
         if (ua != ub) return ua > ub;
         return a.item->title_folded < b.item->title_folded;
     });
+    // Asked whether they answer: saved devices and typed addresses. A name still being typed is not looked up.
     remote_listed_.clear();
     for (const Hit& h : found) {
         if (remote_listed_.size() == kChecksAtOnce) break;
         std::wstring host;
-        if (remote_of(*h.item, nullptr, &host)) remote_listed_.push_back(std::move(host));
+        if (remote_of(*h.item, nullptr, &host) && (remote_device(host) || !is_computer_name(host))) remote_listed_.push_back(std::move(host));
     }
     if (!remote_listed_.empty()) SetTimer(hwnd_, kTimerRemoteCheck, kCheckDelayMs, nullptr);
     hits = std::move(found);

@@ -11,6 +11,8 @@
 #include <memory>
 #include <thread>
 
+#include "core/remote.h"
+
 namespace kamil {
 
 namespace {
@@ -48,7 +50,7 @@ SOCKET start_connect(const IN_ADDR& address, u_short port) {
 
 }  // namespace
 
-HostState probe_host(const std::wstring& host) {
+std::optional<HostState> probe_host(const std::wstring& host) {
     HostState state;
     static const bool winsock = [] {  // for the life of the process
         WSADATA data;
@@ -56,6 +58,7 @@ HostState probe_host(const std::wstring& host) {
     }();
     IN_ADDR address{};
     if (!winsock || !resolve(host, &address)) return state;
+    if (!is_private_address(ntohl(address.s_addr))) return std::nullopt;
 
     // The network card answers even when a firewall drops everything else (inside the subnet only).
     // On its own thread: SendARP cannot be cancelled and takes seconds when nobody has the address.
@@ -86,7 +89,11 @@ HostState probe_host(const std::wstring& host) {
         if (!waiting && (state.up || *card)) break;
         if (waiting) {
             timeval wait{0, 50'000};
-            select(0, nullptr, &connected, &failed, &wait);
+            if (const int ready = select(0, nullptr, &connected, &failed, &wait); ready <= 0) {
+                FD_ZERO(&connected);
+                FD_ZERO(&failed);
+                if (ready < 0) Sleep(50);
+            }
             for (Port& p : ports) {
                 if (p.socket == INVALID_SOCKET) continue;
                 if (FD_ISSET(p.socket, &connected)) {

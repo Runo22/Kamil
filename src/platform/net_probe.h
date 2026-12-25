@@ -4,6 +4,7 @@
 // state shown beside the remote devices. Opens and closes one connection per port and sends one ARP
 // request, only to that host.
 
+#include <optional>
 #include <string>
 
 namespace kamil {
@@ -15,8 +16,8 @@ struct HostState {
     bool folders = false;     // TCP 445
 };
 
-// `host`: an IPv4 address or a computer name. Waits up to 3 seconds (longer for a name nobody knows):
-// not on the UI thread.
-HostState probe_host(const std::wstring& host);
+// `host`: an IPv4 address or a computer name. Waits up to 3 seconds (longer for a name nobody knows): not
+// on the UI thread. nullopt: an address outside private networks, which is left alone.
+std::optional<HostState> probe_host(const std::wstring& host);
 
 }  // namespace kamil
