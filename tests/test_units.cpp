@@ -125,6 +125,13 @@ TEST(units_digit_groups) {
     tr.decimal_comma = true;
     CHECK_EQ(convert(L"1.000 m", tr)->result, std::wstring(L"3281 ft"));
     CHECK_EQ(convert(L"1.5 nm", tr)->result, std::wstring(L"2,778 km"));
+    CHECK_EQ(convert(L"1.234.567 m", tr)->result, convert(L"1234567 m", tr)->result);
+    // A group has one to three digits in front and no leading zero: these are decimal points.
+    CHECK_EQ(convert(L"0.125 nm", tr)->input, std::wstring(L"0,125 NM"));
+    CHECK_EQ(convert(L"0.500 kg", tr)->result, convert(L"0,5 kg", tr)->result);
+    CHECK_EQ(convert(L"-0.250 m", tr)->result, convert(L"-0,25 m", tr)->result);
+    CHECK_EQ(convert(L"1234.567 m", tr)->result, convert(L"1234,567 m", tr)->result);
+    CHECK_EQ(convert(L"0,125 nm", en)->input, std::wstring(L"0.125 NM"));
 }
 
 TEST(units_not_conversions) {

@@ -2529,7 +2529,12 @@ void LauncherWindow::draw_card(ID2D1DeviceContext* dc, size_t index, float y) {
     const float arrow_w = preview_on_ ? 28.f : 44.f, side_w = (r - l - arrow_w) / 2.f;
     auto layout_of = [&](const std::wstring& text, IDWriteTextFormat* format) {
         ComPtr<IDWriteTextLayout> tl;
-        if (!text.empty()) dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, side_w - 16.f, h, &tl);
+        if (!text.empty()) dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, 10'000.f, h, &tl);
+        if (tl && format == fmt_card_.Get() && fmt_card_small_ && text_width(tl.Get()) > side_w - 16.f) {  // "(1024-16)/4 + 0x1F00"
+            tl.Reset();
+            dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt_card_small_.Get(), side_w - 16.f, h, &tl);
+        }
+        if (tl) tl->SetMaxWidth(side_w - 16.f);
         if (tl) tl->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         return tl;
     };

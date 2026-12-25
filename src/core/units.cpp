@@ -8,6 +8,7 @@
 #include <cwchar>
 #include <cwctype>
 
+#include "core/calc.h"
 #include "core/i18n.h"
 
 namespace kamil {
@@ -47,15 +48,16 @@ std::optional<double> read_number(std::wstring_view& s, wchar_t thousands = 0) {
         ++i;
     }
     size_t digits = 0;
-    bool point = false;
+    bool point = false, groups = false;
     for (; i < s.size(); ++i) {
         const wchar_t c = s[i];
         if (is_digit(c)) {
             text += static_cast<char>(c);
             ++digits;
-        } else if (c == thousands && !point && digits > 0 && i + 3 < s.size() && is_digit(s[i + 1]) && is_digit(s[i + 2]) &&
-                   is_digit(s[i + 3]) && (i + 4 == s.size() || !is_digit(s[i + 4]))) {
-            continue;  // digit group separator
+        } else if (c == thousands && !point && (groups || (digits > 0 && digits <= 3 && text[text.size() - digits] != '0')) && i + 3 < s.size() &&
+                   is_digit(s[i + 1]) && is_digit(s[i + 2]) && is_digit(s[i + 3]) && (i + 4 == s.size() || !is_digit(s[i + 4]))) {
+            groups = true;  // a separator; "0.125" and "1234.567" have a decimal point in any language
+            continue;
         } else if ((c == L'.' || c == L',') && !point && i + 1 < s.size() && is_digit(s[i + 1])) {
             text += '.';
             point = true;
@@ -556,9 +558,11 @@ std::wstring format_number(double value, bool decimal_comma, int max_decimals) {
     return out;
 }
 
-std::optional<Conversion> convert(std::wstring_view query, const ConversionOptions& options) {
-    const std::wstring_view q = trim(query);
-    if (q.empty() || q.size() > 80) return std::nullopt;
+namespace {
+
+// Units, other bases, coordinates and times: everything but calculations.
+std::optional<Conversion> convert_text(std::wstring_view q, const ConversionOptions& options) {
+    if (q.empty()) return std::nullopt;
     const bool comma = options.decimal_comma;
     const wchar_t thousands = comma ? L'.' : L',';
 
@@ -649,6 +653,22 @@ std::optional<Conversion> convert(std::wstring_view query, const ConversionOptio
     auto c = unit_conversion(*v, *from, target, comma);
     if (c) c->strong = target || !one_letter;
     return c;
+}
+
+}  // namespace
+
+std::optional<Conversion> convert(std::wstring_view query, const ConversionOptions& options) {
+    std::wstring_view q = trim(query);
+    const bool asked = !q.empty() && q.front() == L'=';  // "= 10-5", also "= 120 kt"
+    if (asked)
+        if (auto c = calculate(q, options)) return c;
+    if (asked) q = trim(q.substr(1));
+    if (auto c = q.size() <= 80 ? convert_text(q, options) : std::nullopt) return c;
+    if (auto c = calculate(q, options)) return c;
+    // "0x1F <<": the card of "0x1F" stays while the calculation is typed.
+    const size_t last = q.find_last_not_of(L" +-*/%&|^<>(");
+    if (last != std::wstring_view::npos && last + 1 < q.size() && q[0] == L'0') return number_query(q.substr(0, last + 1));
+    return std::nullopt;
 }
 
 }  // namespace kamil

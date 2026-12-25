@@ -11,6 +11,7 @@
 //   "0x1F", "31 hex"    -> 31 / 0x1F / 0b11111 / 0o37
 //   "1733600000"        -> 2024-12-07 19:33:20 UTC (and local time)
 //   "2024-12-07 12:00"  -> Unix time
+//   "12*8+3"            -> 99            (core/calc.h)
 
 #include <cstdint>
 #include <optional>
@@ -32,6 +33,7 @@ struct Conversion {
     // takes the selection. Weak ("20 c", a bare 10-digit number): the card is shown, the first
     // search result stays selected.
     bool strong = true;
+    bool calculation = false;  // "12*8+3" (core/calc.h), not a conversion
 };
 
 struct ConversionOptions {

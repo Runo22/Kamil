@@ -804,7 +804,7 @@ void App::run_query(const std::wstring& query) {
         if (split < hits.size()) sections.push_back({split, loc(L"Recently used", L"Son kullanılanlar")});
     } else if (!hits.empty()) {
         const size_t first = card ? 1 : 0;
-        if (card) sections.push_back({0, loc(L"Conversion", L"Dönüşüm")});
+        if (card) sections.push_back({0, card->calculation ? loc(L"Calculation", L"Hesap") : loc(L"Conversion", L"Dönüşüm")});
         const std::wstring title = filter == TypeFilter::All ? std::wstring(loc(L"Results", L"Sonuçlar")) : std::wstring(type_filter_name(filter));
         // A plain search needs no heading: only below the card, or with the filter's name and count.
         if (hits.size() > first && (card || filter != TypeFilter::All)) sections.push_back({first, title, std::to_wstring(hits.size() - first)});

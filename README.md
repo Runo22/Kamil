@@ -110,10 +110,16 @@ para birimi yok.
 | `100 kg`, `250 lb` | Kütle |
 | `0x1F`, `0b1011`, `31 hex`, `31 bin` | Sayı tabanları |
 | `1733600000` (10 hane, 13 hanede ms), `2024-12-07 12:00` | Unix zamanı ↔ yerel saat (ve UTC) |
+| `12*8+3`, `(1024-16)/4`, `2**10`, `1200 + 20%` | Hesap: `+ - * / %`, parantez, `**` üs, yüzde |
+| `0x1F << 3`, `0xFF & ~0x0F` | Bit işlemleri: `<< >> & \| ^ ~`; onaltılık yazılana onaltılık sonuç |
 
 `to`, `in`, `->` yazılabilir ya da hedef birim doğrudan yazılır; yazılmazsa yaygın karşılıklar gösterilir. Ondalık virgül
 de olur (`1,5 nm`); sonuç `general.language`'e göre virgülle (tr) ya da noktayla (en) yazılır. `m` metre, `nm` deniz
 mili, `mi` kara milidir. Tek başına bir sayı (`2022`) dönüşüm sayılmaz; tür filtresi açıkken kart çıkmaz.
+
+Hesapta `^`, onaltılık/ikilik sayılar ya da bit işlemleri varsa *xor*, yoksa *üs* demektir; kart hangisi olduğunu yazar.
+`10-5` ya da `7/24` bir ad da olabileceği için kart çıkar ama ilk sonuç seçili kalır; başına `=` koyarsan (`= 10-5`)
+hesap olduğu kesindir. Tam sayılar 64 bit ve kayıpsızdır; `Ctrl+K` onluk, onaltılık, ikilik ve sekizlik karşılığı kopyalar.
 
 ### Ne aranır, nasıl eşleşir
 
