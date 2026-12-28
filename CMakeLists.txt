@@ -130,6 +130,7 @@ if(WIN32)
         src/ui/toast_window.cpp
         src/ui/launcher_window.cpp
         src/ui/note_art.cpp
+        src/ui/notes_widget.cpp
         src/ui/launcher_notes.cpp
         src/ui/launcher_settings.cpp
         src/ui/renderer.cpp

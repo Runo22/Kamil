@@ -46,6 +46,7 @@
 #include "providers/repo_provider.h"
 #include "ui/console_window.h"
 #include "ui/launcher_window.h"
+#include "ui/notes_widget.h"
 
 namespace kamil {
 
@@ -403,6 +404,13 @@ private:
     Footer note_footer(const Item& item) const;
     RowInfo note_row_info(const Item& item) const;
     void add_note_preview(const Item& item, Preview& pv) const;
+    // Tasks whose time has come show a card; the lists are regrouped when a task becomes late and at midnight.
+    void notes_tick();
+    void schedule_notes_tick();
+    void remind(const Note& note);
+    void update_widget();  // notes.widget: created with the first note
+    void widget_look();
+    void widget_menu(uint64_t id, POINT at);
     const NotesView& notes_view() const { return launcher_.notes_view(); }
 
     // Git actions in Ctrl+K of repositories and git folders (app_git.cpp)
@@ -539,7 +547,7 @@ private:
     size_t index_watches_ = 0;                        // different ones, each with its own watch
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
     enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9,
-                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12 };
+                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12, kTimerNotes = 13 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics
     size_t query_next_ = 0;
     std::atomic<ULONGLONG> warm_ms_{0};  // written by the warm thread
@@ -645,6 +653,10 @@ private:
     std::unique_ptr<Executor> notes_thread_;   // its own: a program that starts slowly must not hold up a note
     std::string notes_hotkey_text_;
     bool notes_hotkey_ok_ = false;
+    Moment notes_checked_{};                   // reminders up to this minute were shown
+    NotesWidget widget_;
+    bool widget_ok_ = false;
+    WidgetSpot widget_spot_;                   // ui-state.tsv: "widget<TAB>x<TAB>y<TAB>width<TAB>rows"
 
     // Hotkeys with the Windows key go through a keyboard hook (Windows reserves many of them).
     KeyHook key_hook_;

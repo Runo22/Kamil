@@ -65,6 +65,7 @@ void App::update_console_theme() {
     console_.set_theme(dark, accent);
     if (spell_window_ok_) spell_window_.set_theme(dark, accent);
     if (toasts_ok_) toasts_.set_theme(dark, accent);
+    widget_look();
 }
 
 void App::show_console(bool activate) {

@@ -16,6 +16,7 @@
 #include "core/settings_schema.h"
 #include "core/text.h"
 #include "platform/local_time.h"
+#include "platform/system_theme.h"
 
 namespace kamil {
 
@@ -87,6 +88,7 @@ void App::load_notes_settings(const Settings& s, bool initial) {
     std::filesystem::path file = expand_env(widen(s.get_string(keys::kNotesFile)));
     if (file.empty()) file = paths_.config_dir / L"notes.md";
     else if (file.is_relative()) file = paths_.config_dir / file;
+    if (initial) notes_checked_ = local_now();  // what came due before Kamil started is late; no cards for it
     if (file == notes_file_) {
         if (!initial) notes_changed();
         return;
@@ -273,6 +275,8 @@ void App::notes_changed() {
         note_items_.push_back(std::move(it));
     }
     launcher_.set_notes(std::move(view));
+    update_widget();
+    schedule_notes_tick();
     if (!launcher_.in_notes()) {
         run_query(launcher_.query());
         launcher_.select_key(keep);
@@ -303,6 +307,10 @@ void App::on_note_add(const NoteDraft& draft, bool info, const std::wstring& bod
         return;
     }
     launcher_.hide();
+    if (widget_ok_ && widget_.in_sight(id)) {  // it lights up where it now stands: no card needed
+        widget_.glow(id);
+        return;
+    }
     ToastSpec card;
     card.level = ToastSpec::Level::Success;
     card.title = draft.text;
@@ -331,6 +339,8 @@ void App::finish_note(uint64_t id) {
     Note n = *found;
     const Moment now = local_now();
     std::wstring label;
+    for (const HeldNote& h : notes_held_)  // the second click of a double click does not open it again
+        if (h.before.id == id && h.until > GetTickCount64() + kHoldMs - 350) return;
     if (n.state == NoteState::Done) {
         n.state = NoteState::Todo;
         n.done_day = kNoDay;
@@ -585,6 +595,155 @@ bool App::activate_note(const Item& item) {
     if (item.key == kFallbackKey) on_note_add(read_note(item.target, local_now(), notes_view().projects), false, {}, false, false);
     else open_note(note_id(item));
     return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reminders
+
+// One timer for the next minute at which something changes: nothing runs in between.
+void App::schedule_notes_tick() {
+    const Moment now = local_now();
+    int next = 24 * 60;  // midnight: "tomorrow" is today then
+    for (const Note& n : notes_.notes()) {
+        if (n.info || n.state == NoteState::Done || n.due != now.day || n.time == kNoTime) continue;
+        for (const int t : {n.time, n.time + 1})  // its card, and a minute later it is late
+            if (t > now.minute) next = std::min(next, t);
+    }
+    SYSTEMTIME t{};
+    GetLocalTime(&t);
+    const int ms = (next - now.minute) * 60'000 - t.wSecond * 1000 - t.wMilliseconds + 200;
+    SetTimer(hwnd_, kTimerNotes, static_cast<UINT>(std::max(200, ms)), nullptr);
+}
+
+void App::notes_tick() {
+    KillTimer(hwnd_, kTimerNotes);
+    const Moment now = local_now();
+    auto minutes = [](Day day, int minute) { return static_cast<int64_t>(day) * 1440 + minute; };
+    const int64_t from = minutes(notes_checked_.day, notes_checked_.minute), to = minutes(now.day, now.minute);
+    notes_checked_ = now;  // also when the clock was set back
+    if (store_.current()->get_bool(keys::kNotesReminders)) {
+        std::vector<Note> due;
+        for (const Note& n : notes_.notes())
+            if (!n.info && n.state != NoteState::Done && n.due != kNoDay && n.time != kNoTime && minutes(n.due, n.time) > from && minutes(n.due, n.time) <= to) due.push_back(n);
+        std::sort(due.begin(), due.end(), [](const Note& a, const Note& b) { return a.due != b.due ? a.due < b.due : a.time < b.time; });
+        for (size_t i = due.size() > 3 ? due.size() - 3 : 0; i < due.size(); ++i) remind(due[i]);  // the last ones, after a long sleep
+    }
+    notes_changed();
+}
+
+void App::remind(const Note& note) {
+    const Moment now = local_now();
+    const int late = (now.day - note.due) * 1440 + now.minute - note.time;
+    ToastSpec card;
+    card.title = note.text;
+    card.text = time_text(note.time);
+    if (late > 1) card.text += late < 60 ? fmt(loc(L", {} minutes ago", L", {} dakika önceydi"), std::to_wstring(late)) : L", " + date_label(note.due, true, now);
+    if (!note.tag.empty()) card.text += L"  ·  " + note.tag;
+    card.seconds = 180;
+    card.buttons.push_back({loc(L"Done", L"Bitti"), [this, id = note.id] {
+                                const Note* n = notes_.find(id);
+                                if (n && n->state != NoteState::Done) finish_note(id);
+                            }});
+    card.buttons.push_back({loc(L"In 10 minutes", L"10 dk ertele"), [this, id = note.id] {
+                                const Moment t = local_now();
+                                const int at = t.minute + 10;
+                                note_action(id, L"note-day:" + iso_day(t.day + at / 1440) + L" " + time_text(at % 1440));
+                            }});
+    notify(std::move(card));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Desktop widget
+
+void App::update_widget() {
+    const std::string setting = store_.current()->get_string(keys::kNotesWidget);
+    const auto place = setting == "off" ? NotesWidget::Place::Off : setting == "top" ? NotesWidget::Place::Top : NotesWidget::Place::Desktop;
+    if (!widget_ok_) {
+        if (place == NotesWidget::Place::Off || notes_.empty()) return;  // no window before the first note
+        NotesWidget::Callbacks cb;
+        cb.finish = [this](uint64_t id) { finish_note(id); };
+        cb.open = [this](uint64_t id) {
+            if (id) open_note(id);
+            else launcher_.show_notes(NoteTab::Tasks);
+        };
+        cb.add = [this] { quick_note(); };
+        cb.menu = [this](uint64_t id, POINT at) { widget_menu(id, at); };
+        cb.moved = [this](const WidgetSpot& spot) {
+            widget_spot_ = spot;
+            write_ui_state();
+        };
+        widget_ok_ = widget_.create(instance_, std::move(cb));
+        if (!widget_ok_) {
+            log_line("[notes] the widget could not be created");
+            return;
+        }
+        widget_look();
+        widget_.set_spot(widget_spot_);
+    }
+    widget_.set_notes(launcher_.notes_view());
+    widget_.set_place(place);
+}
+
+void App::widget_look() {
+    if (!widget_ok_) return;
+    const auto s = store_.current();
+    const SystemTheme sys = read_system_theme();
+    const std::string theme = s->get_string(keys::kTheme), a = s->get_string(keys::kAccent);
+    const uint32_t accent = a.size() == 7 && a[0] == '#' ? static_cast<uint32_t>(std::strtoul(a.c_str() + 1, nullptr, 16)) : sys.accent_rgb;
+    widget_.set_look(theme == "dark" || (theme == "auto" && sys.apps_dark), accent, static_cast<int>(s->get_int(keys::kFontSize)), s->get_bool(keys::kAnimations));
+}
+
+void App::widget_menu(uint64_t id, POINT at) {
+    enum : UINT { Finish = 1, Tomorrow, NextWeek, Priority, OpenNote, New, Page, Desktop, Top, Off, Reset };
+    const Note* found = notes_.find(id);
+    const Note note = found ? *found : Note{};
+    HMENU menu = CreatePopupMenu();
+    if (found) {
+        AppendMenuW(menu, MF_STRING, Finish, loc(L"Done", L"Bitti"));
+        AppendMenuW(menu, MF_STRING, Tomorrow, note.due == kNoDay ? loc(L"Tomorrow", L"Yarın") : loc(L"Put off to tomorrow", L"Yarına ertele"));
+        AppendMenuW(menu, MF_STRING, NextWeek, note.due == kNoDay ? loc(L"Next week", L"Haftaya") : loc(L"Put off to next week", L"Haftaya ertele"));
+        AppendMenuW(menu, MF_STRING | (note.priority ? MF_CHECKED : 0u), Priority, loc(L"Priority", L"Öncelikli"));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING, OpenNote, loc(L"Open in the notes", L"Notlarda aç"));
+    } else {
+        const auto place = widget_.place();
+        AppendMenuW(menu, MF_STRING, New, loc(L"New task", L"Yeni iş"));
+        AppendMenuW(menu, MF_STRING, Page, loc(L"Open the notes", L"Notları aç"));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING | (place == NotesWidget::Place::Desktop ? MF_CHECKED : 0u), Desktop, loc(L"On the desktop", L"Masaüstünde"));
+        AppendMenuW(menu, MF_STRING | (place == NotesWidget::Place::Top ? MF_CHECKED : 0u), Top, loc(L"Always on top", L"Hep üstte"));
+        AppendMenuW(menu, MF_STRING, Off, loc(L"Close the widget", L"Widget'ı kapat"));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING, Reset, loc(L"Reset place and size", L"Yerini ve boyutunu sıfırla"));
+    }
+    use_dark_menus(hwnd_, read_system_theme().apps_dark);
+    SetForegroundWindow(hwnd_);  // required for the menu to close when clicking elsewhere
+    const UINT cmd = static_cast<UINT>(TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, at.x, at.y, hwnd_, nullptr));
+    PostMessageW(hwnd_, WM_NULL, 0, 0);
+    DestroyMenu(menu);
+    use_default_menus(hwnd_);
+    const Day today = local_now().day;
+    switch (cmd) {
+        case Finish: finish_note(id); break;
+        case Tomorrow: note_action(id, L"note-day:" + iso_day(today + 1)); break;
+        case NextWeek: note_action(id, L"note-day:" + iso_day(today + 7 - weekday(today))); break;
+        case Priority: note_action(id, L"note-priority"); break;
+        case OpenNote: open_note(id); break;
+        case New: quick_note(); break;
+        case Page: launcher_.show_notes(NoteTab::Tasks); break;
+        case Desktop: write_setting(keys::kNotesWidget, "desktop"); break;
+        case Top: write_setting(keys::kNotesWidget, "top"); break;
+        case Off:
+            write_setting(keys::kNotesWidget, "off");
+            notify(loc(L"The widget is closed", L"Widget kapandı"), loc(L"⚙ → Settings → Notes brings it back.", L"⚙ → Ayarlar → Notlar'dan geri açılır."), Tray::Balloon::Info);
+            break;
+        case Reset:
+            widget_spot_ = WidgetSpot{};
+            widget_.set_spot(widget_spot_);
+            write_ui_state();
+            break;
+        default: break;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

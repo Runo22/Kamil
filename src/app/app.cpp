@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cwchar>
 #include <cwctype>
 #include <fstream>
@@ -294,6 +295,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     update_key_hook();
     watcher_.stop();
     notes_watcher_.stop();
+    widget_.destroy();
     tray_.destroy();
     if (file_scan_) *file_scan_ = true;
     stop_disk_search();
@@ -382,6 +384,12 @@ void App::load_ui_state() {
         if (line.size() == 11 && line.compare(0, 8, "preview\t") == 0 && line[9] == '\t') {
             saved_preview_on_ = line[8] == '1';
             saved_preview_setting_ = line[10] == '1';
+        } else if (line.compare(0, 7, "widget\t") == 0) {
+            WidgetSpot w;
+            if (std::sscanf(line.c_str() + 7, "%d\t%d\t%d\t%d", &w.x, &w.y, &w.width, &w.rows) == 4) {
+                w.set = true;
+                widget_spot_ = w;
+            }
         } else if (line.compare(0, 7, "remote\t") == 0) {  // "remote<TAB>host<TAB>tv|rdp|folder": the way used last
             const size_t tab = line.find('\t', 7);
             if (tab == std::string::npos) continue;
@@ -405,6 +413,9 @@ void App::write_ui_state() {
     std::string text;
     if (saved_preview_on_ >= 0)
         text += std::string("preview\t") + (saved_preview_on_ == 1 ? '1' : '0') + '\t' + (saved_preview_setting_ == 1 ? '1' : '0') + '\n';
+    if (widget_spot_.set)
+        text += "widget\t" + std::to_string(widget_spot_.x) + '\t' + std::to_string(widget_spot_.y) + '\t' + std::to_string(widget_spot_.width) + '\t' +
+                std::to_string(widget_spot_.rows) + '\n';
     for (const auto& [host, via] : remote_last_)
         text += "remote\t" + narrow(host) + '\t' + (via == RemoteVia::Rdp ? "rdp" : via == RemoteVia::Folder ? "folder" : "tv") + '\n';
     executor_->post([text = std::move(text), file = paths_.ui_state_file()] {
@@ -593,7 +604,7 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
         if (hotkey_ok_) tray_.set_tooltip(L"Kamil — " + hotkey_display(hotkey_text_));
         else register_hotkey(s.get_string(keys::kHotkey));  // re-sends its message in the new language
     }
-    if (touched("notes") || language_changed) load_notes_settings(s, initial);
+    if (touched("notes") || touched("appearance") || language_changed) load_notes_settings(s, initial);
     rebuild_items();
 }
 
@@ -1911,6 +1922,8 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             } else if (wp == kTimerReadNotes) {
                 KillTimer(hwnd_, kTimerReadNotes);
                 read_notes();
+            } else if (wp == kTimerNotes) {
+                notes_tick();
             } else if (wp == kTimerNotesHold) {  // a finished task leaves its place
                 KillTimer(hwnd_, kTimerNotesHold);
                 notes_changed();
@@ -1962,6 +1975,12 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             launcher_.on_system_theme_changed();
             update_console_theme();
             return 0;
+        case WM_TIMECHANGE:
+            notes_tick();
+            return 0;
+        case WM_POWERBROADCAST:
+            if (wp == PBT_APMRESUMEAUTOMATIC) notes_tick();  // what came due while the computer slept
+            return TRUE;
         case WM_ENDSESSION:
             if (wp) flush_notes();
             if (wp && usage_.dirty()) usage_.save(paths_.usage_file());
