@@ -27,7 +27,7 @@ struct SectionLook {
 };
 constexpr SectionLook kSections[] = {
     {"general", L''},  {"appearance", L''}, {"search", L''}, {"scripts", L''},
-    {"dev", L''},      {"apps", L''},       {"remote", L''}, {"spell", L''},
+    {"dev", L''},      {"apps", L''},       {"remote", L''}, {"notes", L''}, {"spell", L''},
     {"", L''},  // top-level lists: commands, workspaces
 };
 
@@ -337,6 +337,9 @@ bool App::commit_settings_text(const std::string& key, std::string patched, cons
     if (key == "general.hotkey" && !hotkey_ok_)
         setting_errors_[key] = loc(L"Saved, but another program uses this key: choose another one",
                                    L"Kaydedildi ama bu tuşu başka bir program kullanıyor: başka bir tuş seçin");
+    if (key == "notes.hotkey" && !notes_hotkey_text_.empty() && !notes_hotkey_ok_)
+        setting_errors_[key] = loc(L"Saved, but this key could not be registered: choose another one",
+                                   L"Kaydedildi ama bu tuş kaydedilemedi: başka bir tuş seçin");
     if (key == "spell.hotkey" && !spell_hotkey_text_.empty() && !spell_hotkey_ok_)
         setting_errors_[key] = loc(L"Saved, but this key could not be registered: choose another one",
                                    L"Kaydedildi ama bu tuş kaydedilemedi: başka bir tuş seçin");

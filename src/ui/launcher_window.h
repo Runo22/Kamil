@@ -10,10 +10,12 @@
 #include <vector>
 
 #include "core/line_edit.h"
+#include "core/notes.h"
 #include "core/search.h"
 #include "core/units.h"
 #include "platform/icon_loader.h"
 #include "platform/shell.h"
+#include "ui/note_art.h"
 #include "ui/renderer.h"
 
 namespace kamil {
@@ -35,11 +37,14 @@ struct LauncherStyle {
 // A key hint in the footer, drawn as a keycap chip plus a label ("[Alt+B] Build"). Clicking it
 // does what the key does.
 struct FooterHint {
-    enum class Do { None, Activate, Actions, Back, Complete, Quick };
+    enum class Do { None, Activate, Actions, Back, Complete, Quick, Key };
     std::wstring key;    // "Alt+B", "Enter", "Ctrl+K"
     std::wstring label;  // "Build"
     Do action = Do::None;
     wchar_t letter = 0;  // Do::Quick: the Alt+letter passed to quick_action
+    // Do::Key: a click does what this key does.
+    WPARAM vk = 0;
+    bool ctrl = false, shift = false, alt = false;
 };
 
 // Extra information drawn at the right end of a result row: tags (branch, changes, preset) and the
@@ -158,10 +163,29 @@ struct SettingsPage {
 };
 
 struct Footer {
+    bool all = false;                // every hint is a button (the notes page); else Enter and one more
     std::wstring left;               // context: git branch and preset, or the running job
     std::vector<FooterHint> hints;   // most important first; trailing ones are dropped when space runs out
     bool quiet = false;              // a job is running: no "[Alt] shortcuts" hint beside it
 };
+
+// Notes: App owns them and the file they are in. The launcher shows them and tells App what the user does.
+struct NotesView {
+    std::vector<Note> notes;             // in the order of the file
+    std::vector<Note> held;              // finished a moment ago, as they were before: still in their place, struck through
+    std::vector<std::wstring> projects;  // names that "#pro" completes to
+    bool can_undo = false;
+    std::wstring error;                  // notes.md could not be read
+};
+enum class NoteTab : uint8_t { Tasks, Info, Done };
+
+// A quick note typed into the search ("not kartı yarın dene"): what Enter adds, drawn as a card.
+struct NoteCard {
+    NoteDraft draft;
+    bool info = false;
+    size_t offset = 0;  // where the note begins in the search text, after "not "
+};
+inline constexpr std::wstring_view kNewNoteKey = L"note:new";  // Item::key of the card
 
 class LauncherWindow {
 public:
@@ -208,6 +232,15 @@ public:
         // The user closed the edit box of a refused value: App forgets that error.
         std::function<void(const std::string& key)> setting_error_seen;
         std::function<void()> setting_undo;  // Ctrl+Z: the page's last change goes back
+        // Notes. App changes them and answers with set_notes().
+        std::function<void(NoteTab tab)> open_notes;  // the button in the header, Ctrl+N with nothing typed
+        // Enter on the card. `stay`: Shift+Enter, the window stays open for the next one. `page`: from the notes page.
+        std::function<void(const NoteDraft& draft, bool info, const std::wstring& body, bool stay, bool page)> note_add;
+        std::function<void(const Note& note)> note_edited;                                 // the text, day, priority or project was typed anew
+        std::function<void(uint64_t id, const std::wstring& action)> note_action;          // "note-done", "note-day" ...: as in its Ctrl+K list
+        std::function<void(uint64_t id, uint64_t other, bool after, bool dragged)> note_dropped;  // beside another one: Ctrl+Up / Down, or dragged
+        std::function<void()> note_undo;
+        std::function<void(bool info)> note_kind;  // Tab on the card: task or plain note
         std::function<void(const std::wstring& id)> run_command;  // a command of the ⚙ menu ("settings-page", "quit")
     };
 
@@ -239,6 +272,7 @@ public:
     TypeFilter type_filter() const { return type_filter_; }
     // A second line under "No results", e.g. which folders were searched; call before set_results().
     void set_empty_hint(std::wstring text) { empty_hint_ = std::move(text); }
+    void type(std::wstring text);  // as if it was typed into the empty search
     // Number of results per type, shown in the filter menu; call before set_results().
     void set_type_counts(const TypeCounts& counts) { type_counts_ = counts; }
     void set_version_text(std::wstring text) { version_text_ = std::move(text); }  // "Kamil 2.1.0.40 (1a2b3c4)": the ⚙ menu's last line
@@ -249,14 +283,16 @@ public:
     // again after the same search was refreshed: a scan that ends must not move the selection.
     std::wstring moved_key() const;
     void select_key(const std::wstring& key);
-    // A short message in place of the footer's context ("Copied: C:\\src").
-    void flash(std::wstring text, bool ok = true);
+    // A short message in place of the footer's context ("Copied: C:\\src"). `undo`: with a button for Ctrl+Z.
+    void flash(std::wstring text, bool ok = true, bool undo = false);
     // The item whose action panel / pick list is open, or nullptr.
     const Item* action_parent() const { return mode_ == Mode::Actions && visible() ? &action_parent_ : nullptr; }
 
     // Shows `items` as a pickable list for `parent` in the action pane at the right; the results stay
     // visible at the left.
-    void show_list(const Item& parent, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections = {});
+    // `typed`: turns the filter text into a row of its own, shown first ("3 gün sonra" in the list of days).
+    using TypedRow = std::function<std::optional<Item>(const std::wstring& text)>;
+    void show_list(const Item& parent, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections = {}, TypedRow typed = {});
     // Re-opens the action panel of `parent` (e.g. after a choice was made in a list).
     void reopen_actions(const Item& parent);
     // Lets the user edit one line of text; Enter calls `done`, Esc returns to the results.
@@ -274,6 +310,16 @@ public:
     void capture_hotkey(uint32_t mods, uint32_t vk);
     bool in_settings() const { return mode_ == Mode::Settings && visible(); }
 
+    // Notes page in place of the results (opens the window if needed); `select`: a note's id.
+    void show_notes(NoteTab tab, uint64_t select = 0);
+    void set_notes(NotesView view);         // shown now or the next time the page opens
+    void edit_note(uint64_t id);            // its line becomes a text field
+    void glow_note(uint64_t id);            // lights up for a moment: it was added or changed
+    bool in_notes() const { return notes_page_ && visible(); }
+    NoteTab note_tab() const { return nt_.tab; }
+    const NotesView& notes_view() const { return nt_.view; }
+    void set_note_card(std::optional<NoteCard> card) { note_card_ = std::move(card); }  // call before set_results()
+
 private:
     struct Palette {
         D2D1_COLOR_F surface, raised, border, accent, accent_tint, text, text_secondary, text_tertiary, text_path, red, divider, selection, hover, fill, accent_text, caret,
@@ -289,7 +335,8 @@ private:
         bool pale = false;  // mostly white (generic document): a tile in the light theme, dimmed in the dark
     };
 
-    enum class Mode { Results, Actions, Input, Help, Settings };  // Help: the F1 key list; Settings: the settings page
+    // Help: the F1 key list; Settings, Notes: pages in place of the results. The action pane (Actions) also opens over the notes.
+    enum class Mode { Results, Actions, Input, Help, Settings, Notes };
 
     static LRESULT CALLBACK wndproc(HWND, UINT, WPARAM, LPARAM);
     void open_actions();
@@ -323,11 +370,17 @@ private:
     void render();
     void draw_row(ID2D1DeviceContext* dc, size_t index, float y);
     void draw_card(ID2D1DeviceContext* dc, size_t index, float y);
+    // The note that Enter would add; `tint`: its box is the selected one.
+    void draw_note_card(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const NoteCard& card, const std::wstring& body, float left, float right, float y,
+                        bool selected);
+    float draw_note_chips(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const NoteDraft& draft, size_t body_lines, float x, float right, float top);
+    NoteColors note_colors() const;
     void draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y);
     bool draw_panel(ID2D1DeviceContext* dc, double now);  // true: the selection still glides
     float item_head(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float left, float y, float width);
     // Beside the preview or the action pane the rows of the narrow list are short: icon and title.
     bool split() const { return preview_on_ || mode_ == Mode::Actions; }
+    bool preview_shown() const { return preview_on_ && !notes_page_; }
     void draw_raised(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RECT_F rect);  // shadow, surface, border
     void draw_fade(ID2D1DeviceContext* dc, D2D1_RECT_F rect, D2D1_COLOR_F color);
     float draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
@@ -366,8 +419,10 @@ private:
     void draw_preview(ID2D1DeviceContext* dc, float top, float bottom);
     bool empty_notice() const;  // "No results" row instead of the list
     void draw_icon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float x, float y, float size);
+    // `marks`: the words of a note that were understood, in the accent colour; `quiet`: that many characters at the
+    // start step back (the "not " of a quick note).
     void draw_line_edit(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const LineEdit& edit, float* scroll, IDWriteTextFormat* format,
-                        D2D1_RECT_F box, const std::wstring& placeholder, bool focused);
+                        D2D1_RECT_F box, const std::wstring& placeholder, bool focused, const std::vector<NoteSpan>* marks = nullptr, size_t quiet = 0);
     size_t first_visible_row() const;
     size_t first_numbered_row() const;     // hit index of the topmost fully visible row
     // Draws a rounded "chip" with `text` ending at `right`; returns its left edge.
@@ -438,6 +493,8 @@ private:
         float list_top = 0;
     };
     ActionPanel ap_;
+    TypedRow typed_row_;               // of the open list
+    std::optional<Item> typed_item_;   // what it made of the filter text
 
     // The selection box glides to the newly selected row instead of jumping (appearance.animations).
     // Positions are in list coordinates (before scrolling); a new list starts without a glide.
@@ -456,7 +513,9 @@ private:
 
     std::vector<HelpBlock> help_blocks_;  // Mode::Help
     std::optional<Conversion> card_;      // drawn for the ItemKind::Conversion hit
-    float card_h_ = 0;
+    std::optional<NoteCard> note_card_;   // ... for the kNewNoteKey hit
+    size_t card_row_ = 0;                 // the hit drawn as a card
+    float card_h_ = 0;                    // 0: none
     bool help_compact_ = false;           // tighter rows when the page would not fit the screen
     std::wstring help_item_title_;
     std::wstring home_;  // %USERPROFILE%: shown as ~ in the paths of the rows
@@ -504,7 +563,7 @@ private:
     bool alt_held_ = false;
     int wheel_ = 0;              // wheel movement not yet worth a row (touchpads send small steps)
     std::wstring flash_;         // shown at the left of the footer for a moment
-    bool flash_ok_ = true;
+    bool flash_ok_ = true, flash_undo_ = false;
     int hover_hint_ = -1;
     bool hover_armed_ = false;
 
@@ -608,6 +667,105 @@ private:
     void draw_settings(ID2D1DeviceContext* dc, float top, float bottom, double now, bool* moving);
     float draw_setting_control(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, size_t index, const SettingRow& row, float right,
                                float mid, double now, bool* moving);  // returns its left edge
+
+    // ---- Notes page (launcher_notes.cpp)
+    struct NoteRow {
+        enum class Kind : uint8_t { Note, Card, Empty, Week };
+        Kind kind = Kind::Note;
+        Note note;
+        NoteGroup group = NoteGroup::Next;
+        bool held = false;  // finished a moment ago
+    };
+    struct NoteHit {  // a clickable part as last drawn (DIPs, window coordinates)
+        enum class Part : uint8_t { Back, Tab, Filter, Row, Mark, Flag, Day, More };
+        D2D1_RECT_F rect{};
+        Part part = Part::Row;
+        size_t index = 0;  // the tab, the filter or the row
+    };
+    enum class NoteFilter : uint8_t { None, Late, Priority };
+    struct NotesState {
+        NotesView view;
+        Moment now;
+        NoteTab tab = NoteTab::Tasks;
+        NoteFilter filter = NoteFilter::None;
+        std::optional<NoteCard> card;           // of the typed text
+        std::wstring body;                      // further lines, pasted
+        std::wstring draft;                     // typed but not added when the window closed
+        std::vector<NoteRow> rows;
+        std::vector<ListSection> headings;      // `first` indexes `rows`
+        int late_heading = -1;                  // drawn red
+        std::vector<LauncherEntry> entries, base_entries;  // as drawn: with the selected note opened
+        std::vector<size_t> row_entry;
+        size_t selected = 0;
+        uint64_t selected_id = 0;               // the selection follows its note, not the row number
+        size_t tab_counts[3] = {};
+        size_t late = 0, priority = 0;          // open tasks, for the filter buttons
+        uint64_t editing = 0;
+        LineEdit edit;
+        float edit_scroll = 0;
+        NoteDraft edit_draft;
+        // Motion
+        Motion scroll, tab_x, tab_w;
+        std::unordered_map<uint64_t, Motion> grow;    // extra height of the note that is open
+        std::unordered_map<uint64_t, Motion> offset;  // a note that moved glides from where it was
+        std::unordered_map<uint64_t, float> last_y;
+        std::unordered_map<uint64_t, double> since;   // when it came into the list: fades in
+        Glide sel;
+        uint64_t sel_id = 0;                          // the note the selection box was drawn on
+        bool still = true;                            // a new list: nothing glides
+        double opened_at = 0, tab_at = 0;
+        uint64_t glow = 0;
+        double glow_at = 0;
+        float content_h = 0, base_content_h = 0, view_h = 0, tabs_h = 48;
+        // Mouse
+        std::vector<NoteHit> hits;
+        bool mouse_in = false, hand = false;
+        float mouse_x = 0, mouse_y = 0;
+        int hover = -1;                               // row under the mouse
+        std::optional<NoteHit> hover_part;
+        uint64_t press = 0;                           // the mouse button went down on this note
+        float press_y = 0, grab = 0;                  // ... and where in its row
+        bool dragging = false;
+        uint64_t drop = 0;                            // the note it would be put beside
+        bool drop_after = false;
+        std::vector<Motion> shift;                    // of the entries: the gap where a dragged note would land
+    };
+    NotesState nt_;
+    NoteArt art_;
+    bool notes_page_ = false;  // the notes page is open, also while the action pane is over it
+
+    void enter_notes(NoteTab tab, uint64_t select);
+    void leave_notes();                       // back to the search
+    void notes_reset();                       // forgets the page's state (the window closes, or the page does)
+    void notes_build(bool typed = false);     // rebuilds the rows; `typed`: the text changed, the best match is selected
+    void notes_layout(float avail_h);
+    void notes_apply_grow(double now, bool* moving);
+    void notes_refresh();                     // rows, window and picture
+    void notes_scroll_to(float y);
+    void notes_select(size_t index, bool scroll = true);
+    void notes_set_tab(NoteTab tab);
+    void notes_set_filter(NoteFilter filter);
+    void notes_activate(bool stay);           // Enter
+    void notes_commit_edit(bool keep);        // keep: false on Esc
+    void notes_text_changed();
+    void notes_paste(LineEdit& edit);
+    bool notes_key(WPARAM vk, bool alt, bool ctrl, bool shift);
+    bool notes_char(wchar_t ch);
+    void notes_mouse_move(int x_px, int y_px);
+    void notes_hover();
+    void notes_press(int x_px, int y_px);
+    void notes_release(int x_px, int y_px);
+    void notes_wheel(int delta);
+    const NoteHit* note_hit_at(float x, float y) const;
+    const Note* selected_note() const;
+    void notes_footer();
+    void draw_notes(ID2D1DeviceContext* dc, float top, float bottom, double now, bool* moving);
+    void draw_note_row(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, size_t index, float y, float h, double now, bool* moving);
+    float draw_notes_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // in the header of the search
+    bool on_notes_button(int x_px, int y_px) const;
+    D2D1_RECT_F notes_button_{};
+    bool notes_button_hover_ = false;
+    float note_open_height(const NoteRow& row) const;  // of the further lines
 };
 
 }  // namespace kamil

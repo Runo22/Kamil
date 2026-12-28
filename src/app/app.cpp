@@ -35,6 +35,7 @@ namespace {
 constexpr int kHotkeyId = 1;
 constexpr int kSpellHotkeyId = 2;   // spell.hotkey
 constexpr int kSpellGestureId = 3;  // spell.copy_gesture (posted by the keyboard hook)
+constexpr int kNotesHotkeyId = 4;   // notes.hotkey
 
 constexpr UINT_PTR kTimerReloadSettings = 1;
 constexpr UINT_PTR kTimerSaveUsage = 2;
@@ -65,6 +66,8 @@ struct BuiltinCommand {
 constexpr BuiltinCommand kCommands[] = {
     {L"settings-page", L"Kamil: Settings", L"Kamil: Ayarlar", L"Every setting with a switch or a choice; Ctrl+, opens it too",
      L"Her ayar bir anahtar ya da seçimle; Ctrl+, ile de açılır"},
+    {L"notes", L"Kamil: Notes", L"Kamil: Notlar", L"Tasks and notes; Ctrl+N opens them too",
+     L"Yapılacaklar ve bilgi notları; Ctrl+N ile de açılır"},
     {L"settings", L"Kamil: Edit settings.yaml", L"Kamil: settings.yaml'ı düzenle", L"Opens settings.yaml in the editor", L"settings.yaml dosyasını düzenleyicide açar"},
     {L"config-dir", L"Kamil: Open settings folder", L"Kamil: Ayar klasörünü aç", L"Settings, learning data and cache files",
      L"Ayar, öğrenme ve önbellek dosyalarının bulunduğu klasör"},
@@ -147,6 +150,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     report_crashes();
 
     executor_ = std::make_unique<Executor>();
+    notes_thread_ = std::make_unique<Executor>();
     icon_loader_ = std::make_unique<IconLoader>(hwnd_);
     git_ = std::make_unique<GitService>(hwnd_);
     vs_ = std::make_unique<VsBridge>(hwnd_);
@@ -169,7 +173,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
         if (copy_to_clipboard(hwnd_, text)) launcher_.flash(fmt(loc(L"Copied: {}", L"Kopyalandı: {}"), text));
         else launcher_.flash(loc(L"Not copied: another program is using the clipboard", L"Kopyalanamadı: panoyu başka bir program kullanıyor"), false);
     };
-    cb.actions_for = [this](const Item& item) { return actions_for(item); };
+    cb.actions_for = [this](const Item& item) { return item.kind == ItemKind::Note ? note_actions(item) : actions_for(item); };
     cb.run_action = [this](const Item& parent, const Item& action) { run_action(parent, action.target); };
     cb.footer = [this](const Item* selected, const Item* parent) { return footer_for(selected, parent); };
     cb.quick_action = [this](const Item& item, wchar_t key) { return quick_action(item, key); };
@@ -193,6 +197,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     cb.step_into = [this](const Item& item, const std::wstring& query) { return step_into(item, query); };
     cb.row_info = [this](const Item& item) { return row_info(item); };
     cb.group_actions = [this](const Item& parent, std::vector<Item>& actions) {
+        if (parent.kind == ItemKind::Note) return note_action_sections(actions);
         std::wstring preset;  // "Project · x64-debug": said once instead of on every row
         if (parent.kind == ItemKind::Repo)
             if (auto it = projects_.find(parent.path); it != projects_.end() && it->second.active()) preset = it->second.preset_name();
@@ -211,9 +216,23 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
         settings_undo_.clear();
     };
     cb.setting_undo = [this] { undo_setting(); };
+    cb.open_notes = [this](NoteTab tab) { launcher_.show_notes(tab); };
+    cb.note_add = [this](const NoteDraft& draft, bool info, const std::wstring& body, bool stay, bool page) { on_note_add(draft, info, body, stay, page); };
+    cb.note_edited = [this](const Note& note) { on_note_edited(note); };
+    cb.note_action = [this](uint64_t id, const std::wstring& action) { note_action(id, action); };
+    cb.note_dropped = [this](uint64_t id, uint64_t other, bool after, bool dragged) { on_note_dropped(id, other, after, dragged); };
+    cb.note_undo = [this] { undo_notes(); };
+    cb.note_kind = [this](bool info) {
+        quick_info_ = info;
+        run_query(launcher_.query());
+    };
     cb.run_command = [this](const std::wstring& id) {  // the ⚙ menu: as the same command from the list
         if (id == L"settings-page") {
             open_settings();
+            return;
+        }
+        if (id == L"notes") {
+            launcher_.show_notes(NoteTab::Tasks);
             return;
         }
         launcher_.hide();  // an editor, the console or the log opens in front
@@ -267,11 +286,14 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     if (usage_.dirty()) usage_.save(paths_.usage_file());
     UnregisterHotKey(hwnd_, kHotkeyId);
     UnregisterHotKey(hwnd_, kSpellHotkeyId);
+    UnregisterHotKey(hwnd_, kNotesHotkeyId);
     hook_main_.clear();
     hook_spell_.clear();
+    hook_notes_.clear();
     spell_gesture_ = CopyGestureMode::Off;
     update_key_hook();
     watcher_.stop();
+    notes_watcher_.stop();
     tray_.destroy();
     if (file_scan_) *file_scan_ = true;
     stop_disk_search();
@@ -285,6 +307,8 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     git_.reset();
     icon_loader_.reset();
     executor_.reset();
+    notes_thread_.reset();  // finishes what it has
+    flush_notes();
     launcher_.destroy();
     return 0;
 }
@@ -471,6 +495,7 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
     if (touched(keys::kHotkey)) register_hotkey(s.get_string(keys::kHotkey));
     if (touched(keys::kCommands) || touched(keys::kHotkey)) load_user_commands(s);
     if (touched(keys::kSpellHotkey) || touched(keys::kHotkey)) register_spell_hotkey(s.get_string(keys::kSpellHotkey));
+    if (touched(keys::kNotesHotkey) || touched(keys::kHotkey)) register_notes_hotkey(s.get_string(keys::kNotesHotkey));
     if (touched(keys::kSpellGesture) || touched(keys::kSpellGestureExclude)) {
         spell_gesture_ = parse_copy_gesture(s.get_string(keys::kSpellGesture)).value_or(CopyGestureMode::Both);
         gesture_exclude_.clear();
@@ -568,12 +593,14 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
         if (hotkey_ok_) tray_.set_tooltip(L"Kamil — " + hotkey_display(hotkey_text_));
         else register_hotkey(s.get_string(keys::kHotkey));  // re-sends its message in the new language
     }
+    if (touched("notes") || language_changed) load_notes_settings(s, initial);
     rebuild_items();
 }
 
 bool App::update_key_hook() {
     std::vector<KeyHook::Binding> bindings = hook_main_;
     bindings.insert(bindings.end(), hook_spell_.begin(), hook_spell_.end());
+    bindings.insert(bindings.end(), hook_notes_.begin(), hook_notes_.end());
     KeyHook::Copy copy;
     copy.mode = spell_gesture_;
     copy.id = kSpellGestureId;
@@ -658,6 +685,31 @@ void App::register_spell_hotkey(const std::string& text) {
            Tray::Balloon::Error);
 }
 
+// notes.hotkey: Kamil opens with "not " typed.
+void App::register_notes_hotkey(const std::string& text) {
+    UnregisterHotKey(hwnd_, kNotesHotkeyId);
+    hook_notes_.clear();
+    notes_hotkey_text_ = text;
+    notes_hotkey_ok_ = false;
+    const auto hk = text.empty() ? std::nullopt : parse_hotkey(text);
+    const auto main = parse_hotkey(hotkey_text_), spell = spell_hotkey_text_.empty() ? std::nullopt : parse_hotkey(spell_hotkey_text_);
+    const bool taken = hk && ((main && *hk == *main) || (spell && *hk == *spell));
+    if (hk && !taken && (hk->mods & kModWin)) {
+        hook_notes_.push_back({hk->mods, hk->vk, static_cast<WPARAM>(kNotesHotkeyId)});
+        notes_hotkey_ok_ = update_key_hook();
+    } else {
+        update_key_hook();
+        if (hk && !taken) notes_hotkey_ok_ = RegisterHotKey(hwnd_, kNotesHotkeyId, hk->mods | MOD_NOREPEAT, hk->vk) != FALSE;
+    }
+    if (!hk || notes_hotkey_ok_) return;
+    log_line("[notes] hotkey " + text + " is taken");
+    notify(loc(L"Hotkey could not be registered", L"Kısayol kaydedilemedi"),
+           fmt(taken ? loc(L"{} (notes.hotkey) is another hotkey of Kamil already.", L"{} (notes.hotkey) Kamil'in başka bir kısayolu.")
+                     : loc(L"{} (notes.hotkey) is used by another application.", L"{} (notes.hotkey) başka bir uygulama tarafından kullanılıyor."),
+               hotkey_display(text)),
+           Tray::Balloon::Error);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Items and search
 
@@ -681,6 +733,10 @@ void App::rebuild_items() {
         // The other language's title as a search keyword ("ayarlar" also finds "Edit settings").
         it.keywords = tr ? c.title_en : c.title_tr;
         if (it.target == L"jobs") it.keywords += L" queue cancel kuyruk sıra iptal";
+        if (it.target == L"notes") {
+            it.keywords += L" tasks todo reminder yapılacaklar görev iş hatırlatma";
+            it.glyph = kGlyphNotes;
+        }
         if (it.target == L"spell") {
             it.keywords += L" yazim imla spelling typo";
             it.glyph = kGlyphSpell;
@@ -777,6 +833,14 @@ void App::run_query(const std::wstring& query, bool extended) {
     std::vector<Hit> hits;
     bool plain_search = false;
     const bool empty_query = trim(std::wstring_view(query)).empty();
+    if (note_query(query, hits)) {  // "not kartı yarın dene": nothing else is searched
+        stop_disk_search();
+        KillTimer(hwnd_, kTimerDiskSearch);
+        launcher_.set_type_counts({});
+        launcher_.set_empty_hint({});
+        launcher_.set_results(std::move(hits), {}, std::nullopt, extended);
+        return;
+    }
     const TypeFilter filter = launcher_.type_filter();
     TypeCounts counts{};
     std::optional<Conversion> card;
@@ -802,6 +866,7 @@ void App::run_query(const std::wstring& query, bool extended) {
             for (size_t k = 0; k < kinds.size(); ++k) counts[static_cast<size_t>(type_filter_of(static_cast<ItemKind>(k)))] += kinds[k];
             add_file_hits(query, filter, card.has_value(), hits, counts);
             plain_search = true;
+            if (filter == TypeFilter::All) add_note_hits(query, hits);
         }
         if (empty_query) add_clipboard_hit(hits);
         if (plain_search) add_install_hit(hits);
@@ -869,6 +934,7 @@ void App::run_query(const std::wstring& query, bool extended) {
     if (plain_search && !empty_query && (filter == TypeFilter::All || filter == TypeFilter::File || filter == TypeFilter::Folder))
         add_disk_hits(text, filter, hits, sections);
     else KillTimer(hwnd_, kTimerDiskSearch);
+    if (plain_search && filter == TypeFilter::All && text.size() >= 3 && !disk_ && hits.size() == 1 && is_disk_row(*hits.front().item)) add_note_fallback(text, hits);
     launcher_.set_results(std::move(hits), std::move(sections), std::move(card), extended);
 }
 
@@ -914,6 +980,7 @@ void App::add_error_hits(uint32_t code, bool asked, std::vector<Hit>& hits) {
 // Actions
 
 void App::on_activate(const Item& item, LaunchMode mode) {
+    if (activate_note(item)) return;
     if (is_disk_row(item)) {
         if (!disk_) start_disk_search();  // else it only says how the search is going
         return;
@@ -943,6 +1010,10 @@ void App::on_activate(const Item& item, LaunchMode mode) {
         }
         if (item.target == L"settings-page") {  // a page inside the launcher
             open_settings();
+            return;
+        }
+        if (item.target == L"notes") {
+            launcher_.show_notes(NoteTab::Tasks);
             return;
         }
         if (item.target.rfind(L"user:", 0) == 0) {  // may ask for {input} in the launcher
@@ -992,7 +1063,7 @@ std::wstring App::copy_text(const Item& item) const {
     std::wstring host;
     if (remote_of(item, nullptr, &host)) return host;
     if (!item.path.empty()) return item.path;
-    if (item.kind == ItemKind::Command) return item.title;  // its target is an internal id ("user:0")
+    if (item.kind == ItemKind::Command || item.kind == ItemKind::Note) return item.title;  // its target is an internal id ("user:0")
     return item.target;
 }
 
@@ -1064,6 +1135,8 @@ void App::run_command(const std::wstring& id) {
                loc(L"The report opens in a few seconds.", L"Rapor birkaç saniye içinde açılacak."), Tray::Balloon::Info);
     } else if (id == L"settings-page") {
         open_settings();
+    } else if (id == L"notes") {
+        launcher_.show_notes(NoteTab::Tasks);
     } else if (id == L"jobs") {
         show_jobs();
     } else if (id == L"console") {
@@ -1159,6 +1232,7 @@ std::vector<ListSection> App::group_actions(std::vector<Item>& actions, const st
 
 std::vector<std::wstring> App::action_keys(const Item& parent, const Item& action) const {
     const std::wstring& t = action.target;
+    if (parent.kind == ItemKind::Note) return note_action_keys(parent, t);
     const std::wstring enter = L"↵";
     if (parent.kind == ItemKind::Repo) {
         if (t == default_repo_action()) return {enter};
@@ -1308,6 +1382,7 @@ void App::run_action(const Item& parent, const std::wstring& action) {
         if (!disk_) start_disk_search();
         return;
     }
+    if (run_note_action(parent, action)) return;
     if (parent.kind == ItemKind::Conversion) {  // Ctrl+K on the card: copy one of the equivalents
         if (action.rfind(L"copy-value:", 0) == 0) copy_to_clipboard(hwnd_, action.substr(11));
         launcher_.hide();
@@ -1443,6 +1518,7 @@ std::wstring App::repo_context(const std::wstring& path) {
 }
 
 RowInfo App::row_info(const Item& item) const {
+    if (item.kind == ItemKind::Note) return note_row_info(item);
     RowInfo info;
     // Only what is already known: drawing never starts git or reads presets from disk.
     if (item.kind == ItemKind::Repo) {
@@ -1512,6 +1588,7 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         f.hints = {{L"Esc", loc(L"Close", L"Kapat"), Do::Back}};
         return f;
     }
+    if (selected->kind == ItemKind::Note) return note_footer(*selected);
     switch (selected->kind) {
         case ItemKind::Repo: {
             f.left = with_job(repo_line(*selected));
@@ -1676,8 +1753,9 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_HOTKEY:
             // The settings page waits for a new hotkey: Kamil's own ones are that combo, not their action.
-            if (launcher_.capturing_hotkey() && (wp == kHotkeyId || wp == kSpellHotkeyId)) {
-                if (const auto hk = parse_hotkey(wp == kHotkeyId ? hotkey_text_ : spell_hotkey_text_)) launcher_.capture_hotkey(hk->mods, hk->vk);
+            if (launcher_.capturing_hotkey() && (wp == kHotkeyId || wp == kSpellHotkeyId || wp == kNotesHotkeyId)) {
+                if (const auto hk = parse_hotkey(wp == kHotkeyId ? hotkey_text_ : wp == kSpellHotkeyId ? spell_hotkey_text_ : notes_hotkey_text_))
+                    launcher_.capture_hotkey(hk->mods, hk->vk);
                 return 0;
             }
             if (wp == kHotkeyId) {
@@ -1690,6 +1768,8 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 launcher_.toggle();
             } else if (wp == kSpellHotkeyId) {
                 spell_from_hotkey();
+            } else if (wp == kNotesHotkeyId) {
+                quick_note();
             } else if (wp == kSpellGestureId) {
                 spell_from_gesture(static_cast<DWORD>(lp));
             }
@@ -1751,6 +1831,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             std::unique_ptr<std::vector<RepoInfo>> repos(reinterpret_cast<std::vector<RepoInfo>*>(lp));
             repos_ = std::move(*repos);
             rebuild_items();
+            notes_changed();  // "#sen" completes to the projects
             warm_projects();  // safe in the action panel too: it owns copies of what it shows
             return 0;
         }
@@ -1794,7 +1875,10 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             invalidate_project({});
             return TRUE;
         case WM_KAMIL_FILE_CHANGED:
-            SetTimer(hwnd_, kTimerReloadSettings, 200, nullptr);  // editors write in several steps
+            SetTimer(hwnd_, wp == 1 ? kTimerReadNotes : kTimerReloadSettings, 200, nullptr);  // editors write in several steps
+            return 0;
+        case WM_KAMIL_NOTES:
+            on_notes_io(std::unique_ptr<NotesIo>(reinterpret_cast<NotesIo*>(lp)));
             return 0;
         case WM_KAMIL_NOTIFY: {
             std::unique_ptr<Notification> n(reinterpret_cast<Notification*>(lp));
@@ -1824,6 +1908,13 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             } else if (wp == kTimerReloadSettings) {
                 KillTimer(hwnd_, kTimerReloadSettings);
                 reload_settings(false);
+            } else if (wp == kTimerReadNotes) {
+                KillTimer(hwnd_, kTimerReadNotes);
+                read_notes();
+            } else if (wp == kTimerNotesHold) {  // a finished task leaves its place
+                KillTimer(hwnd_, kTimerNotesHold);
+                notes_changed();
+                if (!notes_held_.empty()) SetTimer(hwnd_, kTimerNotesHold, 120, nullptr);
             } else if (wp == kTimerSaveUsage) {
                 KillTimer(hwnd_, kTimerSaveUsage);
                 usage_.save(paths_.usage_file());
@@ -1872,6 +1963,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             update_console_theme();
             return 0;
         case WM_ENDSESSION:
+            if (wp) flush_notes();
             if (wp && usage_.dirty()) usage_.save(paths_.usage_file());
             return 0;
         case WM_CLIPBOARDUPDATE:

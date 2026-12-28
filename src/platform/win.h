@@ -17,7 +17,7 @@ enum : UINT {
     WM_KAMIL_TRAY = WM_APP + 2,         // tray icon callback
     WM_KAMIL_APPS_READY = WM_APP + 3,   // lParam: std::vector<Item>* (ownership transferred)
     WM_KAMIL_ICON_READY = WM_APP + 4,   // lParam: IconResult* (ownership transferred)
-    WM_KAMIL_FILE_CHANGED = WM_APP + 5, // a watched settings file changed
+    WM_KAMIL_FILE_CHANGED = WM_APP + 5, // a watched file changed; wParam 0: settings.yaml, 1: notes.md
     WM_KAMIL_NOTIFY = WM_APP + 6,       // lParam: Notification* (ownership transferred)
     WM_KAMIL_TOOLS_READY = WM_APP + 7,  // lParam: Tools* (ownership transferred)
     WM_KAMIL_REPOS_READY = WM_APP + 8,  // lParam: std::vector<RepoInfo>* (ownership transferred)
@@ -35,6 +35,7 @@ enum : UINT {
     WM_KAMIL_ASK_PASSWORD = WM_APP + 20,  // lParam: std::wstring*, a host without a saved TeamViewer password (ownership transferred)
     WM_KAMIL_PROGRAMS_READY = WM_APP + 21, // lParam: std::vector<Item>*, the programs of PATH (ownership transferred)
     WM_KAMIL_DISK_HITS = WM_APP + 22,     // lParam: DiskBatch* (ownership transferred)
+    WM_KAMIL_NOTES = WM_APP + 23,         // lParam: NotesIo*, notes.md was read or written (ownership transferred)
 };
 
 inline constexpr wchar_t kAppWindowClass[] = L"Kamil.AppWindow";

@@ -20,6 +20,7 @@
 #include "core/file_index.h"
 #include "core/hotkey.h"
 #include "core/item.h"
+#include "core/notes.h"
 #include "core/project_state.h"
 #include "core/disk_search.h"
 #include "core/search.h"
@@ -107,6 +108,15 @@ struct FilesReady {
     bool more = false;  // without the user's folder, which is still being read
 };
 
+struct NotesIo {  // WM_KAMIL_NOTES: notes.md was read or written
+    enum class Result { Read, Written, Changed, Failed } result = Result::Read;  // Changed: another program saved it, nothing was written
+    std::filesystem::path file;
+    bool exists = false;
+    bool write = false;
+    std::string text;     // Read, Changed: what the file says
+    std::wstring error;
+};
+
 // Whether a remote computer answers (platform/net_probe.h), asked off the UI thread.
 struct HostChecked {
     std::wstring host;
@@ -163,6 +173,7 @@ private:
     std::vector<std::pair<std::string, std::string>> settings_undo_;
     void register_hotkey(const std::string& text);
     void register_spell_hotkey(const std::string& text);  // spell.hotkey
+    void register_notes_hotkey(const std::string& text);  // notes.hotkey
 
     void set_apps(std::vector<Item> apps);
     void rebuild_items();
@@ -361,6 +372,39 @@ private:
     static bool gesture_allowed(HWND foreground, const std::vector<std::wstring>& exclude);
     void announce_update(bool existing_user);  // once per new build: "see Kamil: Help"
 
+    // Notes (app_notes.cpp): the notes page, quick notes, reminders and the widget, all in notes.md
+    void load_notes_settings(const Settings& s, bool initial);
+    void read_notes();
+    void write_notes();
+    void on_notes_io(std::unique_ptr<NotesIo> r);
+    void flush_notes();
+    // Every change can be undone; `run` may run again on what another program wrote meanwhile.
+    void change_notes(std::wstring label, std::function<void(NoteBook&)> run);
+    void undo_notes();
+    void notes_changed();
+    uint64_t add_note(const NoteDraft& draft, bool info, const std::wstring& body);
+    void on_note_add(const NoteDraft& draft, bool info, const std::wstring& body, bool stay, bool page);
+    void on_note_edited(const Note& note);
+    void on_note_dropped(uint64_t id, uint64_t other, bool after, bool dragged);
+    void delete_note(uint64_t id);
+    void finish_note(uint64_t id);
+    void note_action(uint64_t id, const std::wstring& action);
+    void show_note_days(uint64_t id);
+    void open_note(uint64_t id);
+    void quick_note();  // the search with "not " typed
+    bool note_query(const std::wstring& query, std::vector<Hit>& hits);  // "not kartı yarın dene"
+    void add_note_hits(const std::wstring& query, std::vector<Hit>& hits);
+    void add_note_fallback(const std::wstring& text, std::vector<Hit>& hits);
+    bool activate_note(const Item& item);
+    std::vector<Item> note_actions(const Item& item) const;
+    static std::vector<ListSection> note_action_sections(const std::vector<Item>& actions);
+    std::vector<std::wstring> note_action_keys(const Item& parent, const std::wstring& action) const;
+    bool run_note_action(const Item& parent, const std::wstring& action);
+    Footer note_footer(const Item& item) const;
+    RowInfo note_row_info(const Item& item) const;
+    void add_note_preview(const Item& item, Preview& pv) const;
+    const NotesView& notes_view() const { return launcher_.notes_view(); }
+
     // Git actions in Ctrl+K of repositories and git folders (app_git.cpp)
     void add_git_actions(const std::wstring& path, std::vector<Item>& list) const;
     bool run_git_action(const Item& parent, const std::wstring& action);
@@ -495,7 +539,7 @@ private:
     size_t index_watches_ = 0;                        // different ones, each with its own watch
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
     enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9,
-                      kTimerDiskSearch = 10 };
+                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics
     size_t query_next_ = 0;
     std::atomic<ULONGLONG> warm_ms_{0};  // written by the warm thread
@@ -566,10 +610,47 @@ private:
     bool spell_hotkey_ok_ = false;
     std::wstring last_project_;  // CMake project acted on last: target of action commands
 
+    // Notes
+    struct NoteChange {
+        std::function<void(NoteBook&)> run;
+        bool whole = false;  // puts an older state back: not done again on a file that another program changed
+    };
+    struct HeldNote {
+        Note before;           // as it was before it was finished
+        ULONGLONG until = 0;   // GetTickCount64()
+    };
+    struct NoteUndo {
+        std::wstring label;
+        NoteBook before;
+    };
+    NoteBook notes_;
+    std::filesystem::path notes_file_;
+    struct {
+        bool loaded = false, writing = false, backed_up = false;
+        bool failed = false;              // the user was told
+        bool moved = false;               // notes.file changed: the next read is of another file
+        std::string disk;                 // the file as last read or written
+        std::string sent_text;            // what is being written
+        size_t sent = 0;                  // ... and how many of the changes it holds
+        std::vector<NoteChange> waiting;  // not in the file yet
+    } notes_io_;
+    std::wstring notes_error_;
+    std::vector<NoteUndo> notes_undo_;
+    std::vector<HeldNote> notes_held_;
+    std::vector<std::wstring> note_keywords_;  // folded
+    std::vector<Item> note_items_;             // the open notes, for the search (hits point into it)
+    std::optional<Item> note_card_item_;       // "not …": the card's item, or the row that offers to add what was typed
+    bool quick_info_ = false;                  // Tab: the quick note is a plain note
+    FileWatcher notes_watcher_;
+    std::unique_ptr<Executor> notes_thread_;   // its own: a program that starts slowly must not hold up a note
+    std::string notes_hotkey_text_;
+    bool notes_hotkey_ok_ = false;
+
     // Hotkeys with the Windows key go through a keyboard hook (Windows reserves many of them).
     KeyHook key_hook_;
     std::vector<KeyHook::Binding> hook_main_;
     std::vector<KeyHook::Binding> hook_spell_;  // spell.hotkey when it has the Windows key
+    std::vector<KeyHook::Binding> hook_notes_;  // ... and notes.hotkey
     bool update_key_hook();
 
     ConsoleWindow console_;

@@ -166,6 +166,10 @@ Preview App::preview_for(const Item& item) {
         return last ? when_text(last) : std::wstring(loc(L"not yet", L"henüz yok"));
     };
 
+    if (item.kind == ItemKind::Note) {
+        add_note_preview(item, pv);
+        return pv;
+    }
     switch (item.kind) {
         case ItemKind::Repo: {
             const RepoState* state = nullptr;

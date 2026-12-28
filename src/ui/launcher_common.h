@@ -21,7 +21,7 @@ inline constexpr UINT kAltDelayMs = 200;
 inline constexpr UINT_PTR kMotionTimer = 3;
 inline constexpr UINT_PTR kSettingsSendTimer = 4;  // a stepped number is sent once the key rests
 inline constexpr UINT_PTR kFlashTimer = 5;         // a short message in the footer
-inline constexpr UINT kFlashMs = 1800;
+inline constexpr UINT kFlashMs = 1800, kFlashUndoMs = 4200;
 inline constexpr UINT kFrameMs = 10;
 inline constexpr double kGlideMs = 110, kPanelInMs = 150;
 inline constexpr float kPanelSlide = 12.f;
@@ -96,7 +96,7 @@ inline float baseline_of(IDWriteTextLayout* tl) {
 
 // Lays out section headings and rows one below the other; returns the total height.
 inline float build_list(size_t count, const std::vector<ListSection>& sections, float row_h, float first_section_h, float section_h,
-                 std::vector<LauncherEntry>& entries, std::vector<size_t>& row_entry, float first_row_h = 0.f) {
+                 std::vector<LauncherEntry>& entries, std::vector<size_t>& row_entry, float card_h = 0.f, size_t card_row = 0) {
     entries.clear();
     row_entry.assign(count, 0);
     float y = 0;
@@ -111,7 +111,7 @@ inline float build_list(size_t count, const std::vector<ListSection>& sections, 
             ++next;
         }
         row_entry[i] = entries.size();
-        const float h = i == 0 && first_row_h > 0.f ? first_row_h : row_h;  // the conversion card is taller
+        const float h = i == card_row && card_h > 0.f ? card_h : row_h;  // a card is taller
         entries.push_back(LauncherEntry{static_cast<int>(i), -1, y, h});
         y += h;
     }

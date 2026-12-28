@@ -14,7 +14,8 @@ namespace kamil {
 class FileWatcher {
 public:
     ~FileWatcher();
-    bool start(const std::filesystem::path& dir, std::vector<std::wstring> file_names, HWND target);
+    // `tag`: the wParam of the message, to tell several watchers apart.
+    bool start(const std::filesystem::path& dir, std::vector<std::wstring> file_names, HWND target, WPARAM tag = 0);
     void stop();
 
 private:
@@ -23,6 +24,7 @@ private:
     std::filesystem::path dir_;
     std::vector<std::wstring> names_;
     HWND target_ = nullptr;
+    WPARAM tag_ = 0;
     HANDLE dir_handle_ = INVALID_HANDLE_VALUE;
     HANDLE stop_event_ = nullptr;
     std::thread thread_;

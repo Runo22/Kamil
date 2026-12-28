@@ -79,6 +79,9 @@ const ChoiceTitle kChoiceTitles[] = {
     {keys::kConsoleOnBuild, "on_error", {"On error", "Hatada"}},
     {keys::kConsoleOnBuild, "always", {"Always", "Her zaman"}},
     {keys::kConsoleOnBuild, "never", {"Never", "Hiç"}},
+    {keys::kNotesWidget, "off", {"Off", "Kapalı"}},
+    {keys::kNotesWidget, "desktop", {"Desktop", "Masaüstü"}},
+    {keys::kNotesWidget, "top", {"On top", "Hep üstte"}},
     {keys::kSpellGesture, "both", {"Both", "İkisi"}},
     {keys::kSpellGesture, "double", {"Double", "Çift"}},
     {keys::kSpellGesture, "hold", {"Hold", "Basılı"}},
@@ -409,6 +412,28 @@ Schema build() {
                "Ctrl+Alt+Space",
                "Yazım denetimi'ni panodaki metinle açan global kısayol; terminallerde de çalışır. Boş: yok. Örnek: "
                "Ctrl+Alt+Space"}));
+    s.set_section_title("notes", "Notes", "Notlar");
+    s.add(def(keys::kNoteKeywords, Kind::StringList, Value::List{"not", "yap", "note", "todo"}, {"Keywords", "Anahtar kelimeler"},
+              {"Words that add a note from the search: 'note try the board tomorrow 14:30 !'. The day, the time, ! (priority) and #project are "
+               "read from the sentence; Tab switches between a task and a plain note, Shift+Enter adds it and waits for the next one",
+               "Aramadan not ekleyen kelimeler: 'not kartı yarın 14:30 dene !'. Gün, saat, ! (öncelikli) ve #proje cümleden anlaşılır; Tab "
+               "yapılacak ile bilgi notu arasında geçer, Shift+Enter ekler ve sıradakini bekler"}));
+    s.add(choice(keys::kNotesWidget, {"off", "desktop", "top"}, "desktop", {"Desktop widget", "Masaüstü widget'ı"},
+                 {"The next tasks on the desktop, in a small window you can move and resize. desktop: behind the programs, there when the desktop "
+                  "shows; top: always on top of them; off: none. It appears once there is a note",
+                  "Sıradaki işler masaüstünde, taşınıp boyutlandırılabilen küçük bir pencerede. desktop: programların arkasında, masaüstü "
+                  "görününce orada; top: hep üstte; off: yok. İlk nottan sonra görünür"}));
+    s.add(def(keys::kNotesReminders, Kind::Bool, true, {"Reminders", "Hatırlatma"},
+              {"A task with a time shows a card when it is due, with Done and 10 minutes later",
+               "Saati olan iş, vakti gelince bir kartla hatırlatılır; kartta Bitti ve 10 dakika ertele vardır"}));
+    s.add(def(keys::kNotesHotkey, Kind::Hotkey, "", {"Hotkey", "Kısayol"},
+              {"Global hotkey that opens Kamil ready for a new note, from any program. Empty: none. Example: Ctrl+Alt+N",
+               "Kamil'i herhangi bir programdan yeni not için açan global kısayol. Boş: yok. Örnek: Ctrl+Alt+N"}));
+    s.add(def(keys::kNotesFile, Kind::Path, "", {"File", "Dosya"},
+              {"The Markdown file with the notes. Empty: notes.md in Kamil's settings folder. It can be in a synchronized folder "
+               "(e.g. '%OneDrive%\\notes.md') and edited by hand; Kamil keeps what it does not know",
+               "Notların durduğu Markdown dosyası. Boş: Kamil'in ayar klasöründeki notes.md. Eşitlenen bir klasörde olabilir (ör. "
+               "'%OneDrive%\\notlar.md') ve elle düzenlenebilir; Kamil tanımadığı satırlara dokunmaz"}));
     s.set_section_title("apps", "Applications", "Uygulamalar");
     s.add(def(keys::kBringRunning, Kind::GlobList, Value::List{}, {"Bring the running window", "Açık pencereyi getir"},
               {"Programs that are not started a second time: when one is already running, Enter brings its window to the front on "

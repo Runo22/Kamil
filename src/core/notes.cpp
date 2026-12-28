@@ -578,7 +578,9 @@ uint64_t NoteBook::add(Note note) {
     tidy(note);
     if (note.text.empty()) return 0;
     Entry e;
-    e.id = note.id = next_id_++;
+    if (!note.id || index_of(note.id) != std::string::npos) note.id = next_id_++;
+    next_id_ = std::max(next_id_, note.id + 1);
+    e.id = note.id;
     e.lines = write(note);
     e.note = std::move(note);
     const size_t at = top_of(part_of(e.note));

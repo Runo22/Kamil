@@ -96,6 +96,7 @@ if(WIN32)
         src/app/app_diagnostics.cpp
         src/app/app_disks.cpp
         src/app/app_install.cpp
+        src/app/app_notes.cpp
         src/app/app_commands.cpp
         src/app/app_console.cpp
         src/app/app_workspaces.cpp
@@ -128,6 +129,8 @@ if(WIN32)
         src/ui/spell_window.cpp
         src/ui/toast_window.cpp
         src/ui/launcher_window.cpp
+        src/ui/note_art.cpp
+        src/ui/launcher_notes.cpp
         src/ui/launcher_settings.cpp
         src/ui/renderer.cpp
         res/kamil.rc

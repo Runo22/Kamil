@@ -8,7 +8,7 @@ with the icon and category colour listed here; see LauncherWindow::draw_row.
 import re
 import sys
 
-PROJECT, GIT, CONAN, WORKSPACE, OK, DANGER, GENERAL = 0x3B6FD8, 0xE0592A, 0x1A8FA0, 0x8A4FD8, 0x2E9A57, 0xD13438, 0x5E6672
+PROJECT, GIT, CONAN, WORKSPACE, OK, DANGER, GENERAL, NOTE = 0x3B6FD8, 0xE0592A, 0x1A8FA0, 0x8A4FD8, 0x2E9A57, 0xD13438, 0x5E6672, 0xB7791F
 ICONS = [  # glyph code, icon file, colour, what it is in Kamil
     (0xE72C, "arrow_clockwise_24_regular", PROJECT, "Refresh: Configure, Rebuild"),
     (0xE713, "settings_24_regular", PROJECT, "Preset"),
@@ -34,6 +34,29 @@ ICONS = [  # glyph code, icon file, colour, what it is in Kamil
     (0xE8D2, "text_grammar_checkmark_24_regular", OK, "Spell check"),
     (0xE8C3, "book_add_24_regular", GENERAL, "Add to dictionary"),
     (0xE7B3, "eye_off_24_regular", GENERAL, "Ignore"),
+    # Notes: the 24 ones are rows of the action pane, the 16 ones small marks in the rows and the widget
+    (0xE9D5, "task_list_square_ltr_24_regular", NOTE, "Notes page"),
+    (0xE70B, "note_24_regular", NOTE, "Plain note"),
+    (0xEA3A, "circle_24_regular", NOTE, "To do"),
+    (0xF16A, "circle_half_fill_24_regular", PROJECT, "Doing"),
+    (0xE769, "pause_circle_24_regular", GENERAL, "Waiting"),
+    (0xE930, "checkmark_circle_24_regular", OK, "Done"),
+    (0xE7C1, "flag_24_regular", NOTE, "Priority"),
+    (0xE787, "calendar_ltr_24_regular", PROJECT, "Day"),
+    (0xE823, "clock_24_regular", PROJECT, "Time"),
+    (0xE8BF, "calendar_cancel_24_regular", GENERAL, "No day"),
+    (0xE8EC, "number_symbol_24_regular", GENERAL, "Project of a note"),
+    (0xE74D, "delete_24_regular", DANGER, "Delete"),
+    (0xE710, "add_24_regular", OK, "Add"),
+    (0xF701, "flag_16_filled", NOTE, "mark: priority"),
+    (0xF702, "calendar_ltr_16_regular", GENERAL, "mark: day"),
+    (0xF703, "clock_16_regular", GENERAL, "mark: time"),
+    (0xF704, "number_symbol_16_regular", GENERAL, "mark: project"),
+    (0xF705, "text_align_left_16_regular", GENERAL, "mark: has more lines"),
+    (0xF706, "more_horizontal_16_filled", GENERAL, "mark: actions"),
+    (0xF707, "add_16_regular", GENERAL, "mark: add"),
+    (0xF708, "note_16_regular", GENERAL, "mark: plain note"),
+    (0xF709, "task_list_square_ltr_16_regular", GENERAL, "mark: notes page"),
 ]
 
 def main():

@@ -110,8 +110,10 @@ public:
     const Note* find(uint64_t id) const;
     bool empty() const;
 
-    // A new note goes on top: under its heading, which is added when the file has none. 0: it has no text.
+    // A new note goes on top: under its heading, which is added when the file has none. It keeps its id when it
+    // brings a free one (new_id()). 0: it has no text.
     uint64_t add(Note note);
+    uint64_t new_id() { return next_id_++; }
     // Writes the changed note (text, body, state, day ...). It moves to the part of the file it now belongs to
     // when it was finished or reopened, or when it changed between task and plain note.
     bool change(const Note& note);

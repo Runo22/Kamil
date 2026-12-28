@@ -30,7 +30,6 @@ namespace {
 
 constexpr wchar_t kRemotePrefix[] = L"remote:";  // target: "remote:<tv|rdp|folder|auto>:<host>"; key: "remote:<host>"
 constexpr wchar_t kGlyphLock = 0xE72E;           // MDL2 Lock
-constexpr wchar_t kGlyphDelete = 0xE74D;         // MDL2 Delete
 constexpr wchar_t kGlyphFiles = 0xE8B7;          // MDL2 Folder
 constexpr wchar_t kGlyphFullScreen = 0xE740;     // MDL2 FullScreen
 constexpr UINT kCheckDelayMs = 350;              // after the last key: "ip 5" on the way to "ip 50" is not asked

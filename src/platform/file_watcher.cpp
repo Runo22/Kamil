@@ -14,8 +14,9 @@ bool iequals(std::wstring_view a, std::wstring_view b) {
 
 FileWatcher::~FileWatcher() { stop(); }
 
-bool FileWatcher::start(const std::filesystem::path& dir, std::vector<std::wstring> file_names, HWND target) {
+bool FileWatcher::start(const std::filesystem::path& dir, std::vector<std::wstring> file_names, HWND target, WPARAM tag) {
     stop();
+    tag_ = tag;
     dir_ = dir;
     names_ = std::move(file_names);
     target_ = target;
@@ -66,7 +67,7 @@ void FileWatcher::run() {
             if (!info->NextEntryOffset) break;
             offset += info->NextEntryOffset;
         }
-        if (hit) PostMessageW(target_, WM_KAMIL_FILE_CHANGED, 0, 0);
+        if (hit) PostMessageW(target_, WM_KAMIL_FILE_CHANGED, tag_, 0);
     }
     CloseHandle(ov.hEvent);
 }

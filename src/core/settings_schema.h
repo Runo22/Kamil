@@ -89,6 +89,12 @@ inline constexpr const char* kSpellKeywords = "spell.keywords";
 inline constexpr const char* kSpellGesture = "spell.copy_gesture";
 inline constexpr const char* kSpellGestureExclude = "spell.gesture_exclude";
 inline constexpr const char* kSpellHotkey = "spell.hotkey";
+
+inline constexpr const char* kNoteKeywords = "notes.keywords";
+inline constexpr const char* kNotesFile = "notes.file";
+inline constexpr const char* kNotesWidget = "notes.widget";
+inline constexpr const char* kNotesReminders = "notes.reminders";
+inline constexpr const char* kNotesHotkey = "notes.hotkey";
 }  // namespace keys
 
 }  // namespace kamil
