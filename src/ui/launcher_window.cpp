@@ -372,8 +372,18 @@ void LauncherWindow::layout() {
         const float above = ap_.head_h + ap_.filter_h + 1.f + 4.f;
         // As tall as all the actions need, at most as a full result list: typing in the filter does not resize the window.
         const float all = build_list(ap_.items.size(), ap_.sections, ap_.row_h, ap_section, ap_section + 9.f, ap_.entries, ap_.row_entry);
-        // Over the notes page it stands below the tabs, and the page keeps its height.
-        if (!notes_page_) panel_h_ = std::max(panel_h_, input_h_ + 1.f + std::min(above + std::max(all, ap_.row_h) + 6.f, pane_fit) + footer_h_);
+        const float pane = above + std::max(all, ap_.row_h) + 6.f;
+        if (!notes_page_) {
+            panel_h_ = std::max(panel_h_, input_h_ + 1.f + std::min(pane, pane_fit) + footer_h_);
+        } else if (work_px_.bottom > work_px_.top) {
+            // Over the notes page it stands below the tabs. The page grows downwards as far as there is room, and its list
+            // with it: nothing moves under the mouse.
+            const float room = static_cast<float>(work_px_.bottom - window_y()) / px(1.f) - margin_ - 8.f;
+            if (const float add = std::min(input_h_ + 1.f + nt_.tabs_h + pane + footer_h_, room) - panel_h_; add > 0.f) {
+                panel_h_ += add;
+                nt_.view_h += add;
+            }
+        }
         const float ap_top = margin_ + input_h_ + 1.f + (notes_page_ ? nt_.tabs_h : 0.f);
         ap_.rect = D2D1::RectF(margin_ + list_w_ + 1.f, ap_top, margin_ + panel_w_ - 1.f, margin_ + panel_h_ - footer_h_);
         ap_.list_top = ap_.rect.top + above;
@@ -401,8 +411,8 @@ void LauncherWindow::layout() {
     const float help_max = help_height(help_blocks_.empty() ? no_blocks : help_blocks_, 8) +
                            (help_blocks_.empty() ? help_height(const_cast<LauncherWindow*>(this)->build_help(nullptr)) : 0.f);
     const float max_h =
-        std::max({input_h_ + 1.f + std::round(s(48.f)) + 2.f * pad_ + max_view, input_h_ + 1.f + pane_max, input_h_ + 4.f + menu_h, input_h_ + 4.f + app_menu_h, input_h_ + 1.f + help_max,
-                  mode_ == Mode::Settings ? panel_h_ - footer_h_ : 0.f, input_h_ + 1.f + 2.f * pad_ + 7.f * std::round(s(54.f)) + 1.5f * std::round(s(36.f)) + std::round(s(72.f))}) +
+        std::max({input_h_ + 1.f + std::round(s(48.f)) + 2.f * pad_ + max_view, input_h_ + 1.f + std::round(s(48.f)) + pane_max, input_h_ + 4.f + menu_h, input_h_ + 4.f + app_menu_h, input_h_ + 1.f + help_max,
+                  mode_ == Mode::Settings || notes_page_ ? panel_h_ - footer_h_ : 0.f, input_h_ + 1.f + 2.f * pad_ + 7.f * std::round(s(54.f)) + 1.5f * std::round(s(36.f)) + std::round(s(72.f))}) +
         footer_h_;
     renderer_.ensure_size(static_cast<UINT>(std::ceil(px(static_cast<float>(style_.width) + 170.f + 2 * margin_))),
                           static_cast<UINT>(std::ceil(px(max_h + 2 * margin_))));
@@ -416,8 +426,7 @@ size_t LauncherWindow::first_numbered_row() const {
     return first == card_row_ && card_h_ > 0.f ? first + 1 : first;
 }
 
-void LauncherWindow::place_window() {
-    const int w = static_cast<int>(std::ceil(px(panel_w_ + 2 * margin_)));
+int LauncherWindow::window_y() const {
     const int h = static_cast<int>(std::ceil(px(panel_h_ + 2 * margin_)));
     // The F1 page moves up so it stays inside the work area. Nothing else moves: the search box
     // must not jump while typing (a long list scrolls instead).
@@ -427,7 +436,13 @@ void LauncherWindow::place_window() {
         const int m = static_cast<int>(std::round(px(margin_)));
         y = std::max(std::min(y, static_cast<int>(work_px_.bottom) - h + m), static_cast<int>(work_px_.top) - m);
     }
-    SetWindowPos(hwnd_, HWND_TOPMOST, origin_px_.x, y, w, h, SWP_NOACTIVATE);
+    return y;
+}
+
+void LauncherWindow::place_window() {
+    const int w = static_cast<int>(std::ceil(px(panel_w_ + 2 * margin_)));
+    const int h = static_cast<int>(std::ceil(px(panel_h_ + 2 * margin_)));
+    SetWindowPos(hwnd_, HWND_TOPMOST, origin_px_.x, window_y(), w, h, SWP_NOACTIVATE);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1220,6 +1235,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN:
             key_repeat_ = (lp & (1 << 30)) != 0;
             KillTimer(hwnd_, kAltTimer);
+            nt_.by_mouse = false;
             if (on_key(wp, false)) return 0;
             break;
         case WM_SYSKEYDOWN:
@@ -1230,6 +1246,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             key_repeat_ = (lp & (1 << 30)) != 0;
             KillTimer(hwnd_, kAltTimer);  // Alt+key pressed right away: no hints
+            nt_.by_mouse = false;
             if (on_key(wp, true)) return 0;
             break;
         case WM_KEYUP:
@@ -1355,6 +1372,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_LBUTTONUP: {
+            nt_.by_mouse = true;
             if (nt_.dragging) {
                 notes_release(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
                 return 0;
@@ -1611,8 +1629,9 @@ void LauncherWindow::render() {
     float header_right = x0 + panel_w_ - 12.f;  // right end of the header's own controls
     if (mode_ != Mode::Input && mode_ != Mode::Help && mode_ != Mode::Settings && !notes_page_) {
         header_right = draw_gear_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 6.f;
-        header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 6.f;
-        header_right = draw_notes_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
+        header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f);
+        const float notes = draw_notes_button(dc, brush.Get(), header_right - 6.f, y0 + input_h_ / 2.f);
+        header_right = (nt_.view.notes.empty() ? header_right : notes) - 4.f;  // no button before the first note
     } else {
         type_button_ = {};
         gear_button_ = {};
@@ -1620,6 +1639,8 @@ void LauncherWindow::render() {
     }
     // Context hint at the right: "Complete [Tab]" / "Browse [\]".
     std::vector<std::wstring> hint_keys;
+    const bool hint_hot = hover_hint_ == 0 && header_click_.action != FooterHint::Do::None;  // of the frame before
+    header_click_ = {};
     if (const std::wstring hint = header_hint(&hint_keys); !hint.empty() && dw && fmt_kind_) {
         ComPtr<IDWriteTextLayout> tl;
         dw->CreateTextLayout(hint.c_str(), static_cast<UINT32>(hint.size()), fmt_kind_.Get(), 300.f, input_h_, &tl);
@@ -1630,7 +1651,16 @@ void LauncherWindow::render() {
             const float hx = header_right - 6.f - w;
             DWRITE_TEXT_METRICS m{};
             tl->GetMetrics(&m);
-            brush->SetColor(pal_.text_tertiary);
+            // A click does what the key does, as in the footer.
+            const bool browse = hint_keys.front() == L"\\";
+            header_click_ = FooterHint{hint_keys.front(), hint, browse ? FooterHint::Do::Key : FooterHint::Do::Complete};
+            if (browse) header_click_.vk = L'\\';
+            header_click_at_ = D2D1::RectF(hx - 7.f, mid - 14.f, hx + w + 5.f, mid + 14.f);
+            if (hint_hot) {
+                brush->SetColor(pal_.hover);
+                dc->FillRoundedRectangle(D2D1::RoundedRect(header_click_at_, 7.f, 7.f), brush.Get());
+            }
+            brush->SetColor(hint_hot ? pal_.text_secondary : pal_.text_tertiary);
             dc->DrawTextLayout(D2D1::Point2F(hx, mid - m.height / 2.f), tl.Get(), brush.Get());
             draw_keys(dc, brush.Get(), hint_keys, hx + text_width(tl.Get()) + 6.f, mid, false);
             header_right = hx - 10.f;
@@ -3046,6 +3076,9 @@ void LauncherWindow::run_hint(const FooterHint& hint) {
                 notes_key(hint.vk, hint.alt, hint.ctrl, hint.shift);
             } else if (hint.vk == 'Z') {
                 if (cb_.note_undo) cb_.note_undo();
+            } else if (hint.vk == L'\\') {  // steps into the folder, as the key at the end of the text
+                edit_.end(false);
+                on_char(L'\\');
             } else if (hint.vk == VK_RETURN && mode_ == Mode::Results) {
                 activate(selected_, hint.shift ? LaunchMode::Admin : LaunchMode::Normal);
             }
@@ -3214,6 +3247,7 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
         if (mode_ == Mode::Notes) notes_footer();
     }
     clickables_.clear();
+    if (header_click_.action != FooterHint::Do::None) clickables_.push_back({header_click_at_, header_click_});  // always the first
     IDWriteFactory* dw = renderer_.dwrite();
     if (!dw || !fmt_footer_ || !fmt_key_) return;
     ComPtr<ID2D1SolidColorBrush> brush;

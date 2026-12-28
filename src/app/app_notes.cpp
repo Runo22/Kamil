@@ -166,12 +166,20 @@ void App::on_notes_io(std::unique_ptr<NotesIo> r) {
     } else if (!ours || io.writing) {
         return;
     }
+    NoteBook kept;  // what notes.md did not take before Kamil closed the last time
+    if (!r->unsaved.empty() && !std::exchange(io.kept_read, true)) {
+        kept.load(r->unsaved);
+        auto run = [kept](NoteBook& b) { b.add_missing(kept); };
+        run(notes_);  // shown also while notes.md still cannot be read
+        io.waiting.push_back({run, false});
+        io.kept = true;
+    }
     switch (r->result) {
         case NotesIo::Result::Written:
             io.disk = io.sent_text;
             io.base = std::move(io.sent_book);
             io.backed_up |= r->backup;
-            if (std::exchange(io.restored, false)) DeleteFileW((paths_.config_dir / kUnsavedFile).c_str());
+            if (std::exchange(io.kept, false)) notes_thread_->post([file = paths_.config_dir / kUnsavedFile] { DeleteFileW(file.c_str()); });
             io.waiting.erase(io.waiting.begin(), io.waiting.begin() + static_cast<std::ptrdiff_t>(std::min(io.sent, io.waiting.size())));
             io.failed = false;
             if (!io.watched) watch_notes();  // its folder may be new
@@ -187,6 +195,7 @@ void App::on_notes_io(std::unique_ptr<NotesIo> r) {
             if (!io.failed)  // once: it is tried again with the next change and when the window opens
                 notify(notes_error_, r->error + L"\n" + r->file.wstring(), Tray::Balloon::Error);
             io.failed = true;
+            if (!io.waiting.empty()) keep_unsaved_notes();
             notes_changed();
             return;
         case NotesIo::Result::Read:
@@ -231,11 +240,7 @@ void App::on_notes_io(std::unique_ptr<NotesIo> r) {
     book.load(r->text, moved ? &notes_ : &io.base);
     io.base = book;
     std::erase_if(io.waiting, [](const NoteChange& c) { return c.whole; });
-    if (first && !r->unsaved.empty()) {
-        NoteBook kept;
-        kept.load(r->unsaved);
-        io.waiting.push_back({[kept](NoteBook& b) { b.add_missing(kept); }, false});
-        io.restored = true;
+    if (NoteBook now = book; now.add_missing(kept)) {
         log_line("[notes] notes of the last time that were not written: added");
         notify(loc(L"Your notes are back", L"Notların geri geldi"),
                fmt(loc(L"{} could not be written when Kamil closed; what was missing is in the list again.", L"Kamil kapanırken {} yazılamamıştı; eksik kalanlar yine listede."),
@@ -251,9 +256,17 @@ void App::on_notes_io(std::unique_ptr<NotesIo> r) {
     write_notes();
 }
 
-// At the end, when no answer comes any more: what is not in the file yet is written now. A file that takes nothing (open
-// in another program, not UTF-8, a network that does not answer) does not lose the notes: they wait in a file of their own
-// and are added at the next start.
+// notes.md does not take them (open in another program, not UTF-8, a network that does not answer): they wait in a file of
+// their own as well, so that neither a power cut nor the end of Windows loses them. The next start adds them.
+void App::keep_unsaved_notes() {
+    notes_io_.kept = true;
+    notes_thread_->post([file = paths_.config_dir / kUnsavedFile, text = notes_.save()] {
+        std::wstring error;
+        if (!write_file(file, text, false, L".tmp", &error)) log_line(L"[notes] nor kept: " + error);
+    });
+}
+
+// At the end, when no answer comes any more: what is not in the file yet is written now.
 void App::flush_notes() {
     auto& io = notes_io_;
     if (io.waiting.empty()) return;
@@ -275,7 +288,7 @@ void App::flush_notes() {
     if (!written) {
         log_line(L"[notes] not written at the end: " + error);
         if (!write_file(paths_.config_dir / kUnsavedFile, notes_.save(), false, L".tmp", &error)) log_line(L"[notes] nor kept: " + error);
-    } else if (io.restored) {
+    } else if (io.kept) {
         DeleteFileW((paths_.config_dir / kUnsavedFile).c_str());
     }
     io.waiting.clear();
@@ -630,25 +643,33 @@ bool App::note_query(const std::wstring& query, std::vector<Hit>& hits) {
 size_t App::add_note_hits(const std::wstring& query, std::vector<Hit>& hits) {
     const std::wstring q = fold(trim(std::wstring_view(query)));
     if (q.size() < 3) return 0;
-    std::vector<Hit> found;
+    struct Found {
+        Hit hit;
+        int rank = 0;  // 0: its text begins with the query, 1: has every word of it, 2: only its further lines or its project do
+    };
+    std::vector<Found> found;
     const std::vector<Note> notes = notes_.notes();
     for (const Item& it : note_items_) {
-        if (found.size() >= kNotesFound) break;
         const uint64_t id = note_id(it);
         const auto n = std::find_if(notes.begin(), notes.end(), [&](const Note& x) { return x.id == id; });
         if (n == notes.end() || !note_matches(*n, q)) continue;
-        Hit h{&it, 0, {}};
+        Found f{Hit{&it, 0, {}}, it.title_folded.rfind(q, 0) == 0 ? 0 : 1};
         for (size_t at = 0; at < q.size();) {
             const size_t end = std::min(q.find(L' ', at), q.size());
-            if (const size_t pos = end > at ? it.title_folded.find(q.substr(at, end - at)) : std::wstring::npos; pos != std::wstring::npos)
-                for (size_t i = 0; i < end - at; ++i) h.positions.push_back(static_cast<uint16_t>(pos + i));
+            const size_t pos = end > at ? it.title_folded.find(q.substr(at, end - at)) : 0;
+            if (pos == std::wstring::npos) f.rank = 2;
+            else
+                for (size_t i = 0; i < end - at; ++i) f.hit.positions.push_back(static_cast<uint16_t>(pos + i));
             at = end + 1;
         }
-        std::sort(h.positions.begin(), h.positions.end());
-        h.positions.erase(std::unique(h.positions.begin(), h.positions.end()), h.positions.end());
-        found.push_back(std::move(h));
+        std::sort(f.hit.positions.begin(), f.hit.positions.end());
+        f.hit.positions.erase(std::unique(f.hit.positions.begin(), f.hit.positions.end()), f.hit.positions.end());
+        found.push_back(std::move(f));
     }
-    hits.insert(hits.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(4, hits.size())), std::make_move_iterator(found.begin()), std::make_move_iterator(found.end()));
+    std::stable_sort(found.begin(), found.end(), [](const Found& a, const Found& b) { return a.rank < b.rank; });
+    if (found.size() > kNotesFound) found.resize(kNotesFound);
+    auto at = hits.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(4, hits.size()));
+    for (Found& f : found) at = hits.insert(at, std::move(f.hit)) + 1;
     return found.size();
 }
 
@@ -740,7 +761,8 @@ void App::open_note_location(const Note& note) {
             run_query(launcher_.query());  // the search pointed into the list this replaced
         }
     }
-    if (file.empty()) {
+    std::error_code gone;
+    if (file.empty() || (!may_block(file) && !std::filesystem::exists(file, gone))) {  // an editor would open an empty file of that name
         launcher_.flash(fmt(loc(L"Not found: {}", L"Bulunamadı: {}"), at->file), false);
         return;
     }
@@ -945,16 +967,17 @@ std::vector<Item> App::note_actions(const Item& item) const {
             list.push_back(make_action(L"note-priority", n->priority ? loc(L"No priority", L"Önceliği kaldır") : loc(L"Priority", L"Öncelikli"), {}, kGlyphFlag));
         }
     }
-    if (n->info || n->state != NoteState::Done) list.push_back(make_action(L"note-edit", loc(L"Edit", L"Düzenle"), {}, kGlyphEdit));
+    if (n->info) list.push_back(make_action(L"note-copy", loc(L"Copy", L"Kopyala"), {}, kGlyphCopy));  // what Enter does
     if (const auto at = note_location(*n))
         list.push_back(make_action(L"note-line", fmt(loc(L"Open {} at line {}", L"{}, {}. satırı aç"), last_path_part(at->file), std::to_wstring(at->line)), {}, kGlyphPlay, at->file));
-    list.push_back(make_action(L"note-copy", loc(L"Copy", L"Kopyala"), {}, kGlyphCopy));
+    if (n->info || n->state != NoteState::Done) list.push_back(make_action(L"note-edit", loc(L"Edit", L"Düzenle"), {}, kGlyphEdit));
+    if (!n->info) list.push_back(make_action(L"note-copy", loc(L"Copy", L"Kopyala"), {}, kGlyphCopy));
+    list.push_back(make_action(L"note-delete", loc(L"Delete", L"Sil"), {}, kGlyphDelete));
     if (n->info || n->state != NoteState::Done)
         list.push_back(make_action(L"note-turn", n->info ? loc(L"Turn into a task", L"Yapılacağa çevir") : loc(L"Turn into a note", L"Bilgi notuna çevir"), {}, n->info ? kGlyphTodo : kGlyphNote));
     list.push_back(make_action(L"note-file", loc(L"Open in the file", L"Dosyada aç"), {}, kGlyphFolder,
                                fmt(loc(L"{}, line {}: further lines are written there", L"{}, {}. satır; alt satırlar orada yazılır"), notes_file_.filename().wstring(),
                                    std::to_wstring(notes_.line_of(n->id)))));
-    list.push_back(make_action(L"note-delete", loc(L"Delete", L"Sil"), {}, kGlyphDelete));
     if (std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return in_project(n->tag, r.name); }))
         list.push_back(make_action(L"note-project", fmt(loc(L"Open {}", L"{} projesini aç"), n->tag), {}, kGlyphTag));
     return list;

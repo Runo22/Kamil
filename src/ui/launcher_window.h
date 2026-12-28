@@ -362,6 +362,8 @@ private:
     float keys_width(const std::vector<std::wstring>& keys);
     void set_alt_held(bool held);
     std::wstring header_hint(std::vector<std::wstring>* keys) const;  // "Complete" + Tab, "Browse" + '\'
+    FooterHint header_click_;            // what a click on it does; Do::None: it is not shown
+    D2D1_RECT_F header_click_at_{};
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
 
     bool on_key(WPARAM vk, bool alt);
@@ -377,6 +379,7 @@ private:
     void create_text_formats();
     void update_palette();
     void layout();
+    int window_y() const;  // its top on the screen, for its present height
     void place_window();
     void render();
     void draw_row(ID2D1DeviceContext* dc, size_t index, float y);
@@ -733,6 +736,7 @@ private:
         // Mouse
         std::vector<NoteHit> hits;
         bool mouse_in = false, hand = false;
+        bool by_mouse = false;                        // the last thing done was a click: the list stays where it is
         float mouse_x = 0, mouse_y = 0;
         int hover = -1;                               // row under the mouse
         std::optional<NoteHit> hover_part;

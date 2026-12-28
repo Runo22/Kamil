@@ -487,15 +487,17 @@ gelir, aynı adlı klasörler altta kalır. `conan fmt` yalnızca paketlerde ara
 ## Notlar ve yapılacaklar (`Ctrl+N`)
 
 Aklına geleni aramaya yaz: `not kartı yarın 14:30 dene ! #sensor` + `Enter`. Gün, saat, `!` (öncelikli) ve `#proje` cümleden
-anlaşılır ve yazarken renklenir; tarih kutusu yoktur. Kelimeler: `not`, `yap`, `note`, `todo` (`notes.keywords`).
+anlaşılır ve yazarken renklenir; tarih kutusu yoktur. Kelimeler: `not`, `yap`, `note`, `todo` (`notes.keywords`). Aramada karşılığı olmayan bir cümlede
+gün, `!` ya da `#proje` varsa `not` yazman da gerekmez: `kartı yarın dene` + `Enter`.
 
 | Yaz | Olan |
 |---|---|
 | `yarın`, `cumaya kadar`, `haftaya salı`, `hafta sonu`, `ay sonu`, `15 ocak`, `ayın 15'i`, `05.01` | Günü |
-| `14:30`, `saat 3`, `yarın akşam 8'de`, `cuma sabahı`, `20 dk sonra` | Saati; vakti gelince kartla hatırlatılır |
-| `!` | Öncelikli |
+| `14:30`, `cuma 14.30`, `saat 3`, `akşam 8'de`, `yarın 5 gibi`, `akşama kadar`, `20 dk sonra` | Saati; vakti gelince kartla hatırlatılır |
+| `!` ya da `süt al!` | Öncelikli |
 | `#sen` | Proje: `SensorUI`'ye tamamlanır (`PR #45`, `#include`, `#FF8800` proje sayılmaz) |
 | `"yarın" kelimesini çevir` | Tırnak içi olduğu gibi kalır |
+| `her pazartesi rapor`, `cuma ve cumartesi nöbet`, `1 saat 5 dakika çalıştır` | Tek bir gün ya da saat değildir: metin olduğu gibi kalır |
 
 Bu ekranda `Tab` yapılacak ile **bilgi notu** (adres, komut, ayar) arasında geçer, `Shift+Enter` ekleyip sıradakini bekler. Çok satırlı
 bir metin yapıştırılırsa ilk satır başlık olur, gerisi altına yazılır. `Ctrl+N` aramadaki herhangi bir yazıyı işe çevirir. Açık notlar normal
@@ -505,19 +507,22 @@ aramada da bulunur. `notes.hotkey` (ör. `Ctrl+Alt+N`) Kamil'i her programdan ye
 
 Bir şey yazmadan `Ctrl+N` (ya da arama kutusunun yanındaki sayaç; geç kalan varsa kırmızı). Üç sekme: **Yapılacak**, **Bilgi notları**, **Bitti**.
 Sırayı Kamil kurar: Geç kaldı · Bugün · **Öncelikli** (tarihsiz ama önemli, senin sıranla) · Sırada · Bu hafta · Haftaya · Daha sonra · Bekliyor.
-Üstteki kutu hem ekler hem arar.
+Üstteki kutu hem ekler hem arar. Seçilen notun bütün metni açılır.
+
+**Fareyle:** soldaki daire bitirir (arama sonuçlarında ve widget'ta da); satırın üstüne gelince sağda öncelik, takvim ve `…` çıkar, bilgi notunda
+**kopyala**; sağ tık bütün eylemleri açar; sürüklemek yerini, başka bir başlığın altına bırakmak gününü ya da önceliğini değiştirir.
 
 | Tuş | İşlev |
 |---|---|
-| `Space`, soldaki daireye tıklamak | Bitti; yeniden: geri aç |
+| `Space` | Bitti; yeniden: geri aç |
 | `Enter`, `Alt+E`, `F2` | Yerinde düzenle: gün, saat ve `!` aynı satırda; bilgi notunda `Enter` kopyalar |
 | `Alt+D` | Tarih: hazır günler ya da yaz (`3 gün sonra`, `15 ocak 14:30`) |
 | `Alt+P` · `Alt+S` | Öncelikli · Sürüyor → Bekliyor → Yapılacak |
-| `Ctrl+↑↓`, fareyle sürüklemek | Yerini değiştir. Başka bir başlığın altına bırakılan iş o günü ya da önceliği alır |
+| `Ctrl+↑↓` | Yerini değiştir |
 | `Tab` · `Ctrl+P` | Sonraki sekme · yalnız geç kalanlar / öncelikliler |
 | `Ctrl+C` | Kopyala; *Bitti*'de haftanın listesi (pazartesi: geçen haftanınki), rapora hazır |
 | `Ctrl+Z` · `Del` · `Ctrl+K` | Geri al (20 adım) · sil · diğer eylemler |
-| `Ctrl+O` | `notes.md`'yi bu satırda aç (alt satırlar orada yazılır) |
+| `Ctrl+Enter` · `Ctrl+O` | Notta geçen `dosya.cpp:214`'ü aç · `notes.md`'yi bu satırda aç (alt satırlar orada yazılır) |
 
 ### Masaüstü widget'ı
 
@@ -529,7 +534,8 @@ açar, `+` yeni iş, sağ tık erteler; başlığa sağ tıkla *Masaüstünde* /
 
 Notlar tek bir Markdown dosyasındadır: `%APPDATA%\Kamil\notes.md` ya da `notes.file` (ör. `'%OneDrive%\notlar.md'`). Kendin de düzenleyebilirsin; Kamil
 açıkken kaydettiğin değişiklik hemen görünür, tanımadığı satırlara ve başlıklara dokunmaz. Aynı anda ikiniz de değiştirirseniz ikisi de kalır. Yarım dosya hiç
-yazılmaz; her çalışmanın ilk değişikliğinden önce `notes.md.bak` alınır. Not metinleri günlüğe ve tanılama raporuna yazılmaz.
+yazılmaz; her çalışmanın ilk değişikliğinden önce `notes.md.bak` alınır. Dosya yazılamıyorsa (başka programda kilitli, UTF-8 değil, ağ yok) kart bunu
+söyler; Kamil o hâlde kapanırsa notlar bir sonraki açılışta geri gelir. Not metinleri günlüğe ve tanılama raporuna yazılmaz.
 
 ```markdown
 # Yapılacak

@@ -36,11 +36,26 @@ Sahibin geri bildirimi (2026-12-28): *"bazen tarihsiz sadece öncelikli işler d
 - **Eklenen notun onayı:** widget'ta görünüyorsa orada parlar, değilse *Geri al* düğmeli küçük bir kart çıkar.
 - **Kapanan pencerede yarım kalan yazı** bir sonraki açılışta notlar sayfasında durur.
 
+## Kullanım turundan sonra değişenler
+
+Sahibin isteği (2026-12-28): *"Klavyeyi de çok kullanmayı sevmiyorum … en fazla kısa yolunu yapmayı seviyorum, çok aşırı kısaltıp anlamsız
+yollar da yapmadan"*. Yeni tuş eklenmedi; var olan yollardan adım çıkarıldı:
+
+- **`not` demeden:** aramada karşılığı olmayan cümlede gün, saat, `!` ya da `#proje` varsa *Yapılacaklara ekle* ilk satırdır, `Enter` ekler.
+  Satır ne anladığını yazar (*Yarın, Salı · Öncelikli*). Rakamla yazılmış tarih (`rapor 2026-12-28`) bir dosya adı olabilir: orada disk araması önde kalır.
+- **Söylendiği gibi saat:** `akşam 8'de`, `cuma 14.30`, `5 gibi`, `akşama kadar`; `öğlen 1` 13:00, `gece 12` gece yarısı, `3:30` öğleden sonra.
+- **Daire her yerde bitirir:** arama sonucundaki işin dairesi de.
+- **Bilgi notu tek tıkla kopyalanır:** satırın üstüne gelince *kopyala* düğmesi.
+- **Seçilen notun bütün metni okunur:** uzun başlık en çok altı satıra, uzun komut kendi satırlarına sarılır.
+- **Fareyle değiştirince liste yerinde kalır,** klavyeyle değiştirince seçim notu izler: sıradaki tıklama oradaki satır, sıradaki tuş o not içindir.
+- **Eylemler sığar:** notlar sayfasında da pencere bütün eylemleri gösterecek kadar aşağı uzar; *Sil* üst sıralardadır.
+- **Ayarlar'dan `Esc`** notlardan gelindiyse oraya döner. Widget'a tıklamak yarım kalan yazıyı silmez.
+
 ## Kullanım
 
 | Ne | Nasıl |
 |---|---|
-| Hızlı not | `Alt+Space`, `not kartı yarın 14:30 dene ! #sen`, `Enter`. Eklenir, pencere kapanır. `Shift+Enter` ekleyip açık bırakır |
+| Hızlı not | `Alt+Space`, `not kartı yarın 14:30 dene ! #sen`, `Enter`. Eklenir, pencere kapanır. `Shift+Enter` ekleyip açık bırakır. Gün, `!` ya da `#proje` geçen ve aramada karşılığı olmayan cümlede `not` gerekmez |
 | Yazdığını nota çevir | Aramaya ne yazdıysan `Ctrl+N` |
 | Notlar sayfası | `Ctrl+N` (arama boşken), *Kamil: Notlar*, arama kutusunun yanındaki sayaç ya da widget |
 | Sayfada tek kutu | Yazdıkça hem süzer hem ekler. Yazılan bir notta aynen geçiyorsa o seçilir, geçmiyorsa **ekle** satırı |
@@ -107,13 +122,15 @@ Aynı yazım arama kutusunda, satır düzenlemede ve dosyada geçerlidir. Tanın
 | `yarın`, `öbür gün`, `cuma`, `cumaya kadar`, `haftaya salı`, `hafta sonu`, `ay sonu` | gün |
 | `3 gün sonra`, `iki hafta sonra`, `20 dk sonra` | şimdiye göre |
 | `15 ocak`, `15 ocağa kadar`, `ayın 15'i`, `05.01`, `2027-01-15` | kesin gün |
-| `14:30`, `saat 3`, `yarın 9'da`, `yarın akşam 8'de`, `cuma sabahı` | saat; tek başına saat bugündür, geçtiyse yarın |
-| tek başına `!` | öncelikli |
-| `#sen` | proje; Kamil'in bildiği projelerden tamamlanır (`SensorUI`) |
+| `14:30`, `saat 3`, `yarın 9'da`, `akşam 8'de`, `cuma 14.30`, `5 gibi`, `cuma sabahı` | saat; tek başına saat bugündür, geçtiyse yarın. `bugün 9'da` öğleden sonra yazıldıysa 21:00 |
+| `gece 12`, `gece 2` | o günü izleyen gece: ertesi günün 00:00'ı, 02:00'si |
+| tek başına `!`, cümlenin başında ya da sonunda bitişik (`süt al!`) | öncelikli |
+| `#sen` | proje; Kamil'in bildiği projelerden tamamlanır (`SensorUI`). Adında boşluk olan `Motor Kart` klasörü `#Motor-Kart` yazılır |
 
 - Gün cümlenin ortasında da bulunur, çünkü Türkçede orada durur: `Ahmet'i yarın ara` → *Ahmet'i ara*, Yarın.
 - **Gün sayılmaz:** `yarınki toplantı`, `pazar araştırması`, `Ocak raporu`, `Python 3.10`, `main.cpp:120`, `192.168.1.50`,
-  `dikkat!`. Bir kelimeyi olduğu gibi bırakmak için tırnak: `"yarın" kelimesini çevir`.
+  `dikkat! kart sıcak`. Süreler ve tekrarlar da: `1 saat 5 dakika`, `her pazartesi`, `cuma ve cumartesi`; metin eksilmeden kalır. Bir kelimeyi
+  olduğu gibi bırakmak için tırnak: `"yarın" kelimesini çevir`.
 - Bilgi notunda gün aranmaz: `kargo yarın gelir` bir iş değildir.
 - İngilizce karşılıkları da tanınır (`tomorrow`, `next friday`, `in 3 days`).
 
@@ -154,7 +171,7 @@ Saati olan iş vakti gelince mevcut bildirim kartıyla çıkar: **Bitti** ve **1
 
 - Tek zamanlayıcı en yakın işe kurulur; bekleyen iş yoksa hiç çalışmaz (H4: boştayken %0 CPU).
 - Bilgisayar uykudayken kaçan hatırlatma uyanınca gösterilir (`WM_POWERBROADCAST`, saat değişince `WM_TIMECHANGE`).
-- Kamil başlamadan önce vakti geçmiş işler için kart çıkmaz; uyku sonrası en çok üç kart.
+- Kamil başlamadan önce vakti geçmiş işler için kart çıkmaz, yazıldığında saati geçmiş olanlar için de; uyku sonrası en çok üç kart.
 - Kart kaçırılırsa iş *Geç kaldı*'ya geçer; sayaç ve widget kırmızı gösterir.
 
 ## Masaüstü widget'ı
@@ -192,7 +209,9 @@ yazılı açar (widget'ta ayrı yazı kutusu yok). Başlığından taşınır, y
 
 **Değişiklikler nasıl güvende:** her değişiklik bir işlev olarak saklanır ve dosyaya yazılana kadar bekler. Dosya bu arada başka bir
 programda değiştiyse yeni hâli okunur ve bekleyen değişiklikler onun üstünde yeniden çalıştırılır; notlar içeriklerinden tanınıp
-kimliklerini korur. Kapanışta bekleyen bir şey kaldıysa beklemeden yazılır.
+kimliklerini korur. Karşılaştırma, dosyanın **son bilinen** hâliyle yapılır: ekrandaki hâlde silinmiş ya da adı değişmiş not dosyada bulunamazdı.
+*Geri al* da yalnız o değişikliği geri çevirir (`NoteBook::revert`), arada dışarıda yazılan kalır. Kapanışta bekleyen bir şey kaldıysa beklemeden
+yazılır; dosya almıyorsa notlar `notes.unsaved.md`'ye konur ve bir sonraki açılışta eksik olanlar eklenir.
 
 ## Bilerek yapılmayacaklar
 
@@ -206,7 +225,7 @@ pencereye sığmıyor ve klavyeyle listeden yavaş; diğerleri *sade* ve *intern
 - **Nottan git dalı:** *COM port zaman aşımını düzelt* → `fix/com-port-zaman-asimi`.
 - **Kopyalanan satırı bağla:** `main.cpp:120` kopyalandıktan sonra yazılan not o satırı hatırlar (kopyalanan yol önerisinin devamı).
 - **Cihaz takılınca hatırlat:** COM cihazı VID/PID ile zaten tanınıyor; o cihaza bağlı not, kart takılınca çıkar.
-- **Tekrarlayan işler:** `her pazartesi rapor`.
+- **Tekrarlayan işler:** `her pazartesi rapor`. Bugün gün sayılmaz, cümle olduğu gibi kalır.
 - **Sabah özeti:** günün ilk açılışında tek kart.
 
 ## Kaynaklar

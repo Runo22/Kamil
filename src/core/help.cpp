@@ -179,17 +179,21 @@ appearance:
 )"},
     {"notes", "Notes and tasks", "Notlar ve yapılacaklar",
      R"(Type `note try the board tomorrow 14:30 !` in the search and press `Enter`: it is one of your tasks. The day, the time, `!` (priority) and `#project` are read from the sentence, there is no date field.
-- `Tab` makes it a plain note (an address, a command), `Shift+Enter` adds it and waits for the next one. `Ctrl+N` turns any text in the search into a task.
+- A sentence that finds nothing and has a day, `!` or a `#project` in it needs no `note` before it: `try the board tomorrow` and `Enter`. `Ctrl+N` turns any text in the search into a task.
+- `Tab` makes it a plain note (an address, a command), `Shift+Enter` adds it and waits for the next one.
 - `Ctrl+N` with nothing typed opens the notes: late, today, **priority** (without a day, in your order), next up, then the coming days. The same field adds and searches.
-- `Space` finishes, `Enter` edits in place, `Alt+D` offers days or takes a typed one (`in 3 days`), `Ctrl+Z` undoes. Drag a task to give it another place; under another heading it takes that day or priority.
+- `Space` finishes, `Enter` edits in place, `Alt+D` offers days or takes a typed one (`in 3 days`), `Ctrl+Z` undoes.
+- With the mouse: the circle finishes a task, here, in the search results and in the widget; the buttons at the end of a row set the priority and the day or copy a note; the right button shows everything. Drag a task to give it another place; under another heading it takes that day or priority.
 - The widget shows the next tasks on the desktop: move it by its head, resize it at its edges, put a task off with the right button. `notes.widget: top` keeps it above the programs.
-- A task with a time shows a card when it is due. Everything is in `notes.md`: edit it yourself if you like, Kamil keeps what it does not know.)",
+- A task with a time shows a card when it is due. Everything is in `notes.md`: edit it yourself if you like, Kamil keeps what it does not know. When it cannot be written, the notes wait and come back at the next start.)",
      R"(Aramaya `not kartı yarın 14:30 dene !` yazıp `Enter`'a bas: yapılacaklarına eklenir. Gün, saat, `!` (öncelikli) ve `#proje` cümleden anlaşılır, tarih kutusu yoktur.
-- `Tab` onu bilgi notu yapar (adres, komut), `Shift+Enter` ekleyip sıradakini bekler. `Ctrl+N` aramadaki herhangi bir yazıyı işe çevirir.
+- Aramada karşılığı olmayan bir cümlede gün, `!` ya da `#proje` varsa `not` yazman gerekmez: `kartı yarın dene` ve `Enter`. `Ctrl+N` aramadaki herhangi bir yazıyı işe çevirir.
+- `Tab` onu bilgi notu yapar (adres, komut), `Shift+Enter` ekleyip sıradakini bekler.
 - Bir şey yazmadan `Ctrl+N` notları açar: geç kalan, bugün, **öncelikli** (tarihsiz, senin sıranla), sırada, sonra gelecek günler. Aynı kutu hem ekler hem arar.
-- `Space` bitirir, `Enter` yerinde düzenler, `Alt+D` gün önerir ya da yazdığını anlar (`3 gün sonra`), `Ctrl+Z` geri alır. Bir işi sürükleyip yerini değiştir; başka bir başlığın altına bırakınca o günü ya da önceliği alır.
+- `Space` bitirir, `Enter` yerinde düzenler, `Alt+D` gün önerir ya da yazdığını anlar (`3 gün sonra`), `Ctrl+Z` geri alır.
+- Fareyle: daire işi bitirir (burada, arama sonuçlarında ve widget'ta); satır sonundaki düğmeler önceliği ve günü değiştirir ya da bilgi notunu kopyalar; sağ tık bütün eylemleri açar. Bir işi sürükleyip yerini değiştir; başka bir başlığın altına bırakınca o günü ya da önceliği alır.
 - Widget sıradaki işleri masaüstünde gösterir: başlığından taşınır, kenarlarından boyutlanır, sağ tık erteler. `notes.widget: top` onu programların üstünde tutar.
-- Saati olan iş, vakti gelince kartla hatırlatılır. Hepsi `notes.md`'dedir: istersen kendin düzenle, Kamil tanımadığı satırlara dokunmaz.)",
+- Saati olan iş, vakti gelince kartla hatırlatılır. Hepsi `notes.md`'dedir: istersen kendin düzenle, Kamil tanımadığı satırlara dokunmaz. Dosya yazılamıyorsa notlar bekler, bir sonraki açılışta geri gelir.)",
      R"(notes:
   keywords: ['not', 'yap', 'note', 'todo']
   widget: desktop        # off | desktop | top

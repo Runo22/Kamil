@@ -216,7 +216,9 @@ void LauncherWindow::glow_note(uint64_t id) {
     nt_.selected_id = id;
     notes_build();
     layout();
-    notes_select(nt_.selected);
+    // With the keys the list follows the note, for the next key is for it as well. With the mouse it stays: the next click
+    // is for what lies there.
+    notes_select(nt_.selected, !nt_.by_mouse);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -260,7 +262,7 @@ LauncherWindow::NoteLayout LauncherWindow::note_layout(const NoteRow& row) const
         l.title = layout_of(dw, note.text, fmt_title_.Get(), std::max(60.f, right - side - tools - 4.f - text_x), 2000.f);
         if (l.title) {
             weight(l.title.Get());
-            l.title->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+            l.title->SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK);
             const DWRITE_TEXT_METRICS all = metrics_of(l.title.Get());
             l.title_extra = std::ceil(m.height * static_cast<float>(std::min(all.lineCount, kTitleLines) - 1));
         }
@@ -269,7 +271,7 @@ LauncherWindow::NoteLayout LauncherWindow::note_layout(const NoteRow& row) const
     const float lh = std::round(s(20.f));
     l.body = layout_of(dw, note.body, fmt_code_.Get(), std::max(60.f, right - 2.f - text_x), 20'000.f);
     if (!l.body) return l;
-    l.body->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);  // a long command can be read to its end
+    l.body->SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK);  // a long command can be read to its end
     l.body->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, lh, std::round(lh * 0.72f));
     const size_t lines = metrics_of(l.body.Get()).lineCount, shown = std::min<size_t>(lines, kOpenLines);
     if (lines > shown) {  // what is left, counted in lines of the note
@@ -596,6 +598,7 @@ void LauncherWindow::notes_paste(LineEdit& edit) {
 
 void LauncherWindow::search_notes(std::wstring text) {
     if (!notes_page_) return;
+    notes_keep_draft();
     edit_.set_text(std::move(text));
     notes_text_changed();
 }
@@ -1357,7 +1360,8 @@ void LauncherWindow::draw_notes(ID2D1DeviceContext* dc, float top, float bottom,
     // ---- list
     const float list_top = top + n.tabs_h + pad_, list_bottom = std::min(list_top + n.view_h, bottom - pad_);
     notes_apply_grow(now, moving);
-    const float max_scroll = std::max(0.f, n.content_h - n.view_h);
+    // The action pane may have made the view taller: at the end of the list the rows still stay where they were.
+    const float max_scroll = std::max({0.f, n.content_h - n.view_h, mode_ == Mode::Actions ? n.scroll.to : 0.f});
     if (n.dragging) {  // near an edge the list scrolls on
         const float up = list_top + 24.f - n.mouse_y, down = n.mouse_y - (list_bottom - 24.f);
         const float step = up > 0 ? -std::min(up, 24.f) * 0.35f : down > 0 ? std::min(down, 24.f) * 0.35f : 0.f;

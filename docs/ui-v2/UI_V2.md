@@ -29,7 +29,7 @@ Raycast v2'nin düzeni örnek alındı (aynısı değil). Ölçüler Raycast'in 
 | 7 | **Satır** | başlık üstte, alt başlık altta; sağda `Alt+n` | başlık + alt başlık tek satırda; sağda etiketler (dal, değişiklik, preset), **takma ad çipi**, öğe türü |
 | 8 | **Seçim** | vurgu renginde %26 dolgu, köşe 6 | nötr %10 ön plan dolgusu, köşe 8; vurgu rengi eşleşen harflerde kalır |
 | 9 | **Bölüm başlıkları** | yok | boş aramada "Sık kullanılanlar" (review sonrası; ilk adı "Muhtemelen şimdi"di) / "Son kullanılanlar"; aramada başlık yok; "Sonuçlar" + sayı yalnız dönüşüm kartının altında ya da tür filtresi açıkken (öğrenen sıralama bozulmaz) |
-| 10 | **Başlık ipucu** | yok | seçime göre "Tamamla Tab" ya da "Göz at \" (ilk adı "İçine gir"di; argo çağrıştırdığı için değişti) |
+| 10 | **Başlık ipucu** | yok | seçime göre "Tamamla Tab" ya da "Göz at \" (ilk adı "İçine gir"di; argo çağrıştırdığı için değişti); alt çubuktakiler gibi tıklanabilir |
 | 11 | **Kapsam çipi** | yok | klasörde gezinirken / girdi isterken başlıkta çip + solda geri oku |
 | 12 | **F1 kısayol sayfası** | yok | seçili öğenin kısayolları en üstte, sonra Genel / Gezinme / Görünüm |
 | 13 | **Bildirim** | tray balonu | "Yol kopyalandı" gibi kısa sonuçlar alt çubukta 2 sn |
@@ -87,6 +87,7 @@ boş duruyordu. Artık her zaman sağ bölme:
   bir öğenin (ör. tray'den açılan VS işleri) başlığı bölmenin üstünde yazar.
 - Yükseklik bütün eylemlere göre bir kez hesaplanır: süzerken pencere zıplamaz, az eylemi olan öğede pencere büyümez.
 - Süzme alanı üstte; yazılan ile ilk sonuç yan yana. Seçim listeleri (preset, dal, COM port, VS işleri) de aynı bölmede.
+- Notlar sayfasında sekmelerin altında açılır; pencere orada da bütün eylemler sığacak kadar aşağı uzar, liste yerinden oynamaz.
 
 ⚙ menüsü (2026-12-10): arama kutusunun en sağında tür düğmesiyle aynı çerçeveli 30×30 düğme (MDL2 E713; üstüne gelince ya da açıkken dolgu), tür düğmesi onun soluna geçer. Menü tür menüsünün aynısı: yükseltilmiş panel, 250 genişlik, 32 satır, ince ayırıcılar, sağda tuş kapakları (Ayarlar `Ctrl ,`, Kısayollar `F1`); fare ve oklar tek vurguyu paylaşır; en altta tam genişlik çizginin altında soluk sürüm satırı (`Kamil 2.0.0.36 (978a872)`, tıklanmaz). Alt çubuktaki preset simgesi ⚙ yerine ⚒ oldu (⚙ artık bu menü). İçerik eskiden tray menüsündeydi; tray menüsü Kamil'i aç / Ayarlar… / Çıkış'a (ve varsa VS işleri, ayar sorunları) indi ve görev çubuğunun rengine göre koyu/açık çizilir (uxtheme'in adsız `SetPreferredAppMode`/`FlushMenuThemes` dışa aktarımları).
 

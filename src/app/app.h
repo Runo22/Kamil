@@ -381,6 +381,7 @@ private:
     void read_notes();
     void write_notes();
     void on_notes_io(std::unique_ptr<NotesIo> r);
+    void keep_unsaved_notes();
     void flush_notes();
     void watch_notes();
     void refresh_notes();  // the window opens: what could not be read, written or watched is tried again
@@ -651,7 +652,8 @@ private:
         std::string sent_text;            // what is being written
         NoteBook base, sent_book;         // the same as notes: changes are done again on top of a file that was changed,
                                           // where a deleted or renamed note is found as it was
-        bool restored = false;            // notes.unsaved.md is in the notes: it goes once they are written
+        bool kept = false;                // notes.unsaved.md holds what waits: it goes once that is written
+        bool kept_read = false;           // the one of the last time was looked at
         size_t sent = 0;                  // ... and how many of the changes it holds
         std::vector<NoteChange> waiting;  // not in the file yet
     } notes_io_;
