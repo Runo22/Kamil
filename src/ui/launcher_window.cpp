@@ -566,7 +566,7 @@ void LauncherWindow::restart_caret() {
 // Results
 
 void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection> sections, std::optional<Conversion> card, bool extended) {
-    if (mode_ == Mode::Actions || mode_ == Mode::Input) return;  // refreshed when the action panel closes
+    if (mode_ == Mode::Actions || mode_ == Mode::Input || notes_page_) return;  // refreshed when the action panel or the page closes
     // A list that grew: the selected row stays in view if it was (a new heading may push it down), but nobody who
     // scrolled away with the wheel is taken back to it.
     float in_view = scroll_y_;
@@ -880,11 +880,11 @@ void LauncherWindow::on_char(wchar_t ch) {
         settings_char(ch);
         return;
     }
+    if (mode_ == Mode::Help) leave_help();  // typing on the F1 page goes back to the search
     if (mode_ == Mode::Notes) {
         notes_char(ch);
         return;
     }
-    if (mode_ == Mode::Help) leave_help();  // typing on the F1 page goes back to the search
     // '\' at the end of the search steps into the selected folder (its contents are listed).
     if (ch == L'\\' && mode_ == Mode::Results && cb_.step_into && selected_ < hits_.size() && !edit_.has_selection() &&
         edit_.caret() == edit_.text().size()) {
@@ -1199,9 +1199,11 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_CHAR:
+            key_repeat_ = (lp & (1 << 30)) != 0;
             on_char(static_cast<wchar_t>(wp));
             return 0;
         case WM_KEYDOWN:
+            key_repeat_ = (lp & (1 << 30)) != 0;
             KillTimer(hwnd_, kAltTimer);
             if (on_key(wp, false)) return 0;
             break;
@@ -1211,6 +1213,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 if (!(lp & (1 << 30)) && !key_down(VK_CONTROL)) SetTimer(hwnd_, kAltTimer, kAltDelayMs, nullptr);
                 return 0;
             }
+            key_repeat_ = (lp & (1 << 30)) != 0;
             KillTimer(hwnd_, kAltTimer);  // Alt+key pressed right away: no hints
             if (on_key(wp, true)) return 0;
             break;

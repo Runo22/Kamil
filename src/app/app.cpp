@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdio>
 #include <cwchar>
 #include <cwctype>
 #include <fstream>
@@ -386,7 +385,8 @@ void App::load_ui_state() {
             saved_preview_setting_ = line[10] == '1';
         } else if (line.compare(0, 7, "widget\t") == 0) {
             WidgetSpot w;
-            if (std::sscanf(line.c_str() + 7, "%d\t%d\t%d\t%d", &w.x, &w.y, &w.width, &w.rows) == 4) {
+            std::istringstream values(line.substr(7));
+            if (values >> w.x >> w.y >> w.width >> w.rows) {
                 w.set = true;
                 widget_spot_ = w;
             }

@@ -281,11 +281,7 @@ void NotesWidget::check_desktop() {
 
 void NotesWidget::set_notes(const NotesView& view) {
     const Moment now = local_now();
-    std::vector<Note> notes = view.notes;
-    std::vector<bool> held(notes.size());
-    for (size_t i = 0; i < notes.size(); ++i)
-        for (const Note& h : view.held)
-            if (h.id == notes[i].id) notes[i] = h, held[i] = true;
+    const std::vector<Note> notes = with_held(view.notes, view.held);
     std::vector<Row> rows;
     today_ = done_today_ = open_ = 0;
     any_ = !notes.empty();
@@ -298,8 +294,9 @@ void NotesWidget::set_notes(const NotesView& view) {
             continue;
         }
         for (const size_t i : s.notes) {
-            rows.push_back({held[i] ? view.notes[i] : notes[i], s.group, held[i]});
-            if (held[i]) {
+            const bool held = view.is_held(notes[i].id);
+            rows.push_back({held ? *view.find(notes[i].id) : notes[i], s.group, held});
+            if (held) {
                 struck_at_.try_emplace(notes[i].id, t);
                 continue;
             }
@@ -599,6 +596,7 @@ void NotesWidget::render() {
     if (!target_) {
         D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties();
         props.dpiX = props.dpiY = dpi_;
+        props.type = D2D1_RENDER_TARGET_TYPE_SOFTWARE;  // small and rarely drawn: not worth the memory of a graphics device
         if (FAILED(factory_->CreateHwndRenderTarget(props, D2D1::HwndRenderTargetProperties(hwnd_, D2D1::SizeU(static_cast<UINT32>(rc.right), static_cast<UINT32>(rc.bottom))),
                                                     target_.GetAddressOf())))
             return;

@@ -172,7 +172,17 @@ struct Footer {
 // Notes: App owns them and the file they are in. The launcher shows them and tells App what the user does.
 struct NotesView {
     std::vector<Note> notes;             // in the order of the file
-    std::vector<Note> held;              // finished a moment ago, as they were before: still in their place, struck through
+    std::vector<HeldTask> held;          // finished a moment ago: still in their place, struck through
+    bool is_held(uint64_t id) const {
+        for (const HeldTask& h : held)
+            if (h.before.id == id) return true;
+        return false;
+    }
+    const Note* find(uint64_t id) const {
+        for (const Note& n : notes)
+            if (n.id == id) return &n;
+        return nullptr;
+    }
     std::vector<std::wstring> projects;  // names that "#pro" completes to
     bool can_undo = false;
     std::wstring error;                  // notes.md could not be read
@@ -562,6 +572,7 @@ private:
     POINT last_mouse_{};
     std::vector<std::pair<D2D1_RECT_F, FooterHint>> clickables_;  // DIPs: footer buttons and Alt+letter keys as drawn
     bool alt_held_ = false;
+    bool key_repeat_ = false;    // the key is held down: it finishes or deletes one note, not one after the other
     int wheel_ = 0;              // wheel movement not yet worth a row (touchpads send small steps)
     std::wstring flash_;         // shown at the left of the footer for a moment
     bool flash_ok_ = true, flash_undo_ = false;

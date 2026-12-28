@@ -52,6 +52,10 @@ bool read_file(const std::filesystem::path& file, std::string* text, bool* exist
         text->append(buffer, n);
     }
     CloseHandle(h);
+    if (ok && text->find('\0') != std::string::npos) {  // UTF-16: every other byte is zero
+        *error = loc(L"It is not saved as UTF-8.", L"UTF-8 olarak kaydedilmemiş.");
+        ok = false;
+    }
     return ok;
 }
 
@@ -95,8 +99,20 @@ void App::load_notes_settings(const Settings& s, bool initial) {
     }
     notes_file_ = file;
     notes_io_.moved = !initial;
-    notes_watcher_.start(notes_file_.parent_path(), {notes_file_.filename().wstring()}, hwnd_, 1);
+    watch_notes();
     read_notes();
+}
+
+void App::watch_notes() {
+    notes_watcher_.stop();
+    // Not in the network: a server that does not answer would hold up the window. It is read when the window opens.
+    notes_io_.watched = !may_block(notes_file_.wstring()) && notes_watcher_.start(notes_file_.parent_path(), {notes_file_.filename().wstring()}, hwnd_, 1);
+}
+
+void App::refresh_notes() {
+    if (notes_file_.empty()) return;
+    if (!notes_io_.waiting.empty() && notes_io_.loaded) write_notes();
+    else if (!notes_io_.watched || !notes_io_.loaded) read_notes();
 }
 
 void App::read_notes() {
@@ -150,6 +166,7 @@ void App::on_notes_io(std::unique_ptr<NotesIo> r) {
             io.disk = io.sent_text;
             io.waiting.erase(io.waiting.begin(), io.waiting.begin() + static_cast<std::ptrdiff_t>(std::min(io.sent, io.waiting.size())));
             io.failed = false;
+            if (!io.watched) watch_notes();  // its folder may be new
             if (!notes_error_.empty()) {
                 notes_error_.clear();
                 notes_changed();
@@ -169,7 +186,24 @@ void App::on_notes_io(std::unique_ptr<NotesIo> r) {
             break;
     }
     // What the file says now. Changes that are not in it yet go on top.
-    const bool first = !io.loaded, moved = std::exchange(io.moved, false);
+    const bool first = !io.loaded;
+    if (!first && !io.moved && r->text.empty() && !notes_.empty()) {
+        // Gone or empty while Kamil has notes: an editor or a synchronizing program may be in the middle of saving it.
+        if (!std::exchange(io.vanished, true)) {
+            SetTimer(hwnd_, kTimerReadNotes, 1500, nullptr);
+            return;
+        }
+        if (!r->exists) {  // still gone: the notes are not lost with it. (A file that was emptied is taken as it is.)
+            log_line("[notes] the file is gone, written again");
+            io.vanished = false;
+            io.disk.clear();
+            if (io.waiting.empty()) io.waiting.push_back({[book = notes_](NoteBook& b) { b = book; }, true});
+            write_notes();
+            return;
+        }
+    }
+    io.vanished = false;
+    const bool moved = std::exchange(io.moved, false);
     io.failed = false;
     if (!first && r->text == io.disk && !moved && r->result == NotesIo::Result::Read) {
         if (!notes_error_.empty()) {
@@ -252,7 +286,7 @@ void App::notes_changed() {
         const Note* n = notes_.find(h.before.id);
         return now >= h.until || !n || n->state != NoteState::Done;
     });
-    for (const HeldNote& h : notes_held_) view.held.push_back(h.before);
+    for (const HeldNote& h : notes_held_) view.held.push_back(h);
     for (const auto& r : repos_) view.projects.push_back(r.name);
     for (const Note& n : view.notes)
         if (!n.tag.empty() && std::none_of(view.projects.begin(), view.projects.end(), [&](const std::wstring& p) { return fold(p) == fold(n.tag); }))
@@ -260,9 +294,8 @@ void App::notes_changed() {
     view.can_undo = !notes_undo_.empty();
     view.error = notes_error_;
 
-    // The open notes among the search results. The launcher points into them: the search runs again.
-    const std::wstring keep = launcher_.moved_key();
-    note_items_.clear();
+    // The open notes among the search results.
+    std::vector<Item> items;
     for (const Note& n : view.notes) {
         if (!n.info && n.state == NoteState::Done) continue;
         Item it;
@@ -272,11 +305,13 @@ void App::notes_changed() {
         it.title = n.text;
         it.subtitle = n.body.substr(0, n.body.find(L'\n'));
         it.prepare();
-        note_items_.push_back(std::move(it));
+        items.push_back(std::move(it));
     }
     launcher_.set_notes(std::move(view));
     update_widget();
     schedule_notes_tick();
+    const std::wstring keep = launcher_.moved_key();
+    const std::vector<Item> before = std::exchange(note_items_, std::move(items));  // the launcher points into them until the search has run again
     if (!launcher_.in_notes()) {
         run_query(launcher_.query());
         launcher_.select_key(keep);
@@ -350,7 +385,14 @@ void App::finish_note(uint64_t id) {
         std::erase_if(notes_held_, [&](const HeldNote& h) { return h.before.id == id; });
         label = fmt(loc(L"Open again: {}", L"Geri açıldı: {}"), n.text);
     } else {
-        notes_held_.push_back({n, GetTickCount64() + kHoldMs});
+        HeldNote h;
+        h.before = n;
+        h.until = GetTickCount64() + kHoldMs;
+        for (const Note& above : notes_.notes()) {  // its place, before it goes to the finished ones
+            if (above.id == id) break;
+            h.after = above.id;
+        }
+        notes_held_.push_back(std::move(h));
         SetTimer(hwnd_, kTimerNotesHold, kHoldMs + 20, nullptr);
         n.state = NoteState::Done;
         n.done_day = now.day;
@@ -510,7 +552,8 @@ bool App::note_query(const std::wstring& query, std::vector<Hit>& hits) {
     if (start == std::wstring::npos) return false;
     size_t offset = 0;
     for (const auto& k : note_keywords_)
-        if (f.compare(start, k.size(), k) == 0 && start + k.size() < f.size() && f[start + k.size()] == L' ') offset = std::max(offset, start + k.size() + 1);
+        if (f.compare(start, k.size(), k) == 0 && start + k.size() < f.size() && (f[start + k.size()] == L' ' || f[start + k.size()] == L':'))  // "not kartı dene", "not: kartı dene"
+            offset = std::max(offset, start + k.size() + 1);
     if (!offset) {
         quick_info_ = false;  // the next quick note is a task again
         return false;

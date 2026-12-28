@@ -380,6 +380,8 @@ private:
     void write_notes();
     void on_notes_io(std::unique_ptr<NotesIo> r);
     void flush_notes();
+    void watch_notes();
+    void refresh_notes();  // the window opens: what could not be read, written or watched is tried again
     // Every change can be undone; `run` may run again on what another program wrote meanwhile.
     void change_notes(std::wstring label, std::function<void(NoteBook&)> run);
     void undo_notes();
@@ -627,9 +629,8 @@ private:
         std::function<void(NoteBook&)> run;
         bool whole = false;  // puts an older state back: not done again on a file that another program changed
     };
-    struct HeldNote {
-        Note before;           // as it was before it was finished
-        ULONGLONG until = 0;   // GetTickCount64()
+    struct HeldNote : HeldTask {
+        ULONGLONG until = 0;  // GetTickCount64()
     };
     struct NoteUndo {
         std::wstring label;
@@ -641,6 +642,8 @@ private:
         bool loaded = false, writing = false, backed_up = false;
         bool failed = false;              // the user was told
         bool moved = false;               // notes.file changed: the next read is of another file
+        bool vanished = false;            // it was missing or empty at the last look: looked at once more
+        bool watched = false;
         std::string disk;                 // the file as last read or written
         std::string sent_text;            // what is being written
         size_t sent = 0;                  // ... and how many of the changes it holds

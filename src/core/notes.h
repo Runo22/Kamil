@@ -16,9 +16,10 @@
 //
 // [ ] to do, [/] doing, [~] waiting, [x] done; "!" priority, "#" project, "@" day and time. Lines indented below
 // a note belong to it. The order in the file is the order in the list. Everything else in the file (headings,
-// blank lines, text) stays where it is, and a note that did not change keeps its line as the user wrote it.
+// blank lines, text) stays where it is, and a note that did not change keeps its lines byte by byte.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -86,6 +87,14 @@ struct NoteSection {
 std::vector<NoteSection> note_sections(const std::vector<Note>& notes, Moment now);  // only those that have notes
 std::vector<size_t> done_notes(const std::vector<Note>& notes);                      // the latest first
 
+// A task that was finished a moment ago: for that moment it is shown as and where it was, struck through.
+struct HeldTask {
+    Note before;
+    uint64_t after = 0;  // the note above it in the file; 0: it was the first
+};
+// `notes` with the held ones back in their state and place. `held`: in the order they were finished.
+std::vector<Note> with_held(std::vector<Note> notes, const std::vector<HeldTask>& held);
+
 // Every word of the folded query is in the text, the body or the project.
 bool note_matches(const Note& note, std::wstring_view folded_query);
 
@@ -127,13 +136,13 @@ private:
     struct Entry {  // a note with its lines, or one line that is none
         uint64_t id = 0;
         Note note;
-        std::vector<std::wstring> lines;
+        std::vector<std::string> lines;  // as in the file, also when they are not valid UTF-8
     };
     static Part part_of(const Note& note);
-    static std::vector<std::wstring> write(const Note& note);
+    static std::vector<std::string> write(const Note& note);
     size_t index_of(uint64_t id) const;    // npos: none
     size_t top_of(Part part);              // where a new note goes; adds the heading
-    static std::vector<Part> heading(const std::wstring& line);  // empty: not one of ours
+    static std::optional<Part> heading(const Entry& entry);  // nullopt: not one of ours
 
     std::vector<Entry> entries_;
     uint64_t next_id_ = 1;

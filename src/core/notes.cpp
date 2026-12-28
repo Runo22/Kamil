@@ -356,6 +356,18 @@ std::vector<size_t> done_notes(const std::vector<Note>& notes) {
     return out;
 }
 
+std::vector<Note> with_held(std::vector<Note> notes, const std::vector<HeldTask>& held) {
+    // The last one first: what was above it when it left may have left before it.
+    for (auto h = held.rbegin(); h != held.rend(); ++h) {
+        const auto at = std::find_if(notes.begin(), notes.end(), [&](const Note& n) { return n.id == h->before.id; });
+        if (at == notes.end()) continue;
+        notes.erase(at);
+        const auto above = std::find_if(notes.begin(), notes.end(), [&](const Note& n) { return n.id == h->after; });
+        notes.insert(above == notes.end() ? notes.begin() : above + 1, h->before);
+    }
+    return notes;
+}
+
 bool note_matches(const Note& n, std::wstring_view query) {
     const std::wstring hay = fold(n.text + L"\n" + n.body + L"\n" + n.tag);
     for (const Token& t : tokens_of(query)) {
@@ -389,18 +401,20 @@ DoneReport done_report(const std::vector<Note>& notes, Moment now) {
 
 NoteBook::Part NoteBook::part_of(const Note& n) { return n.info ? Part::Info : n.state == NoteState::Done ? Part::Done : Part::Tasks; }
 
-std::vector<NoteBook::Part> NoteBook::heading(const std::wstring& line) {
+std::optional<NoteBook::Part> NoteBook::heading(const Entry& entry) {
+    if (entry.id || entry.lines.empty() || entry.lines[0].empty() || entry.lines[0][0] != '#') return std::nullopt;
+    const std::wstring line = widen(entry.lines[0]);
     size_t n = 0;
     while (n < line.size() && line[n] == L'#') ++n;
-    if (n == 0 || n >= line.size() || line[n] != L' ') return {};
+    if (n >= line.size() || line[n] != L' ') return std::nullopt;
     const std::wstring f = fold(trim(std::wstring_view(line).substr(n)));
-    if (f == L"yapilacak" || f == L"yapilacaklar" || f == L"to do" || f == L"todo" || f == L"tasks") return {Part::Tasks};
-    if (f == L"bilgi notlari" || f == L"notlar" || f == L"notes") return {Part::Info};
-    if (f == L"bitti" || f == L"bitenler" || f == L"done") return {Part::Done};
-    return {};
+    if (f == L"yapilacak" || f == L"yapilacaklar" || f == L"to do" || f == L"todo" || f == L"tasks") return Part::Tasks;
+    if (f == L"bilgi notlari" || f == L"notlar" || f == L"notes") return Part::Info;
+    if (f == L"bitti" || f == L"bitenler" || f == L"done") return Part::Done;
+    return std::nullopt;
 }
 
-std::vector<std::wstring> NoteBook::write(const Note& n) {
+std::vector<std::string> NoteBook::write(const Note& n) {
     std::wstring s = L"- ";
     if (!n.info) s += n.state == NoteState::Done ? L"[x] " : n.state == NoteState::Doing ? L"[/] " : n.state == NoteState::Waiting ? L"[~] " : L"[ ] ";
     if (n.priority && !n.info) s += L"! ";
@@ -409,9 +423,9 @@ std::vector<std::wstring> NoteBook::write(const Note& n) {
     if (!n.info && n.due != kNoDay) s += L" @" + iso_day(n.due) + (n.time == kNoTime ? L"" : L" " + time_text(n.time));
     if (!n.info && n.state == NoteState::Done && n.done_day != kNoDay)
         s += L" (" + iso_day(n.done_day) + (n.done_time == kNoTime ? L"" : L" " + time_text(n.done_time)) + L")";
-    std::vector<std::wstring> lines{std::move(s)};
+    std::vector<std::string> lines{narrow(s)};
     if (!n.body.empty())
-        for (const auto& l : split_lines(n.body)) lines.push_back(blank(l) ? std::wstring() : std::wstring(n.info ? 2 : 6, L' ') + l);
+        for (const auto& l : split_lines(n.body)) lines.push_back(blank(l) ? std::string() : std::string(n.info ? 2 : 6, ' ') + narrow(l));
     return lines;
 }
 
@@ -420,19 +434,23 @@ void NoteBook::load(std::string_view utf8, const NoteBook* before) {
     bom_ = utf8.substr(0, 3) == "\xEF\xBB\xBF";
     if (bom_) utf8.remove_prefix(3);
     crlf_ = utf8.empty() || utf8.find("\r\n") != std::string_view::npos || utf8.find('\n') == std::string_view::npos;
+    std::vector<std::string> raw;
     std::vector<std::wstring> lines;
-    if (!utf8.empty()) {
-        lines = split_lines(widen(utf8));
-        for (auto& l : lines)
-            if (!l.empty() && l.back() == L'\r') l.pop_back();
-        if (lines.back().empty()) lines.pop_back();  // the end of the last line is not a line
+    for (size_t at = 0; at < utf8.size();) {
+        const size_t end = std::min(utf8.find('\n', at), utf8.size());
+        std::string_view line = utf8.substr(at, end - at);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        raw.emplace_back(line);
+        lines.push_back(widen(line));
+        at = end + 1;
     }
     if (before) next_id_ = std::max(next_id_, before->next_id_);
 
     for (size_t i = 0; i < lines.size();) {
         Entry e;
         auto note = read_line(lines[i]);
-        e.lines.push_back(lines[i++]);
+        e.lines.push_back(raw[i]);
+        const size_t first = ++i;  // of its further lines
         if (!note) {
             entries_.push_back(std::move(e));
             continue;
@@ -441,18 +459,18 @@ void NoteBook::load(std::string_view utf8, const NoteBook* before) {
         for (size_t j = i; j < lines.size(); ++j) {
             if (blank(lines[j])) continue;
             if (indent_of(lines[j]) < 2) break;
-            for (; i <= j; ++i) e.lines.push_back(lines[i]);
+            for (; i <= j; ++i) e.lines.push_back(raw[i]);
         }
         size_t indent = std::wstring::npos;
-        for (size_t k = 1; k < e.lines.size(); ++k)
-            if (!blank(e.lines[k])) indent = std::min(indent, indent_of(e.lines[k]));
-        for (size_t k = 1; k < e.lines.size(); ++k) {
-            std::wstring_view l = e.lines[k];
+        for (size_t k = first; k < i; ++k)
+            if (!blank(lines[k])) indent = std::min(indent, indent_of(lines[k]));
+        for (size_t k = first; k < i; ++k) {
+            std::wstring_view l = lines[k];
             for (size_t n = 0; n < indent && !l.empty() && space(l[0]);) {
                 n += l[0] == L'\t' ? 4 : 1;
                 l.remove_prefix(1);
             }
-            note->body += (k > 1 ? L"\n" : L"") + std::wstring(blank(l) ? std::wstring_view() : l);
+            note->body += (k > first ? L"\n" : L"") + std::wstring(blank(l) ? std::wstring_view() : l);
         }
         e.note = std::move(*note);
         entries_.push_back(std::move(e));
@@ -486,7 +504,7 @@ std::string NoteBook::save() const {
     std::string out = bom_ ? "\xEF\xBB\xBF" : "";
     for (const auto& e : entries_)
         for (const auto& l : e.lines) {
-            out += narrow(l);
+            out += l;
             out += crlf_ ? "\r\n" : "\n";
         }
     return out;
@@ -525,9 +543,10 @@ int NoteBook::line_of(uint64_t id) const {
 }
 
 size_t NoteBook::top_of(Part part) {
+    auto blank_line = [](const Entry& e) { return e.lines.back().find_first_not_of(" \t") == std::string::npos; };
     auto at_heading = [&](Part p) {
         for (size_t i = 0; i < entries_.size(); ++i)
-            if (!entries_[i].id && !heading(entries_[i].lines[0]).empty() && heading(entries_[i].lines[0])[0] == p) return i;
+            if (heading(entries_[i]) == p) return i;
         return std::string::npos;
     };
     size_t i = at_heading(part);
@@ -539,13 +558,13 @@ size_t NoteBook::top_of(Part part) {
             if (const size_t h = at_heading(static_cast<Part>(p)); h != std::string::npos) at = std::min(at, h);
         // A file of loose notes without any heading: they stay on top as they are.
         const wchar_t* name = part == Part::Tasks ? loc(L"# To do", L"# Yapılacak") : part == Part::Info ? loc(L"# Notes", L"# Bilgi notları") : loc(L"# Done", L"# Bitti");
-        auto line = [](std::wstring text) {
+        auto line = [](std::wstring_view text) {
             Entry e;
-            e.lines.push_back(std::move(text));
+            e.lines.push_back(narrow(text));
             return e;
         };
         std::vector<Entry> add;
-        const bool after_text = at > 0 && !blank(entries_[at - 1].lines.back());
+        const bool after_text = at > 0 && !blank_line(entries_[at - 1]);
         if (after_text) add.push_back(line(L""));
         add.push_back(line(name));
         i = at + add.size() - 1;
@@ -553,7 +572,7 @@ size_t NoteBook::top_of(Part part) {
         entries_.insert(entries_.begin() + static_cast<std::ptrdiff_t>(at), std::make_move_iterator(add.begin()), std::make_move_iterator(add.end()));
     }
     ++i;
-    while (i < entries_.size() && !entries_[i].id && blank(entries_[i].lines[0]) && i + 1 < entries_.size() && entries_[i + 1].id) ++i;  // "# To do", a blank line, notes
+    while (i < entries_.size() && !entries_[i].id && blank_line(entries_[i]) && i + 1 < entries_.size() && entries_[i + 1].id) ++i;  // "# To do", a blank line, notes
     return i;
 }
 

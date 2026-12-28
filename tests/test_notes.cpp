@@ -98,6 +98,17 @@ TEST(notes_file_stays_as_written) {
     }
 }
 
+// A file in another encoding: what Kamil does not change keeps its bytes.
+TEST(notes_not_utf8) {
+    const std::string ansi = "- [ ] \xFE\xF6yle bir i\xFE\r\n\xDDlk sat\xFDr\r\n- [ ] ikinci\r\n      alt sat\xFDr\r\n";
+    NoteBook b;
+    b.load(ansi);
+    CHECK_EQ(b.save(), ansi);
+    CHECK_EQ(b.notes().size(), size_t(2));
+    b.add(task(L"yeni"));
+    CHECK(b.save().find("\xFE\xF6yle bir i\xFE\r\n\xDDlk sat\xFDr\r\n- [ ] ikinci\r\n      alt sat\xFDr\r\n") != std::string::npos);
+}
+
 TEST(notes_empty_file) {
     set_language(Lang::Tr);
     NoteBook b;
@@ -272,6 +283,31 @@ TEST(notes_done) {
     CHECK(!tuesday.last_week);
     CHECK_EQ(tuesday.count, size_t(1));
     set_language(Lang::En);
+}
+
+// A task that was just finished is shown in its place, also when the one above it was finished right before it.
+TEST(notes_held) {
+    NoteBook b;
+    b.load("- [ ] a\n- [ ] b\n- [ ] c\n- [ ] d\n");
+    std::vector<HeldTask> held;
+    auto finish = [&](const wchar_t* text) {
+        const auto notes = b.notes();
+        for (size_t i = 0; i < notes.size(); ++i)
+            if (notes[i].text == text) {
+                held.push_back({notes[i], i ? notes[i - 1].id : 0});
+                Note n = notes[i];
+                n.state = NoteState::Done;
+                b.change(n);
+            }
+    };
+    finish(L"b");
+    finish(L"c");
+    CHECK_EQ(order(b.notes()), std::wstring(L"a, d, c, b"));
+    const auto shown = with_held(b.notes(), held);
+    CHECK_EQ(order(shown), std::wstring(L"a, b, c, d"));
+    CHECK(shown[1].state == NoteState::Todo && shown[2].state == NoteState::Todo);
+    finish(L"a");
+    CHECK_EQ(order(with_held(b.notes(), held)), std::wstring(L"a, b, c, d"));
 }
 
 TEST(notes_match) {

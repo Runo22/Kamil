@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <utility>
 
 #include "core/i18n.h"
@@ -70,6 +71,9 @@ bool field_key(HWND hwnd, LineEdit& e, WPARAM vk, bool ctrl, bool shift, bool* c
     return false;
 }
 
+// Headings glide like the notes below them; their keys do not meet the ids of notes.
+uint64_t heading_key(const std::wstring& title) { return (uint64_t{1} << 63) | std::hash<std::wstring>{}(title); }
+
 Item item_of(const Note& note) {
     Item it;
     it.kind = ItemKind::Note;
@@ -107,6 +111,9 @@ void LauncherWindow::enter_notes(NoteTab tab, uint64_t select) {
         nt_.opened_at = now_ms();
     }
     note_card_.reset();
+    hits_.clear();  // they point into App's lists, which change while the page is open
+    sections_.clear();
+    card_.reset();
     notes_page_ = true;
     mode_ = Mode::Notes;
     nt_.tab = tab;
@@ -171,10 +178,8 @@ void LauncherWindow::leave_notes() {
 
 void LauncherWindow::set_notes(NotesView view) {
     const double now = now_ms();
-    for (const Note& h : view.held) {
-        const bool known = std::any_of(nt_.view.held.begin(), nt_.view.held.end(), [&](const Note& o) { return o.id == h.id; });
-        if (!known) nt_.since[h.id] = now;  // the tick is drawn from here on
-    }
+    for (const HeldTask& h : view.held)
+        if (!nt_.view.is_held(h.before.id)) nt_.since[h.before.id] = now;  // the tick is drawn from here on
     nt_.view = std::move(view);
     if (notes_page_) notes_refresh();
     else if (visible()) render();  // the number on the notes button
@@ -255,12 +260,10 @@ void LauncherWindow::notes_build(bool typed) {
     }
 
     // A note finished a moment ago still counts as what it was: it keeps its place.
-    std::vector<Note> notes = n.view.notes;
+    const std::vector<Note> notes = with_held(n.view.notes, n.view.held);
     std::vector<bool> held(notes.size());
-    for (size_t i = 0; i < notes.size(); ++i)
-        for (const Note& h : n.view.held)
-            if (h.id == notes[i].id) notes[i] = h, held[i] = true;
     for (size_t i = 0; i < notes.size(); ++i) {
+        held[i] = n.view.is_held(notes[i].id);
         const Note& note = notes[i];
         if (note.info) ++n.tab_counts[1];
         if (note.info || held[i] || note.state == NoteState::Done) continue;
@@ -277,7 +280,7 @@ void LauncherWindow::notes_build(bool typed) {
             const size_t first = n.rows.size();
             for (const size_t i : sec.notes) {
                 if (!shown(notes[i]) || (n.filter == NoteFilter::Priority && !notes[i].priority)) continue;
-                add_note(held[i] ? n.view.notes[i] : notes[i], sec.group, held[i]);
+                add_note(held[i] ? *n.view.find(notes[i].id) : notes[i], sec.group, held[i]);
             }
             if (n.rows.size() == first) continue;
             std::wstring note;
@@ -375,12 +378,12 @@ void LauncherWindow::notes_build(bool typed) {
     notes_apply_grow(t, &unused);
     std::unordered_map<uint64_t, float> places;
     for (const auto& e : n.entries) {
-        if (e.hit < 0 || n.rows[static_cast<size_t>(e.hit)].kind != NoteRow::Kind::Note) continue;
-        const uint64_t id = n.rows[static_cast<size_t>(e.hit)].note.id;
+        if (e.hit >= 0 && n.rows[static_cast<size_t>(e.hit)].kind != NoteRow::Kind::Note) continue;
+        const uint64_t id = e.hit < 0 ? heading_key(n.headings[static_cast<size_t>(e.section)].title) : n.rows[static_cast<size_t>(e.hit)].note.id;
         places[id] = e.y;
         if (!glide) continue;
         if (const auto it = n.last_y.find(id); it == n.last_y.end()) {
-            n.since[id] = t;
+            if (e.hit >= 0) n.since[id] = t;
         } else if (std::abs(it->second - e.y) > 0.5f) {
             Motion m;
             m.from = it->second - e.y;
@@ -390,10 +393,11 @@ void LauncherWindow::notes_build(bool typed) {
     }
     if (!glide) {
         n.offset.clear();
-        std::erase_if(n.since, [&](const auto& kv) { return std::none_of(n.view.held.begin(), n.view.held.end(), [&](const Note& h) { return h.id == kv.first; }); });
+        std::erase_if(n.since, [&](const auto& kv) { return !n.view.is_held(kv.first); });
     }
     n.last_y = std::move(places);
     n.still = false;
+    if (n.selected_id != n.sel_id) n.sel.valid = false;  // the list changed, not the user's choice: the box is on its note at once
 }
 
 void LauncherWindow::notes_apply_grow(double now, bool* moving) {
@@ -615,7 +619,7 @@ bool LauncherWindow::notes_char(wchar_t ch) {
     }
     const Note* note = selected_note();
     if (ch == L' ' && edit_.text().empty()) {  // Space on a task: done, or open again
-        if (note && !note->info && cb_.note_action) cb_.note_action(note->id, L"note-done");
+        if (note && !note->info && !key_repeat_ && cb_.note_action) cb_.note_action(note->id, L"note-done");
         return true;
     }
     if (edit_.insert(std::wstring_view(&ch, 1))) notes_text_changed();
@@ -681,6 +685,7 @@ bool LauncherWindow::notes_key(WPARAM vk, bool alt, bool ctrl, bool shift) {
         notes_select(rows[static_cast<size_t>(next)]);
     };
 
+    if (key_repeat_ && (alt || (vk == VK_DELETE && empty))) return true;
     if (alt) {
         if (vk == 'E' && id && (open_task || sel->info)) edit_note(id);
         else if (vk == 'S' && open_task) act(L"note-next");
@@ -903,7 +908,7 @@ void LauncherWindow::notes_release(int x_px, int y_px) {
         if (cb_.note_action) cb_.note_action(id, hit.part == P::Flag ? L"note-priority" : L"note-day");
     } else if (hit.part == P::More) {
         if (const Note* note = selected_note()) reopen_actions(item_of(*note));
-    } else if (twice) {
+    } else if (twice || n.rows[index].kind == NoteRow::Kind::Card) {
         notes_activate(false);
     }
 }
@@ -1342,8 +1347,11 @@ void LauncherWindow::draw_notes(ID2D1DeviceContext* dc, float top, float bottom,
     }
     for (size_t k = 0; k < n.entries.size(); ++k) {
         const LauncherEntry& e = n.entries[k];
-        const float ey = list_top + e.y - scroll + (n.dragging ? n.shift[k].at(now, kGrowMs, moving) : 0.f);
+        float ey = list_top + e.y - scroll + (n.dragging ? n.shift[k].at(now, kGrowMs, moving) : 0.f);
         if (e.section >= 0) {
+            const uint64_t key = heading_key(n.headings[static_cast<size_t>(e.section)].title);
+            ey += offset_of(key);
+            n.last_y[key] = ey - list_top + scroll;
             if (ey + e.h <= list_top || ey >= list_bottom) continue;
             const ListSection& sec = n.headings[static_cast<size_t>(e.section)];
             const float base = ey + e.h - 6.f;
