@@ -79,7 +79,7 @@ Yazmaya başla: sonuçlar her tuşta güncellenir. Boş pencerede en sık / son 
 | `PgUp` `PgDn`, `Ctrl+Home` `Ctrl+End` | Sayfa sayfa / en başa / en sona |
 | `Tab` | Seçili öğenin adını arama kutusuna yaz (tamamla) |
 | `\` (metnin sonunda) | Seçili klasöre **göz at**: içindekiler listelenir (bkz. [Klasörde gezinme](#klasörde-gezinme-)) |
-| `Ctrl+K` veya metnin sonunda `→` | **Eylem paneli**: seçili öğe için yapılabilecek her şey (sonuçların üstünde yüzen panel) |
+| `Ctrl+K` veya metnin sonunda `→` | **Eylem paneli**: seçili öğe için yapılabilecek her şey, pencerenin sağ yarısında; sonuçlar ve seçili satır solda görünür kalır |
 | `Esc` veya boş filtrede `←` | Eylem panelinden geri dön; ana listede pencereyi kapat |
 | `Ctrl+I` | **Önizleme paneli** aç / kapat (bkz. [Önizleme](#önizleme-ctrli)) |
 | `Ctrl+P` / `Ctrl+Shift+P` | **Tür filtresi**: Tümü → Uygulamalar → Projeler → Dosyalar → Klasörler → Komutlar (geri) |
@@ -332,8 +332,8 @@ Kamil bildirimlerini kendi kartlarıyla gösterir: ekranın sağ altında, odağ
 Hata 10, uyarı 7, diğerleri 5 saniye kalır; fare üzerindeyken süre durur. Karta tıklamak (veya sağ tıklamak) onu kapatır.
 Windows'un kendi tray balonlarını istersen: `general.notifications: windows` (varsayılan `kamil`).
 
-Küçük hareketler: kartlar sağdan kayarak gelir ve solarak gider, seçim kutusu satırlar arasında kayar, `Ctrl+K` paneli
-hafifçe yükselerek açılırken arkadaki liste geri çekilir. Hepsi 100–220 ms; `appearance.animations: false` ya da Windows'ta
+Küçük hareketler: kartlar sağdan kayarak gelir ve solarak gider, seçim kutusu satırlar arasında kayar, `Ctrl+K` bölmesi
+sağdan kayarak açılırken diğer sonuçlar geri çekilir. Hepsi 100–220 ms; `appearance.animations: false` ya da Windows'ta
 *Erişilebilirlik → Görsel efektler → Animasyon efektleri* kapalıysa hiçbiri oynamaz.
 
 ## Özel komutlar

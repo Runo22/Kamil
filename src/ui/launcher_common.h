@@ -24,7 +24,7 @@ inline constexpr UINT_PTR kFlashTimer = 5;         // a short message in the foo
 inline constexpr UINT kFlashMs = 1800;
 inline constexpr UINT kFrameMs = 10;
 inline constexpr double kGlideMs = 110, kPanelInMs = 150;
-inline constexpr float kPanelRise = 8.f;
+inline constexpr float kPanelSlide = 12.f;
 
 inline double now_ms() {
     using namespace std::chrono;
@@ -118,16 +118,17 @@ inline float build_list(size_t count, const std::vector<ListSection>& sections, 
     return y;
 }
 
-// Scrolls so that row `selected` (and the heading right above it) is visible.
+// Scrolls so that row `selected` (and the heading right above it) is visible. `fade`: the height at the bottom
+// that fades out while there is more below; the row stays above it.
 inline void scroll_into_view(const std::vector<LauncherEntry>& entries, const std::vector<size_t>& row_entry, size_t selected, float view_h,
-                      float content_h, float* scroll_y) {
+                      float content_h, float* scroll_y, float fade = 0.f) {
     if (selected >= row_entry.size() || view_h <= 0) return;
     const size_t ei = row_entry[selected];
     const LauncherEntry& e = entries[ei];
     float top = e.y;
     if (ei > 0 && entries[ei - 1].section >= 0) top = entries[ei - 1].y;
     if (top < *scroll_y) *scroll_y = top;
-    if (e.y + e.h > *scroll_y + view_h) *scroll_y = e.y + e.h - view_h;
+    if (e.y + e.h > *scroll_y + view_h - fade) *scroll_y = e.y + e.h - view_h + fade;
     *scroll_y = std::clamp(*scroll_y, 0.f, std::max(0.f, content_h - view_h));
 }
 

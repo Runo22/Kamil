@@ -292,6 +292,8 @@ void LauncherWindow::layout() {
     margin_ = 18.f;
     panel_w_ = static_cast<float>(style_.width) + (preview_on_ ? 170.f : 0.f);  // 750 -> 920
     list_w_ = preview_on_ ? std::round(s(340.f)) : panel_w_;
+    // The action pane takes the right side of the window; the results keep their place at the left.
+    if (mode_ == Mode::Actions && !preview_on_) list_w_ = panel_w_ - std::round(std::min(s(480.f), panel_w_ * 0.62f));
     input_h_ = std::round(s(60.f));
     row_h_ = std::round(s(44.f));
     pad_ = 8.f;
@@ -305,9 +307,12 @@ void LauncherWindow::layout() {
     // The window never reaches below the work area (1280x720 DIP, i.e. 1080p at 150%, cannot hold
     // 8 rows and the headings): the list gets shorter and scrolls; the window does not move.
     float fit_view = max_view;
+    const float pane_max = std::max(max_view + 2.f * pad_, std::round(s(430.f)));
+    float pane_fit = pane_max;  // the tallest action pane that fits
     if (work_px_.bottom > work_px_.top) {
-        const float room = static_cast<float>(work_px_.bottom - origin_px_.y) / px(1.f) - margin_ - 8.f;
-        fit_view = std::clamp(room - input_h_ - 1.f - 2.f * pad_ - footer_h_, row_h_, max_view);
+        const float room = static_cast<float>(work_px_.bottom - origin_px_.y) / px(1.f) - margin_ - 8.f - input_h_ - 1.f - footer_h_;
+        fit_view = std::clamp(room - 2.f * pad_, row_h_, max_view);
+        pane_fit = std::clamp(room, std::round(s(200.f)), pane_max);
     }
     view_h_ = empty_notice() ? row_h_ + (empty_hint_.empty() ? 0.f : std::round(s(22.f))) : std::min(content_h_, fit_view);
     visible_rows_ = hits_.empty() ? 0 : std::max<size_t>(1, static_cast<size_t>(view_h_ / row_h_));
@@ -327,25 +332,25 @@ void LauncherWindow::layout() {
         settings_layout(avail);
     }
 
-    // Floating action panel: 360 wide above the footer, its search field at the bottom. The window
-    // grows to fit it (a short result list must not cut it off).
+    // Action pane (Ctrl+K and every pick list): from the search box to the footer, in the place of the
+    // preview when that is on. It covers neither the item it is for nor the other results' names.
     ap_.row_h = std::round(s(34.f));
     ap_.filter_h = std::round(s(42.f));
-    const float ap_max_list = std::round(s(340.f));
-    const float ap_section = std::round(s(28.f));
-    float ap_total_max = 4.f + ap_max_list + 6.f + ap_.filter_h;
     if (mode_ == Mode::Actions) {
+        const float ap_section = std::round(s(28.f));
+        const float pane_w = panel_w_ - list_w_ - 2.f;
+        // The item's name on top: beside the preview (where it already stood), and when no selected row says it.
+        const bool in_list = selected_ < hits_.size() && hits_[selected_].item->key == action_parent_.key;
+        ap_.head_h = preview_on_ || !in_list ? 14.f + item_head(nullptr, nullptr, action_parent_, 0.f, 0.f, pane_w - 32.f) + 12.f : 0.f;
+        const float above = ap_.head_h + ap_.filter_h + 1.f + 4.f;
+        // As tall as all the actions need, at most as a full result list: typing in the filter does not resize the window.
+        const float all = build_list(ap_.items.size(), ap_.sections, ap_.row_h, ap_section, ap_section + 9.f, ap_.entries, ap_.row_entry);
+        panel_h_ = std::max(panel_h_, input_h_ + 1.f + std::min(above + std::max(all, ap_.row_h) + 6.f, pane_fit) + footer_h_);
+        ap_.rect = D2D1::RectF(margin_ + list_w_ + 1.f, margin_ + input_h_ + 1.f, margin_ + panel_w_ - 1.f, margin_ + panel_h_ - footer_h_);
+        ap_.list_top = ap_.rect.top + above;
+        ap_.view_h = std::max(ap_.row_h, ap_.rect.bottom - 6.f - ap_.list_top);
         ap_.content_h = build_list(ap_.hits.size(), ap_.hit_sections, ap_.row_h, ap_section, ap_section + 9.f, ap_.entries, ap_.row_entry);
-        ap_.view_h = ap_.hits.empty() ? ap_.row_h : std::min(ap_.content_h, ap_max_list);
         ap_.scroll_y = std::clamp(ap_.scroll_y, 0.f, std::max(0.f, ap_.content_h - ap_.view_h));
-        const float total = 4.f + ap_.view_h + 6.f + ap_.filter_h;
-        panel_h_ = std::max(panel_h_, input_h_ + 1.f + 6.f + total + 6.f + footer_h_);
-        // Beside the preview it stays within the list column, never over the preview's labels.
-        const float w = std::min(std::round(s(360.f)), (preview_on_ ? list_w_ : panel_w_) - 16.f);
-        const float bottom = margin_ + panel_h_ - footer_h_ - 6.f;
-        // Beside the preview the panel opens at the left, over the list, so the preview stays visible.
-        const float left = preview_on_ ? margin_ + 8.f : margin_ + panel_w_ - 8.f - w;
-        ap_.rect = D2D1::RectF(left, bottom - total, left + w, bottom);
     }
     // Type filter menu below its button; the window grows to fit it.
     const float menu_h = 12.f + static_cast<float>(kTypeFilters) * std::round(s(32.f)) + std::round(s(34.f));
@@ -367,7 +372,7 @@ void LauncherWindow::layout() {
     const float help_max = help_height(help_blocks_.empty() ? no_blocks : help_blocks_, 8) +
                            (help_blocks_.empty() ? help_height(const_cast<LauncherWindow*>(this)->build_help(nullptr)) : 0.f);
     const float max_h =
-        std::max({input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + 12.f + ap_total_max, input_h_ + 4.f + menu_h, input_h_ + 4.f + app_menu_h, input_h_ + 1.f + help_max,
+        std::max({input_h_ + 1.f + 2.f * pad_ + max_view, input_h_ + 1.f + pane_max, input_h_ + 4.f + menu_h, input_h_ + 4.f + app_menu_h, input_h_ + 1.f + help_max,
                   mode_ == Mode::Settings ? panel_h_ - footer_h_ : 0.f, input_h_ + 1.f + 2.f * pad_ + 7.f * std::round(s(54.f)) + 1.5f * std::round(s(36.f)) + std::round(s(72.f))}) +
         footer_h_;
     renderer_.ensure_size(static_cast<UINT>(std::ceil(px(static_cast<float>(style_.width) + 170.f + 2 * margin_))),
@@ -587,7 +592,7 @@ void LauncherWindow::move_selection(int delta, bool wrap) {
 }
 
 void LauncherWindow::ensure_visible() {
-    if (mode_ == Mode::Actions) scroll_into_view(ap_.entries, ap_.row_entry, ap_.selected, ap_.view_h, ap_.content_h, &ap_.scroll_y);
+    if (mode_ == Mode::Actions) scroll_into_view(ap_.entries, ap_.row_entry, ap_.selected, ap_.view_h, ap_.content_h, &ap_.scroll_y, 22.f);
     else scroll_into_view(entries_, row_entry_, selected_, view_h_, content_h_, &scroll_y_);
 }
 
@@ -650,7 +655,7 @@ void LauncherWindow::reopen_actions(const Item& parent_ref) {
     if (actions.empty()) return;
     std::vector<ListSection> sections;
     if (cb_.group_actions) sections = cb_.group_actions(parent, actions);
-    show_list(parent, std::move(actions), fmt(loc(L"Search actions — {}", L"Eylem ara — {}"), parent.title), std::move(sections));
+    show_list(parent, std::move(actions), loc(L"Search actions…", L"Eylem ara…"), std::move(sections));
 }
 
 void LauncherWindow::enter_overlay() {
@@ -1054,9 +1059,8 @@ int LauncherWindow::panel_row_at(int x_px, int y_px) const {
     const float x = static_cast<float>(x_px) * 96.f / dpi_;
     const float y = static_cast<float>(y_px) * 96.f / dpi_;
     const D2D1_RECT_F& r = ap_.rect;
-    const float list_top = r.top + 4.f;
-    if (x < r.left || x > r.right || y < list_top || y >= list_top + ap_.view_h) return -1;
-    return entry_at(ap_.entries, y - list_top + ap_.scroll_y);
+    if (x < r.left || x > r.right || y < ap_.list_top || y >= ap_.list_top + ap_.view_h) return -1;
+    return entry_at(ap_.entries, y - ap_.list_top + ap_.scroll_y);
 }
 
 bool LauncherWindow::in_panel(int x_px, int y_px) const {
@@ -1526,47 +1530,53 @@ void LauncherWindow::render() {
         }
         dc->PopAxisAlignedClip();
         // More results below: the bottom edge of the list fades out.
-        if (scroll_y_ + view_h_ < content_h_ - 0.5f) {
-            const float bottom = list_top + view_h_ + pad_, top = bottom - 28.f;
-            const D2D1_GRADIENT_STOP stops[2] = {{0.f, with_alpha(pal_.surface, 0.f)}, {1.f, pal_.surface}};
-            ComPtr<ID2D1GradientStopCollection> collection;
-            ComPtr<ID2D1LinearGradientBrush> fade;
-            dc->CreateGradientStopCollection(stops, 2, &collection);
-            if (collection)
-                dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, top), D2D1::Point2F(0, bottom)),
-                                              collection.Get(), &fade);
-            if (fade) dc->FillRectangle(D2D1::RectF(x0 + 1.f, top, x0 + list_w_ - 1.f, bottom), fade.Get());
-        }
+        if (scroll_y_ + view_h_ < content_h_ - 0.5f)
+            draw_fade(dc, D2D1::RectF(x0 + 1.f, list_top + view_h_ + pad_ - 28.f, x0 + list_w_ - 1.f, list_top + view_h_ + pad_), pal_.surface);
+    }
+    // The action pane slides in from the right, over the preview if that is on.
+    float pane = 0.f;
+    if (mode_ == Mode::Actions) {
+        const double t = motion() ? std::clamp((frame_now - actions_opened_at_) / kPanelInMs, 0.0, 1.0) : 1.0;
+        pane = static_cast<float>(ease_out(t));
+        if (t < 1.0) moving = true;
     }
     if (preview_on_ && !page) {
         brush->SetColor(pal_.divider);
         dc->FillRectangle(D2D1::RectF(x0 + list_w_, y0 + input_h_ + 1.f, x0 + list_w_ + 1.f, y0 + panel_h_ - footer_h_), brush.Get());
-        draw_preview(dc, y0 + input_h_ + 1.f, y0 + panel_h_ - footer_h_);
+        if (pane < 1.f) draw_preview(dc, y0 + input_h_ + 1.f, y0 + panel_h_ - footer_h_);
     }
     if (footer_h_ > 0) draw_footer(dc);
     if (mode_ == Mode::Actions) {
-        // The list behind the panel steps back; the panel fades in and rises 8 DIP.
-        float k = 1.f;
-        if (motion()) {
-            const double t = std::clamp((frame_now - actions_opened_at_) / kPanelInMs, 0.0, 1.0);
-            k = static_cast<float>(ease_out(t));
-            if (t < 1.0) moving = true;
+        // The other results step back; the row the actions are for stays as it is.
+        const float top = y0 + input_h_ + 1.f, bottom = y0 + panel_h_ - footer_h_;
+        float sel_top = bottom, sel_bottom = bottom;
+        if (selected_ < row_entry_.size() && row_entry_[selected_] < entries_.size()) {
+            const LauncherEntry& e = entries_[row_entry_[selected_]];
+            sel_top = std::clamp(list_top + e.y - scroll_y_, top, bottom);
+            sel_bottom = std::clamp(sel_top + e.h, top, bottom);
         }
-        const float dim_top = y0 + input_h_ + 1.f, dim_bottom = y0 + panel_h_ - footer_h_;
-        if (dim_bottom > dim_top) {
-            dc->PushAxisAlignedClip(D2D1::RectF(x0, dim_top, x0 + panel_w_, dim_bottom), D2D1_ANTIALIAS_MODE_ALIASED);
-            brush->SetColor(with_alpha(pal_.surface, (dark_ ? 0.45f : 0.40f) * k));
-            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0 + 1.f, y0, x0 + panel_w_ - 1.f, y0 + panel_h_ - 1.f), radius, radius),
-                                     brush.Get());
+        auto cover = [&](float left, float from, float right, float to, D2D1_COLOR_F color) {  // inside the window's rounded shape
+            if (to <= from) return;
+            dc->PushAxisAlignedClip(D2D1::RectF(left, from, right, to), D2D1_ANTIALIAS_MODE_ALIASED);
+            brush->SetColor(color);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0 + 1.f, y0, x0 + panel_w_ - 1.f, y0 + panel_h_ - 1.f), radius, radius), brush.Get());
             dc->PopAxisAlignedClip();
+        };
+        const D2D1_COLOR_F veil = with_alpha(pal_.surface, (dark_ ? 0.45f : 0.40f) * pane);
+        cover(x0, top, x0 + list_w_, sel_top, veil);
+        cover(x0, sel_bottom, x0 + list_w_, bottom, veil);
+        if (pane < 1.f) {
+            dc->SetTransform(D2D1::Matrix3x2F::Translation(kPanelSlide * (1.f - pane), 0.f));
+            dc->PushLayer(D2D1::LayerParameters1(ap_.rect, nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), pane), nullptr);
         }
-        if (k < 1.f) {
-            dc->SetTransform(D2D1::Matrix3x2F::Translation(0.f, kPanelRise * (1.f - k)));
-            dc->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), k),
-                          nullptr);
+        cover(ap_.rect.left, top, ap_.rect.right, bottom, pal_.surface);
+        cover(ap_.rect.left, top, ap_.rect.right, bottom, with_alpha(pal_.text, dark_ ? 0.025f : 0.02f));  // as the rail of the settings page
+        if (!preview_on_) {
+            brush->SetColor(pal_.divider);
+            dc->FillRectangle(D2D1::RectF(x0 + list_w_, top, x0 + list_w_ + 1.f, bottom), brush.Get());
         }
         moving |= draw_panel(dc, frame_now);
-        if (k < 1.f) {
+        if (pane < 1.f) {
             dc->PopLayer();
             dc->SetTransform(D2D1::Matrix3x2F::Identity());
         }
@@ -1698,18 +1708,26 @@ bool LauncherWindow::draw_panel(ID2D1DeviceContext* dc, double now) {
     if (!brush || !accent || !dw || !fmt_action_ || !fmt_tag_) return false;
     bool moving = false;
     const D2D1_RECT_F r = ap_.rect;
-    draw_raised(dc, brush.Get(), r);
+    if (ap_.head_h > 0.f) item_head(dc, brush.Get(), action_parent_, r.left + 16.f, r.top + 14.f, r.right - r.left - 32.f);
 
-    const float list_top = r.top + 4.f;
+    // The filter above the actions, as the search box is above the results.
+    const float ftop = r.top + ap_.head_h;
+    brush->SetColor(pal_.divider);
+    if (ap_.head_h > 0.f) dc->FillRectangle(D2D1::RectF(r.left, ftop, r.right, ftop + 1.f), brush.Get());
+    dc->FillRectangle(D2D1::RectF(r.left, ftop + ap_.filter_h, r.right, ftop + ap_.filter_h + 1.f), brush.Get());
+    draw_line_edit(dc, brush.Get(), ap_.edit, &ap_.edit_scroll, fmt_action_.Get(), D2D1::RectF(r.left + 16.f, ftop + 1.f, r.right - 16.f, ftop + ap_.filter_h),
+                   placeholder_, true);
+
+    const float list_top = ap_.list_top;
     if (ap_.hits.empty()) {
         const std::wstring msg = loc(L"No matching action", L"Eylem bulunamadı");
         ComPtr<IDWriteTextLayout> tl;
-        dw->CreateTextLayout(msg.c_str(), static_cast<UINT32>(msg.size()), fmt_tag_.Get(), r.right - r.left, ap_.row_h, &tl);
+        dw->CreateTextLayout(msg.c_str(), static_cast<UINT32>(msg.size()), fmt_action_.Get(), r.right - r.left, ap_.row_h, &tl);
         if (tl) {
             DWRITE_TEXT_METRICS m{};
             tl->GetMetrics(&m);
             brush->SetColor(pal_.text_secondary);
-            dc->DrawTextLayout(D2D1::Point2F(r.left + 16.f, list_top + (ap_.view_h - m.height) / 2.f), tl.Get(), brush.Get());
+            dc->DrawTextLayout(D2D1::Point2F(r.left + 16.f, list_top + (ap_.row_h - m.height) / 2.f), tl.Get(), brush.Get());
         }
     }
     dc->PushAxisAlignedClip(D2D1::RectF(r.left, list_top, r.right, list_top + ap_.view_h), D2D1_ANTIALIAS_MODE_ALIASED);
@@ -1726,7 +1744,7 @@ bool LauncherWindow::draw_panel(ID2D1DeviceContext* dc, double now) {
             // Heading: a separator above every group but the first, 4 DIP above its first row.
             if (e.y > 0.f) {
                 brush->SetColor(pal_.divider);
-                dc->FillRectangle(D2D1::RectF(r.left + 1.f, ey + 6.f, r.right - 1.f, ey + 7.f), brush.Get());
+                dc->FillRectangle(D2D1::RectF(r.left + 16.f, ey + 6.f, r.right - 16.f, ey + 7.f), brush.Get());
             }
             const std::wstring& title = ap_.hit_sections[static_cast<size_t>(e.section)].title;
             ComPtr<IDWriteTextLayout> tl;
@@ -1795,13 +1813,10 @@ bool LauncherWindow::draw_panel(ID2D1DeviceContext* dc, double now) {
         }
     }
     dc->PopAxisAlignedClip();
-
-    // Filter field at the bottom.
-    const float ftop = r.bottom - ap_.filter_h;
-    brush->SetColor(pal_.divider);
-    dc->FillRectangle(D2D1::RectF(r.left + 1.f, ftop, r.right - 1.f, ftop + 1.f), brush.Get());
-    draw_line_edit(dc, brush.Get(), ap_.edit, &ap_.edit_scroll, fmt_action_.Get(), D2D1::RectF(r.left + 14.f, ftop + 1.f, r.right - 14.f, r.bottom),
-                   placeholder_, true);
+    if (ap_.scroll_y + ap_.view_h < ap_.content_h - 0.5f) {  // more actions below
+        const D2D1_COLOR_F ground = mix(pal_.surface, with_alpha(pal_.text, 1.f), dark_ ? 0.025f : 0.02f);
+        draw_fade(dc, D2D1::RectF(r.left, r.bottom - 26.f, r.right, r.bottom), ground);
+    }
     return moving;
 }
 
@@ -1856,6 +1871,17 @@ int LauncherWindow::type_menu_row_at(int x_px, int y_px) const {
     if (x < r.left + 6.f || x > r.right - 6.f || y < r.top + 6.f) return -1;
     const int row = static_cast<int>((y - r.top - 6.f) / row_h);
     return row < static_cast<int>(kTypeFilters) ? row : -1;
+}
+
+// The lower edge of a list that goes on below: from transparent at the top of `r` to `color` at its bottom.
+void LauncherWindow::draw_fade(ID2D1DeviceContext* dc, D2D1_RECT_F r, D2D1_COLOR_F color) {
+    const D2D1_GRADIENT_STOP stops[2] = {{0.f, with_alpha(color, 0.f)}, {1.f, color}};
+    ComPtr<ID2D1GradientStopCollection> collection;
+    ComPtr<ID2D1LinearGradientBrush> fade;
+    dc->CreateGradientStopCollection(stops, 2, &collection);
+    if (collection)
+        dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, r.top), D2D1::Point2F(0, r.bottom)), collection.Get(), &fade);
+    if (fade) dc->FillRectangle(r, fade.Get());
 }
 
 void LauncherWindow::draw_raised(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RECT_F r) {
@@ -2124,6 +2150,44 @@ void LauncherWindow::toggle_preview() {
     }
 }
 
+// Icon, title and subtitle (a path may take two lines): the top of the preview, and of the action pane
+// that takes its place. Returns the height; without a `dc` it only measures.
+float LauncherWindow::item_head(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float left, float y, float width) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    if (!dw || !fmt_pv_title_ || !fmt_kind_) return 0.f;
+    const float icon = std::round(px(s(24.f))) * 96.f / dpi_, text_w = std::max(1.f, width - icon - 12.f);
+    ComPtr<IDWriteTextLayout> title, sub;
+    dw->CreateTextLayout(item.title.c_str(), static_cast<UINT32>(item.title.size()), fmt_pv_title_.Get(), text_w, 200.f, &title);
+    if (!item.subtitle.empty())
+        dw->CreateTextLayout(item.subtitle.c_str(), static_cast<UINT32>(item.subtitle.size()), fmt_kind_.Get(), text_w, 200.f, &sub);
+    auto height = [](IDWriteTextLayout* tl) {
+        DWRITE_TEXT_METRICS m{};
+        if (tl) tl->GetMetrics(&m);
+        return m.height;
+    };
+    if (sub) {
+        sub->SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK);
+        sub->SetMaxHeight(2.f * std::round(s(17.f)));
+    }
+    const float head_h = std::max(icon, height(title.Get()) + 2.f + height(sub.Get()));
+    if (!dc) return head_h;
+    const float first = std::min(head_h, s(40.f));  // the icon stands beside the first two lines
+    const float ix = std::round(px(left)) * 96.f / dpi_;
+    draw_icon(dc, brush, item, ix, std::round(px(y + (first - icon) / 2.f)) * 96.f / dpi_, icon);
+    const float tx = left + icon + 12.f;
+    float ty = y + std::max(0.f, (first - height(title.Get()) - 2.f - height(sub.Get())) / 2.f);
+    if (title) {
+        brush->SetColor(pal_.text);
+        dc->DrawTextLayout(D2D1::Point2F(tx, ty), title.Get(), brush);
+        ty += height(title.Get()) + 2.f;
+    }
+    if (sub) {
+        brush->SetColor(pal_.text_secondary);
+        dc->DrawTextLayout(D2D1::Point2F(tx, ty), sub.Get(), brush);
+    }
+    return head_h;
+}
+
 void LauncherWindow::draw_preview(ID2D1DeviceContext* dc, float top, float bottom) {
     IDWriteFactory* dw = renderer_.dwrite();
     ComPtr<ID2D1SolidColorBrush> brush;
@@ -2153,29 +2217,7 @@ void LauncherWindow::draw_preview(ID2D1DeviceContext* dc, float top, float botto
     dc->PushAxisAlignedClip(D2D1::RectF(margin_ + list_w_ + 1.f, top, margin_ + panel_w_ - 1.f, bottom), D2D1_ANTIALIAS_MODE_ALIASED);
     float y = top + 14.f;
 
-    // Head: icon, title, subtitle (a path may take two lines).
-    const float icon = std::round(px(s(24.f))) * 96.f / dpi_;
-    const float ix = std::round(px(left)) * 96.f / dpi_;
-    auto title = make(item->title, fmt_pv_title_.Get(), width - icon - 12.f);
-    auto sub = make(item->subtitle, fmt_kind_.Get(), width - icon - 12.f);
-    if (sub) {
-        sub->SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK);
-        sub->SetMaxHeight(height(sub.Get()) > 0 ? 2.f * std::round(s(17.f)) : 0.f);
-    }
-    const float head_h = std::max(icon, height(title.Get()) + 2.f + height(sub.Get()));
-    draw_icon(dc, brush.Get(), *item, ix, std::round(px(y + (std::min(head_h, s(40.f)) - icon) / 2.f)) * 96.f / dpi_, icon);
-    const float tx = left + icon + 12.f;
-    float ty = y + std::max(0.f, (std::min(head_h, s(40.f)) - height(title.Get()) - 2.f - height(sub.Get())) / 2.f);
-    if (title) {
-        brush->SetColor(pal_.text);
-        dc->DrawTextLayout(D2D1::Point2F(tx, ty), title.Get(), brush.Get());
-        ty += height(title.Get()) + 2.f;
-    }
-    if (sub) {
-        brush->SetColor(pal_.text_secondary);
-        dc->DrawTextLayout(D2D1::Point2F(tx, ty), sub.Get(), brush.Get());
-    }
-    y += head_h + 12.f;
+    y += item_head(dc, brush.Get(), *item, left, y, width) + 12.f;
 
     // Status strip: a coloured bar at the left, the job in semibold, the counts below, the first
     // error in the monospaced font.
@@ -2538,7 +2580,7 @@ float LauncherWindow::draw_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* br
 // Conversion card: "120 kt  →  222,24 km/h", each side centred with its unit name below.
 void LauncherWindow::draw_card(ID2D1DeviceContext* dc, size_t index, float y) {
     IDWriteFactory* dw = renderer_.dwrite();
-    IDWriteTextFormat* big = preview_on_ ? fmt_card_small_.Get() : fmt_card_.Get();
+    IDWriteTextFormat* big = split() ? fmt_card_small_.Get() : fmt_card_.Get();
     ComPtr<ID2D1SolidColorBrush> brush;
     dc->CreateSolidColorBrush(pal_.text, &brush);
     if (!card_ || !brush || !dw || !big || !fmt_kind_ || !fmt_title_) return;
@@ -2547,7 +2589,7 @@ void LauncherWindow::draw_card(ID2D1DeviceContext* dc, size_t index, float y) {
         brush->SetColor(pal_.selection);
         dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(l, y, r, y + h), 8.f, 8.f), brush.Get());
     }
-    const float arrow_w = preview_on_ ? 28.f : 44.f, side_w = (r - l - arrow_w) / 2.f;
+    const float arrow_w = split() ? 28.f : 44.f, side_w = (r - l - arrow_w) / 2.f;
     auto layout_of = [&](const std::wstring& text, IDWriteTextFormat* format) {
         ComPtr<IDWriteTextLayout> tl;
         if (!text.empty()) dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, 10'000.f, h, &tl);
@@ -2590,7 +2632,7 @@ void LauncherWindow::draw_card(ID2D1DeviceContext* dc, size_t index, float y) {
         return;
     }
     ComPtr<IDWriteTextLayout> arrow;
-    dw->CreateTextLayout(L"→", 1, preview_on_ ? fmt_pv_title_.Get() : fmt_card_.Get(), arrow_w, h, &arrow);
+    dw->CreateTextLayout(L"→", 1, split() ? fmt_pv_title_.Get() : fmt_card_.Get(), arrow_w, h, &arrow);
     if (arrow) {
         arrow->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         brush->SetColor(pal_.text_secondary);
@@ -2632,7 +2674,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     const float mid = y + row_h_ / 2.f;
     float right = row_r - 10.f;
     RowInfo info;
-    if (cb_.row_info && !preview_on_) info = cb_.row_info(item);  // beside the preview: icon and title only
+    if (cb_.row_info && !split()) info = cb_.row_info(item);  // beside the preview or the action pane: icon and title only
     const bool chips = !info.tags.empty() || !info.alias.empty();
     // While Alt is held: Alt+n of the visible rows in place of the kind.
     const size_t first = first_numbered_row();
@@ -2641,7 +2683,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
         const float kw = keys_width(keys);
         draw_keys(dc, brush.Get(), keys, right - kw, mid, false);
         right -= std::max(kw, 64.f) + 8.f;
-    } else if (const wchar_t* kind = kind_label(item.kind); *kind && fmt_kind_ && !preview_on_ && !chips) {
+    } else if (const wchar_t* kind = kind_label(item.kind); *kind && fmt_kind_ && !split() && !chips) {
         ComPtr<IDWriteTextLayout> tl;
         dw->CreateTextLayout(kind, static_cast<UINT32>(wcslen(kind)), fmt_kind_.Get(), 300.f, row_h_, &tl);
         if (tl) {
@@ -2686,12 +2728,12 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     }
     float title_w = text_width(title.Get());
     const float sub_gap = 8.f;
-    // With the preview on, the narrow list keeps only the folder name of a file ("README.md  Kamil"):
+    // The narrow list beside a pane keeps only the folder name of a file ("README.md  Kamil"):
     // enough to tell two files of the same name apart.
     const bool in_folder = item.kind == ItemKind::File || item.kind == ItemKind::Folder;
-    if (!item.subtitle.empty() && (!preview_on_ || in_folder)) {
+    if (!item.subtitle.empty() && (!split() || in_folder)) {
         std::wstring text = short_path(item.subtitle);
-        if (preview_on_) {
+        if (split()) {
             const size_t slash = text.find_last_of(L"\\/", text.size() >= 2 ? text.size() - 2 : 0);
             if (slash != std::wstring::npos && slash + 1 < text.size()) text = text.substr(slash + 1);
         }

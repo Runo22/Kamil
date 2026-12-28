@@ -254,8 +254,8 @@ public:
     // The item whose action panel / pick list is open, or nullptr.
     const Item* action_parent() const { return mode_ == Mode::Actions && visible() ? &action_parent_ : nullptr; }
 
-    // Shows `items` as a pickable list for `parent` in the floating action panel; the results stay
-    // visible behind it.
+    // Shows `items` as a pickable list for `parent` in the action pane at the right; the results stay
+    // visible at the left.
     void show_list(const Item& parent, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections = {});
     // Re-opens the action panel of `parent` (e.g. after a choice was made in a list).
     void reopen_actions(const Item& parent);
@@ -325,7 +325,11 @@ private:
     void draw_card(ID2D1DeviceContext* dc, size_t index, float y);
     void draw_section(ID2D1DeviceContext* dc, const ListSection& section, float y);
     bool draw_panel(ID2D1DeviceContext* dc, double now);  // true: the selection still glides
+    float item_head(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const Item& item, float left, float y, float width);
+    // Beside the preview or the action pane the rows of the narrow list are short: icon and title.
+    bool split() const { return preview_on_ || mode_ == Mode::Actions; }
     void draw_raised(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, D2D1_RECT_F rect);  // shadow, surface, border
+    void draw_fade(ID2D1DeviceContext* dc, D2D1_RECT_F rect, D2D1_COLOR_F color);
     float draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
     void draw_type_menu(ID2D1DeviceContext* dc);
     // The ⚙ button at the right of the search box and its menu: Kamil's own commands (what the
@@ -416,7 +420,7 @@ private:
     std::vector<ListSection> backdrop_sections_;
     std::vector<Item> prompt_items_;   // Input mode: the "Press Enter to save" row
 
-    // Floating action panel (Ctrl+K and every pick list), drawn above the footer.
+    // Action pane (Ctrl+K and every pick list): the right side of the window, between search box and footer.
     struct ActionPanel {
         std::vector<Item> items;
         std::vector<ListSection> sections;      // of `items`
@@ -427,9 +431,11 @@ private:
         size_t selected = 0;
         float scroll_y = 0, content_h = 0, view_h = 0;
         float row_h = 34.f, filter_h = 42.f;
+        float head_h = 0;    // the item's name above the filter; 0: its row at the left says it
         LineEdit edit;
         float edit_scroll = 0;
         D2D1_RECT_F rect{};  // DIPs, window coordinates
+        float list_top = 0;
     };
     ActionPanel ap_;
 
@@ -445,7 +451,7 @@ private:
     };
     Glide sel_glide_, ap_glide_;
     bool glide_drawn_ = false;        // render() drew the selection box; draw_row must not
-    double actions_opened_at_ = 0;    // the action panel fades and rises in
+    double actions_opened_at_ = 0;    // the action pane fades and slides in
     bool motion() const;              // appearance.animations and Windows' "Animation effects"
 
     std::vector<HelpBlock> help_blocks_;  // Mode::Help
@@ -457,7 +463,7 @@ private:
     std::wstring short_path(const std::wstring& text) const;
     bool help_from_actions_ = false;  // F1 opened over the action panel: Esc goes back to it
     bool preview_on_ = false;      // the pane is shown (style_.preview at start, Ctrl+I toggles)
-    float list_w_ = 0;             // width of the result list: panel_w_, or 340 beside the preview
+    float list_w_ = 0;             // width of the result list: panel_w_, less beside the preview or the action pane
 
     TypeFilter type_filter_ = TypeFilter::All;
     TypeCounts type_counts_{};
