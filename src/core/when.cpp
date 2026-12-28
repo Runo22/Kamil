@@ -70,11 +70,14 @@ public:
 
     When read() {
         When w;
+        if (repeats()) return w;
         size_t best_begin = f_.size() + 1, best_end = 0;
         for (size_t i = 0; i < f_.size() && best_end == 0; ++i) {
             if (!starts_here(i)) continue;
             const Found f = day_at(i);  // the longest reading that starts here
             if (!f.end) continue;
+            if (const Word c = next(f.end); is(c, {L"ve", L"veya", L"ile", L"and", L"or"}))  // "cuma ve cumartesi": not one day
+                if (const Word d = next(c.end); d && day_at(d.begin).end) return w;
             best_begin = f.begin;
             best_end = f.end;
             w.day = f.day;
@@ -148,6 +151,18 @@ private:
             if (s == names[i]) return static_cast<int>(i) + 1;
         return -1;
     }
+    // "her cuma rapor", "her gün 14:30": there are no repeating tasks; the sentence stays whole instead of losing words.
+    bool repeats() const {
+        for (size_t i = 0; i < f_.size(); ++i) {
+            if (!starts_here(i)) continue;
+            const Word w = word(i);
+            if (!is(w, {L"her", L"every"})) continue;
+            const Word u = next(w.end);
+            if (u && (is(u, {L"gun", L"hafta", L"ay", L"yil", L"day", L"week", L"month", L"year", L"morning", L"evening"}) || is_part(u) || day_at(u.begin).end)) return true;
+        }
+        return false;
+    }
+
     // The digits at the start of s (at most `max_digits`), -1: none. `rest`: what follows them.
     static int digits(std::wstring_view s, size_t max_digits, std::wstring_view* rest = nullptr) {
         size_t n = 0;
@@ -157,12 +172,68 @@ private:
         return n == 0 || n > max_digits || (!rest && n != s.size()) ? -1 : v;
     }
 
-    // "3" alone is the afternoon: nobody writes "saat 3" for the night.
-    static int hour(int h, std::wstring_view part = {}) {
-        if (h < 0 || h > 23) return kNoTime;
-        if (part.substr(0, 4) == L"aksa" || part.substr(0, 4) == L"gece") return (h < 12 ? h + 12 : h) * 60;
-        if (part.empty() && h >= 1 && h <= 7) h += 12;
-        return h * 60;
+    // An hour as it is meant. `one_digit`: "3", not "03", which is the 24-hour clock.
+    struct Clock {
+        size_t end = 0;
+        int minute = kNoTime;
+        int days = 0;  // 1: after midnight, "gece 12", "gece 2"
+    };
+    static Clock meant(int h, int m, bool one_digit, std::wstring_view part = {}) {
+        const std::wstring_view p = part.substr(0, 3);
+        const bool evening = p == L"aks", night = p == L"gec";
+        if ((night && (h == 12 || h <= 5)) || (evening && h == 12)) return {0, h % 12 * 60 + std::max(m, 0), 1};
+        if ((evening || night) && h < 12) h += 12;
+        else if (p == L"ogl" && h >= 1 && h <= 5) h += 12;
+        else if (p.empty() && one_digit && h >= 1 && h <= (m < 0 ? 7 : 5)) h += 12;  // nobody means the night with "saat 3", "3:30"
+        return {0, h * 60 + std::max(m, 0), 0};
+    }
+    // "gibi", "civarı": roughly then.
+    static bool roughly(const Word& w) { return is(w, {L"gibi", L"civari", L"civarinda", L"sularinda"}); }
+    // Two digits at `at`, at most `max`; -1: none.
+    int two_digits(size_t at, int max) const {
+        if (at + 1 >= f_.size() || !is_num(f_[at]) || !is_num(f_[at + 1])) return -1;
+        const int v = (f_[at] - L'0') * 10 + (f_[at + 1] - L'0');
+        return v <= max ? v : -1;
+    }
+    // After an hour: 'da / da / 'e ... The end of it, or `e` itself.
+    size_t case_end(size_t e) const {
+        size_t s = e;
+        if (s < f_.size() && is_quote(f_[s])) ++s;
+        const Word x = s < f_.size() ? word(s) : Word{};
+        return x && x.suffix.empty() && (any_of(x.stem, kLocative) || any_of(x.stem, kDative)) ? x.end : e;
+    }
+    // The hour that follows a day or a part of it: "3'te", "9da", "5 gibi", "14.30", "akşam 8:30". end 0: none.
+    Clock hour_at(size_t i, std::wstring_view part) const {
+        size_t n = i;
+        int h = 0;
+        while (n < f_.size() && is_num(f_[n]) && n < i + 2) h = h * 10 + (f_[n++] - L'0');
+        if (n == i || h > 23 || (n < f_.size() && is_num(f_[n]))) return {};
+        const bool one = n - i == 1;
+        int m = -1;
+        size_t end = 0;
+        if (n < f_.size() && (f_[n] == L'.' || (f_[n] == L':' && !part.empty()))) {  // "yarın 14:30" is read as a time of its own
+            m = two_digits(n + 1, 59);
+            if (m < 0) return {};
+            end = case_end(n + 3);
+            // "14.30" is how Turkish writes it, but "cuma 05.01" is a date and "cuma 3.10" or "12.10 sürümü" a version.
+            if (f_[n] == L'.' && end == n + 3 && part.empty()) {
+                const std::wstring_view after = next(end).stem;
+                for (const std::wstring_view v : {L"surum", L"versiyon", L"version", L"release"})
+                    if (after.substr(0, v.size()) == v) return {};
+                if (m % 5 != 0 || (one && h < 6 && m % 15 != 0)) return {};
+            }
+        } else {
+            end = case_end(n);
+            if (end == n) {
+                const Word g = next(n);
+                if (!g || !roughly(g)) return {};
+                end = g.end;
+            }
+        }
+        if (!ends_here(end)) return {};
+        Clock c = meant(h, m, one, part);
+        c.end = end;
+        return c;
     }
     static int part_time(std::wstring_view part) {
         const std::wstring_view p = part.substr(0, 3);
@@ -173,27 +244,30 @@ private:
                form(w, L"aksam", {L"i", L"a", L"leyin"}) || form(w, L"gece", {L"si", L"ye", L"leyin"});
     }
 
-    // What may follow a day: "sabah", "akşamı", "3'te", "9da", "akşam 8'de", "kadar".
+    // What may follow a day: "sabah", "akşamı", "3'te", "9da", "akşam 8'de", "14.30", "5 gibi", "kadar". It may name the
+    // night after that day ("yarın gece 2'de"): then the day itself moves on. `f.day` is known already.
     void tail(Found& f) const {
         std::wstring_view part;
-        if (const Word w = next(f.end); w && is_part(w) && ends_here(w.end)) {
+        const bool today = f.day == now_.day;
+        if (const Word w = next(f.end); w && is_part(w) && ends_here(w.end) && !is(next(w.end), {L"yarisi", L"yarisina", L"yarisinda"})) {  // "gece yarısı"
             part = w.stem;
             f.time = part_time(part);
             f.end = w.end;
+            if (today && f.time <= now_.minute) f.time = kNoTime;  // "bu akşam", said in the evening
         }
-        if (const Word w = next(f.end); w && ends_here(w.end)) {
-            std::wstring_view rest;
-            const int h = digits(w.stem, 2, &rest);
-            const bool at = w.suffix.empty() ? any_of(rest, kLocative) : rest.empty() && (any_of(w.suffix, kLocative) || any_of(w.suffix, kDative));
-            if (h >= 0 && at && hour(h, part) != kNoTime) {
-                f.time = hour(h, part);
-                f.end = w.end;
+        if (const size_t at = skip_spaces(f.end); at > f.end && at < f_.size())
+            if (Clock c = hour_at(at, part); c.end) {
+                if (today && c.days && now_.minute < 5 * 60 && c.minute > now_.minute) c.days = 0;  // said in that night
+                if (today && part.empty() && c.minute <= now_.minute && c.minute < 12 * 60 && c.minute + 12 * 60 > now_.minute && c.end - at < 6 && f_[at] != L'0')
+                    c.minute += 12 * 60;  // "bugün 9'da", said at four: this evening
+                f.time = c.minute;
+                f.day += c.days;
+                f.end = c.end;
             }
-        }
         until(f.end);
     }
     void until(size_t& end) const {
-        if (const Word w = next(end); w && is(w, {L"kadar"}) && ends_here(w.end)) end = w.end;
+        if (const Word w = next(end); w && (is(w, {L"kadar"}) || roughly(w)) && ends_here(w.end)) end = w.end;
     }
 
     Found day_at(size_t i) const {
@@ -303,6 +377,10 @@ private:
             said = true;
         }
         const size_t before_tail = f.end;
+        const int today = weekday(now_.day);
+        int ahead = (d - today + 7) % 7;
+        if (ahead == 0 && which != Which::This) ahead = 7;  // "pazartesi" said on a Monday is the next one
+        f.day = which == Which::NextWeek ? monday_ + d : now_.day + ahead;
         tail(f);
         // "pazar" is also a market: "pazar araştırması yap", "pazara gidip meyve al". A day only when it is said
         // to be one, or when nothing but a time follows.
@@ -310,13 +388,9 @@ private:
             const size_t j = skip_spaces(f.end);
             const std::wstring_view after = f_.substr(j);
             const bool clock = !after.empty() && is_num(after[0]) && after.find(L':') != std::wstring_view::npos && after.find(L':') <= 2;
-            const bool mark = !after.empty() && (after[0] == 1 || after[0] == L',' || after[0] == L'.');  // a masked "!" or "#project"
+            const bool mark = !after.empty() && (after[0] == 1 || after[0] == L',' || after[0] == L'.' || after[0] == L'!');  // 1: a masked "!" or "#project"
             if (dative || !(after.empty() || clock || mark || after.substr(0, 5) == L"saat ")) return {};
         }
-        const int today = weekday(now_.day);
-        int ahead = (d - today + 7) % 7;
-        if (ahead == 0 && which != Which::This) ahead = 7;  // "pazartesi" said on a Monday is the next one
-        f.day = which == Which::NextWeek ? monday_ + d : now_.day + ahead;
         return f;
     }
     static int english_day(const Word& w) {
@@ -343,9 +417,31 @@ private:
             const Word p = next(w.end);
             if (!p || !is_part(p)) return {};
             f.day = now_.day;
+        } else if (is_part(w)) {
+            return coming_part(w);
         } else return {};
         tail(f);
         return f;
+    }
+
+    // "akşam 8'de", "sabah 9.30", "akşama kadar" without a day: the next one. "akşam yemeği", "gece modu" are none.
+    Found coming_part(const Word& w) const {
+        Found f{w.begin, w.end, now_.day};
+        if (const size_t at = skip_spaces(w.end); at > w.end && at < f_.size())
+            if (const Clock c = hour_at(at, w.stem); c.end) {
+                const bool in_night = c.days && now_.minute < 5 * 60 && c.minute > now_.minute;
+                f.time = c.minute;
+                f.day += in_night ? 0 : c.days ? 1 : c.minute <= now_.minute ? 1 : 0;
+                return ended({f.begin, c.end, f.day, f.time});
+            }
+        if (!is(w, {L"aksama", L"sabaha", L"oglene", L"ogleye", L"geceye"})) return {};
+        f.time = part_time(w.stem);
+        if (f.time <= now_.minute) {
+            if (is(w, {L"aksama", L"geceye"})) f.time = kNoTime;  // it is evening already
+            else ++f.day;
+        }
+        if (const Word d = next(f.end); is(d, {L"dogru", L"karsi"})) f.end = d.end;
+        return ended(f);
     }
 
     // "hafta sonu", "haftaya", "gelecek hafta", "bu hafta", "ay sonuna kadar", "gelecek ay"
@@ -478,11 +574,18 @@ private:
         return {i, at, day};
     }
 
+    // The word before position i counts something: "1 saat", "iki saat".
+    bool number_before(size_t i) const {
+        size_t e = i;
+        while (e > 0 && (f_[e - 1] == L' ' || f_[e - 1] == L'\t')) --e;
+        size_t b = e;
+        while (b > 0 && is_alnum(f_[b - 1])) --b;
+        const std::wstring_view w = f_.substr(b, e - b);
+        return !w.empty() && (digits(w, 9) >= 0 || number_word(w) > 0 || any_of(w, {L"yarim", L"bucuk", L"birkac", L"kac"}));
+    }
+
     // "14:30", "saat 14:30'da", "saat 14.30", "14.30'da", "saat 3'te", "at 14:30", outside [skip_b, skip_e)
     std::optional<std::pair<TextRange, int>> clock_time(size_t skip_b, size_t skip_e) const {
-        auto digit2 = [&](size_t at, int max) {
-            return at + 1 < f_.size() && is_num(f_[at]) && is_num(f_[at + 1]) && (f_[at] - L'0') * 10 + (f_[at + 1] - L'0') <= max ? (f_[at] - L'0') * 10 + (f_[at + 1] - L'0') : -1;
-        };
         // Rounds from the plainest writing on: "14:30" anywhere wins over "saat 3" before it.
         for (int round = 0; round < 3; ++round)
             for (size_t i = 0; i < f_.size(); ++i) {
@@ -491,6 +594,7 @@ private:
                 const Word w = word(i);
                 const bool named = is(w, {L"saat"}) || (round == 0 && is(w, {L"at"}));
                 if (named) {
+                    if (number_before(i)) continue;  // "1 saat 5 dakika": how long, not when
                     const size_t j = skip_spaces(w.end);
                     if (j == w.end || j >= f_.size() || (skip_e && j >= skip_b && j < skip_e)) continue;
                     at = j;
@@ -499,33 +603,20 @@ private:
                 int h = 0;
                 while (n < f_.size() && is_num(f_[n]) && n < at + 2) h = h * 10 + (f_[n++] - L'0');
                 if (n == at || h > 23 || (n < f_.size() && is_num(f_[n]))) continue;
-                int time = kNoTime;
+                int m = -1;
                 size_t end = n;
-                bool suffixed = false;
-                auto suffix = [&](size_t e) {  // 'da / da / 'e ...
-                    size_t s = e;
-                    if (s < f_.size() && is_quote(f_[s])) ++s;
-                    const Word x = s < f_.size() ? word(s) : Word{};
-                    if (x && x.suffix.empty() && (any_of(x.stem, kLocative) || any_of(x.stem, kDative))) {
-                        suffixed = s > e;
-                        return x.end;
-                    }
-                    return e;
-                };
                 if (round < 2) {
-                    const int m = n < f_.size() && f_[n] == (round == 0 ? L':' : L'.') ? digit2(n + 1, 59) : -1;
+                    m = n < f_.size() && f_[n] == (round == 0 ? L':' : L'.') ? two_digits(n + 1, 59) : -1;
                     if (m < 0) continue;
-                    end = suffix(n + 3);
-                    if (round == 1 && !named && !suffixed) continue;  // "14.30" alone may be a version or a price
-                    time = h * 60 + m;
+                    end = case_end(n + 3);
+                    if (round == 1 && !named && (end == n + 3 || !is_quote(f_[n + 3]))) continue;  // "14.30" alone may be a version or a price
                 } else {
-                    if (!named) continue;
-                    end = suffix(n);
-                    time = hour(h);
+                    if (!named || is(next(n), {L"dk", L"dakika", L"sn", L"saniye"})) continue;
+                    end = case_end(n);
                 }
-                if (time == kNoTime || !ends_here(end)) continue;
+                if (!ends_here(end)) continue;
                 until(end);
-                return std::pair{TextRange{begin, end}, time};
+                return std::pair{TextRange{begin, end}, meant(h, m, n - at == 1).minute};
             }
         return std::nullopt;
     }

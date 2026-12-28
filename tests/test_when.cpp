@@ -91,6 +91,7 @@ TEST(when_turkish) {
     check(L"sunumu bitir pazar", L"sunumu bitir | 2027-01-03");
     check(L"pazar günü yürüyüş", L"yürüyüş | 2027-01-03");
     check(L"sunumu bitir pazar ! #sen", L"sunumu bitir | 2027-01-03 ! #SensorUI");
+    check(L"sunumu bitir pazar!", L"sunumu bitir | 2027-01-03 !");
     check(L"saat 14.30 toplantı", L"toplantı | 2026-12-28 14:30");
     check(L"yarın 14.30'da toplantı", L"toplantı | 2026-12-29 14:30");
     check(L"saat 10.12 toplantı", L"toplantı | 2026-12-29 10:12");
@@ -107,6 +108,50 @@ TEST(when_turkish) {
     check(L"kartı dene (yarın)", L"kartı dene | 2026-12-29");
     check(L"kartı yarın, olmazsa öbür hafta dene", L"kartı olmazsa öbür hafta dene | 2026-12-29");
     check(L"yarın: rapor", L"rapor | 2026-12-29");
+}
+
+// As it is said: the hour with its part of the day, or only roughly.
+TEST(when_hours) {
+    const Moment noon{make_day(2026, 12, 28), 12 * 60}, four{make_day(2026, 12, 28), 16 * 60}, late{make_day(2026, 12, 28), 19 * 60}, night{make_day(2026, 12, 28), 60};
+    check(L"yarın öğlen 1'de toplantı", L"toplantı | 2026-12-29 13:00");
+    check(L"yarın öğle 12'de yemek", L"yemek | 2026-12-29 12:00");
+    check(L"bu gece 12'de yedek al", L"yedek al | 2026-12-29 00:00");
+    check(L"bu gece 11'de yedek al", L"yedek al | 2026-12-28 23:00");
+    check(L"yarın gece 2'de güncelle", L"güncelle | 2026-12-30 02:00");  // the night that follows tomorrow
+    check(L"bu gece 3'te güncelle", L"güncelle | 2026-12-28 03:00", night);
+    check(L"cuma gece 12'de yayınla", L"yayınla | 2027-01-02 00:00");
+    check(L"yarın akşam 8:30 maç", L"maç | 2026-12-29 20:30");
+    check(L"yarın sabah 7.30 uçuş", L"uçuş | 2026-12-29 07:30");
+    check(L"yarın gece yarısı yedek", L"gece yarısı yedek | 2026-12-29");
+    // Without a day: the next one.
+    check(L"akşam 8'de ara", L"ara | 2026-12-28 20:00");
+    check(L"akşam 8 gibi ara", L"ara | 2026-12-28 20:00");
+    check(L"sabah 9'da mail at", L"mail at | 2026-12-29 09:00");
+    check(L"gece 11'de kapat", L"kapat | 2026-12-28 23:00");
+    check(L"akşama ekmek al", L"ekmek al | 2026-12-28 18:00");
+    check(L"akşama kadar bitir", L"bitir | 2026-12-28 18:00");
+    check(L"akşama kadar bitir", L"bitir | 2026-12-28", late);  // it is evening already
+    check(L"bu akşam ekmek al", L"ekmek al | 2026-12-28", late);
+    check(L"sabaha kadar yetiştir", L"yetiştir | 2026-12-29 09:00");
+    // Roughly.
+    check(L"saat 5 gibi ara", L"ara | 2026-12-28 17:00");
+    check(L"yarın 5 gibi ara", L"ara | 2026-12-29 17:00");
+    check(L"yarın 14:30 civarı ara", L"ara | 2026-12-29 14:30");
+    // With a dot, as Turkish writes it; versions and dates are none.
+    check(L"perşembe 14.30 toplantı", L"toplantı | 2026-12-31 14:30");
+    check(L"yarın 9.30 toplantı", L"toplantı | 2026-12-29 09:30");
+    check(L"15 ocak 10.00 demo", L"demo | 2027-01-15 10:00");
+    check(L"cuma 3.10 python dene", L"3.10 python dene | 2027-01-01");
+    check(L"cuma 12.10 sürümünü çıkar", L"12.10 sürümünü çıkar | 2027-01-01");
+    check(L"cuma 10.12.0.4 adresini dene", L"10.12.0.4 adresini dene | 2027-01-01");
+    // Nobody means the night with "3:30"; "03:30" says it.
+    check(L"yarın 3:30 toplantı", L"toplantı | 2026-12-29 15:30");
+    check(L"yarın 03:30 yedek", L"yedek | 2026-12-29 03:30");
+    check(L"yarın 6:30 uçuş", L"uçuş | 2026-12-29 06:30");
+    // An hour of today that has passed is the evening's.
+    check(L"bugün 9'da çık", L"çık | 2026-12-28 21:00", four);
+    check(L"bugün 9'da çık", L"çık | 2026-12-28 21:00", noon);
+    check(L"bugün 11'de çık", L"çık | 2026-12-28 11:00");
 }
 
 TEST(when_english) {
@@ -126,7 +171,12 @@ TEST(when_not_a_day) {
                              L"main.cpp:12:30 hatası", L"192.168.1.50 cihazını dene", L"10.12.0.4 adresini dene", L"\"yarın\" kelimesini çevir", L"yarın",
                              L"dikkat! kart sıcak", L"C# derleyicisini güncelle", L"Ocak raporunu yaz", L"v2.1 yayınla", L"5 kt hız testi",
                              L"Mart hedeflerini gözden geçir", L"aynı hatayı tekrar dene", L"salıncak tamir", L"cumartesiye kadar", L"C:\\yarın\\cuma.txt sil",
-                             L"feature/cuma dalını birleştir", L"bir ayarı değiştir", L"iki saatlik iş", L"on", L"", L"  "})
+                             L"feature/cuma dalını birleştir", L"bir ayarı değiştir", L"iki saatlik iş", L"on", L"", L"  ",
+                             // How long, not when.
+                             L"motoru 1 saat 5 dakika çalıştır", L"testi 2 saat 30 dakika koştur", L"24 saat 7 gün log al", L"saat 5 dakika kaç saniye", L"iki saat 15 dk bekle",
+                             // Again and again, or on several days: no task of one day, and no word is lost.
+                             L"her pazartesi rapor", L"her gün 14:30 yedek al", L"her sabah 9'da ilaç", L"cuma ve cumartesi nöbet", L"her hafta cuma rapor",
+                             L"akşam yemeği hazırla", L"sabah raporu şablonu", L"gece modunu ekle", L"akşam 5 kişi gelecek"})
         check(s, (std::wstring(trim(s)) + L" |").c_str());
 }
 
