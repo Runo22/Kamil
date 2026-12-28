@@ -46,6 +46,10 @@ struct Note {
     bool operator==(const Note&) const = default;
 };
 
+// A project's name as one word after '#': "Motor Kart" -> "Motor-Kart". Note::tag has this form.
+std::wstring project_tag(std::wstring_view name);
+bool in_project(std::wstring_view tag, std::wstring_view name);
+
 // ---- what is typed
 
 struct NoteSpan {
@@ -62,7 +66,7 @@ struct NoteDraft {
     std::vector<NoteSpan> spans;  // in order
 };
 // "kartı yarın 14:30 dene ! #sen" -> "kartı dene", tomorrow 14:30, priority, SensorUI (completed from `projects`).
-// Text in double quotes is left alone. Of several "#words" the last is the project; "PR #45", "#include" and
+// The "!" may also stand right at either end: "kartı dene!". Text in double quotes is left alone. Of several "#words" the last is the project; "PR #45", "#include" and
 // "#FF8800" are none. `info`: a plain note, only its #project is read.
 NoteDraft read_note(std::wstring_view typed, Moment now, const std::vector<std::wstring>& projects, bool info = false);
 // The note as it would be typed: the text of its edit field.
@@ -123,6 +127,7 @@ public:
     // brings a free one (new_id()). 0: it has no text.
     uint64_t add(Note note);
     uint64_t new_id() { return next_id_++; }
+    void skip_ids(const NoteBook& other) { next_id_ = next_id_ > other.next_id_ ? next_id_ : other.next_id_; }  // those `other` gave stay free
     // Writes the changed note (text, body, state, day ...). It moves to the part of the file it now belongs to
     // when it was finished or reopened, or when it changed between task and plain note.
     bool change(const Note& note);
@@ -130,6 +135,11 @@ public:
     void to_top(uint64_t id);                             // first in its part of the file
     bool place(uint64_t id, uint64_t other, bool after);  // right before / after another note
     int line_of(uint64_t id) const;                       // 1-based, to open the file there; 0: not in the file
+    // Takes back what made `after` out of `before`. When nothing else happened since, this is `before` again; else only
+    // that change goes back and what another program wrote meanwhile stays. false: there was nothing to take back.
+    bool revert(const NoteBook& before, const NoteBook& after);
+    // The notes of `other` that are not here (by their text), each on top of its part; how many.
+    size_t add_missing(const NoteBook& other);
 
 private:
     enum class Part : uint8_t { Tasks, Info, Done };

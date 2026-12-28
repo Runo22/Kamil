@@ -83,6 +83,11 @@ void LauncherWindow::enter_settings(SettingsPage page, const std::string& key) {
     if (mode_ == Mode::Help) leave_help();
     if (mode_ == Mode::Actions || mode_ == Mode::Input) close_actions();
     type_menu_open_ = app_menu_open_ = false;
+    if (notes_page_) {  // back there with Esc; what was being typed waits
+        notes_reset();
+        mode_ = Mode::Results;
+        st_.from_notes = true;
+    }
     if (mode_ != Mode::Settings) {
         saved_query_ = edit_.text();  // show() puts it back if the window closes on the settings page
         edit_.clear();
@@ -131,6 +136,13 @@ void LauncherWindow::leave_settings() {
     selected_ = 0;
     scroll_y_ = 0;
     if (cb_.settings_closed) cb_.settings_closed();
+    if (std::exchange(st_.from_notes, false)) {
+        const uint64_t id = nt_.selected_id;
+        enter_notes(nt_.tab, 0);
+        for (size_t i = 0; edit_.text().empty() && i < nt_.rows.size(); ++i)
+            if (nt_.rows[i].kind == NoteRow::Kind::Note && nt_.rows[i].note.id == id) notes_select(i);
+        return;
+    }
     if (cb_.query_changed) cb_.query_changed(edit_.text());
     layout();
     if (visible()) {

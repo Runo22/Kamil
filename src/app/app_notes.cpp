@@ -26,6 +26,7 @@ constexpr size_t kUndoSteps = 20;
 constexpr UINT kHoldMs = 950;     // a finished task stays in its place that long
 constexpr size_t kNotesFound = 3;  // among the search results
 constexpr wchar_t kFallbackKey[] = L"note:as";  // "Add as a note: …", when nothing is found
+constexpr wchar_t kUnsavedFile[] = L"notes.unsaved.md";  // beside settings.yaml: what notes.md did not take when Kamil closed
 
 uint64_t note_id(const Item& item) { return item.kind == ItemKind::Note && item.key.rfind(L"note:", 0) == 0 ? std::wcstoull(item.key.c_str() + 5, nullptr, 10) : 0; }
 
@@ -117,10 +118,13 @@ void App::refresh_notes() {
 
 void App::read_notes() {
     if (notes_io_.writing) return;  // the write looks at the file itself
-    notes_thread_->post([file = notes_file_, target = hwnd_] {
+    notes_thread_->post([file = notes_file_, unsaved = notes_io_.loaded ? std::filesystem::path() : paths_.config_dir / kUnsavedFile, target = hwnd_] {
         auto r = std::make_unique<NotesIo>();
         r->file = file;
         r->result = read_file(file, &r->text, &r->exists, &r->error) ? NotesIo::Result::Read : NotesIo::Result::Failed;
+        bool exists = false;
+        std::wstring error;
+        if (!unsaved.empty() && !read_file(unsaved, &r->unsaved, &exists, &error)) r->unsaved.clear();
         post_owned(target, WM_KAMIL_NOTES, r.release());
     });
 }
@@ -130,8 +134,8 @@ void App::write_notes() {
     notes_io_.writing = true;
     notes_io_.sent = notes_io_.waiting.size();
     notes_io_.sent_text = notes_.save();
+    notes_io_.sent_book = notes_;
     const bool backup = !notes_io_.backed_up;
-    notes_io_.backed_up = true;
     notes_thread_->post([file = notes_file_, base = notes_io_.disk, text = notes_io_.sent_text, backup, target = hwnd_] {
         auto r = std::make_unique<NotesIo>();
         r->file = file;
@@ -144,6 +148,7 @@ void App::write_notes() {
             r->text = std::move(now);
         } else {
             r->result = write_file(file, text, backup, L".tmp", &r->error) ? NotesIo::Result::Written : NotesIo::Result::Failed;
+            r->backup = backup;
         }
         post_owned(target, WM_KAMIL_NOTES, r.release());
     });
@@ -164,6 +169,9 @@ void App::on_notes_io(std::unique_ptr<NotesIo> r) {
     switch (r->result) {
         case NotesIo::Result::Written:
             io.disk = io.sent_text;
+            io.base = std::move(io.sent_book);
+            io.backed_up |= r->backup;
+            if (std::exchange(io.restored, false)) DeleteFileW((paths_.config_dir / kUnsavedFile).c_str());
             io.waiting.erase(io.waiting.begin(), io.waiting.begin() + static_cast<std::ptrdiff_t>(std::min(io.sent, io.waiting.size())));
             io.failed = false;
             if (!io.watched) watch_notes();  // its folder may be new
@@ -214,38 +222,62 @@ void App::on_notes_io(std::unique_ptr<NotesIo> r) {
         return;
     }
     notes_error_.clear();
+    remind_due();
     if (moved && !r->exists && !notes_.empty())  // a new place without a file: the notes move there, the old file stays
         io.waiting = {NoteChange{[book = notes_](NoteBook& b) { b = book; }, false}};
+    if (moved) notes_undo_.clear();  // what was done in the other file
     NoteBook book;
-    book.load(r->text, &notes_);
+    book.skip_ids(notes_);
+    book.load(r->text, moved ? &notes_ : &io.base);
+    io.base = book;
     std::erase_if(io.waiting, [](const NoteChange& c) { return c.whole; });
+    if (first && !r->unsaved.empty()) {
+        NoteBook kept;
+        kept.load(r->unsaved);
+        io.waiting.push_back({[kept](NoteBook& b) { b.add_missing(kept); }, false});
+        io.restored = true;
+        log_line("[notes] notes of the last time that were not written: added");
+        notify(loc(L"Your notes are back", L"Notların geri geldi"),
+               fmt(loc(L"{} could not be written when Kamil closed; what was missing is in the list again.", L"Kamil kapanırken {} yazılamamıştı; eksik kalanlar yine listede."),
+                   notes_file_.filename().wstring()),
+               Tray::Balloon::Info);
+    }
     for (const NoteChange& c : io.waiting) c.run(book);
     notes_ = std::move(book);
     io.disk = std::move(r->text);
     io.loaded = true;
-    if (!first) notes_undo_.clear();  // edited elsewhere: an older state would lose that edit
     log_line("[notes] read, " + std::to_string(notes_.notes().size()) + " notes");
     notes_changed();
     write_notes();
 }
 
-// At the end, when no answer comes any more: what is not in the file yet is written now.
+// At the end, when no answer comes any more: what is not in the file yet is written now. A file that takes nothing (open
+// in another program, not UTF-8, a network that does not answer) does not lose the notes: they wait in a file of their own
+// and are added at the next start.
 void App::flush_notes() {
     auto& io = notes_io_;
-    if (!io.loaded || io.waiting.empty()) return;
+    if (io.waiting.empty()) return;
     std::string now;
-    bool exists = false;
+    bool exists = false, written = false;
     std::wstring error;
-    if (!read_file(notes_file_, &now, &exists, &error)) return;
-    std::string text = notes_.save();
-    if (now != io.disk && now != io.sent_text) {
-        NoteBook book;
-        book.load(now, &notes_);
-        for (const NoteChange& c : io.waiting)
-            if (!c.whole) c.run(book);
-        text = book.save();
+    if (!(io.failed && may_block(notes_file_.wstring())) && read_file(notes_file_, &now, &exists, &error)) {
+        std::string text = notes_.save();
+        if (!io.loaded || (now != io.disk && now != io.sent_text)) {
+            NoteBook book;
+            book.skip_ids(notes_);
+            book.load(now, &io.base);
+            for (const NoteChange& c : io.waiting)
+                if (!c.whole) c.run(book);
+            text = book.save();
+        }
+        written = text == now || write_file(notes_file_, text, !io.backed_up, L".end.tmp", &error);
     }
-    if (text != now && !write_file(notes_file_, text, !io.backed_up, L".end.tmp", &error)) log_line(L"[notes] not written at the end: " + error);
+    if (!written) {
+        log_line(L"[notes] not written at the end: " + error);
+        if (!write_file(paths_.config_dir / kUnsavedFile, notes_.save(), false, L".tmp", &error)) log_line(L"[notes] nor kept: " + error);
+    } else if (io.restored) {
+        DeleteFileW((paths_.config_dir / kUnsavedFile).c_str());
+    }
     io.waiting.clear();
 }
 
@@ -253,9 +285,11 @@ void App::flush_notes() {
 // Changes
 
 void App::change_notes(std::wstring label, std::function<void(NoteBook&)> run) {
-    notes_undo_.push_back({std::move(label), notes_});
-    if (notes_undo_.size() > kUndoSteps) notes_undo_.erase(notes_undo_.begin());
+    remind_due();
+    NoteBook before = notes_;
     run(notes_);
+    notes_undo_.push_back({std::move(label), std::move(before), notes_});
+    if (notes_undo_.size() > kUndoSteps) notes_undo_.erase(notes_undo_.begin());
     notes_io_.waiting.push_back({std::move(run), false});
     if (notes_io_.failed && !notes_io_.loaded) read_notes();
     write_notes();
@@ -267,14 +301,20 @@ void App::undo_notes() {
         launcher_.flash(loc(L"Nothing to undo", L"Geri alınacak bir şey yok"), false);
         return;
     }
-    auto [label, before] = std::move(notes_undo_.back());
+    NoteUndo u = std::move(notes_undo_.back());
     notes_undo_.pop_back();
     notes_held_.clear();
-    notes_ = before;
-    notes_io_.waiting.push_back({[before = std::move(before)](NoteBook& b) { b = before; }, true});
+    remind_due();
+    // Only that change goes back: what another program wrote into the file meanwhile stays.
+    std::function<void(NoteBook&)> run = [before = std::move(u.before), after = std::move(u.after)](NoteBook& b) { b.revert(before, after); };
+    const std::string was = notes_.save();
+    run(notes_);
+    const bool done = notes_.save() != was;
+    if (done) notes_io_.waiting.push_back({std::move(run), false});
     write_notes();
     notes_changed();
-    launcher_.flash(fmt(loc(L"Undone: {}", L"Geri alındı: {}"), label));
+    if (done) launcher_.flash(fmt(loc(L"Undone: {}", L"Geri alındı: {}"), u.label));
+    else launcher_.flash(fmt(loc(L"Changed elsewhere meanwhile: {}", L"Bu arada başka yerde değişmiş: {}"), u.label), false);
 }
 
 // The views show what is in memory now.
@@ -289,7 +329,7 @@ void App::notes_changed() {
     for (const HeldNote& h : notes_held_) view.held.push_back(h);
     for (const auto& r : repos_) view.projects.push_back(r.name);
     for (const Note& n : view.notes)
-        if (!n.tag.empty() && std::none_of(view.projects.begin(), view.projects.end(), [&](const std::wstring& p) { return fold(p) == fold(n.tag); }))
+        if (!n.tag.empty() && std::none_of(view.projects.begin(), view.projects.end(), [&](const std::wstring& p) { return in_project(n.tag, p); }))
             view.projects.push_back(n.tag);
     view.can_undo = !notes_undo_.empty();
     view.error = notes_error_;
@@ -297,7 +337,7 @@ void App::notes_changed() {
     // The open notes among the search results.
     std::vector<Item> items;
     for (const Note& n : view.notes) {
-        if (!n.info && n.state == NoteState::Done) continue;
+        if (!n.info && n.state == NoteState::Done && !view.is_held(n.id)) continue;  // finished in the results: ticked for a moment first
         Item it;
         it.kind = ItemKind::Note;
         it.key = L"note:" + std::to_wstring(n.id);
@@ -342,15 +382,17 @@ void App::on_note_add(const NoteDraft& draft, bool info, const std::wstring& bod
         return;
     }
     launcher_.hide();
+    const bool waits = !notes_error_.empty();  // the file does not take it now: it says so
     if (widget_ok_ && widget_.in_sight(id)) {  // it lights up where it now stands: no card needed
         widget_.glow(id);
-        return;
+        if (!waits) return;
     }
     ToastSpec card;
-    card.level = ToastSpec::Level::Success;
+    card.level = waits ? ToastSpec::Level::Warning : ToastSpec::Level::Success;
     card.title = draft.text;
     card.text = info ? loc(L"Added to your notes", L"Bilgi notlarına eklendi") : loc(L"Added to your tasks", L"Yapılacaklara eklendi");
     if (draft.due != kNoDay) card.text += L": " + due_label_long(draft.due, draft.time, local_now());
+    if (waits) card.text += L". " + fmt(loc(L"{}: it waits in Kamil", L"{}: Kamil'de bekliyor"), notes_error_);
     card.buttons.push_back({loc(L"Undo", L"Geri al"), [this, id] { delete_note(id); }});
     notify(std::move(card));
 }
@@ -471,7 +513,7 @@ void App::note_action(uint64_t id, const std::wstring& action) {
         launcher_.flash(notes_undo_.back().label, true, true);
     } else if (action == L"note-project") {
         for (const Item& it : items_)
-            if (it.kind == ItemKind::Repo && fold(it.title) == fold(n.tag)) {
+            if (it.kind == ItemKind::Repo && in_project(n.tag, it.title)) {
                 const Item project = it;
                 on_activate(project, LaunchMode::Normal);
                 return;
@@ -585,9 +627,9 @@ bool App::note_query(const std::wstring& query, std::vector<Hit>& hits) {
 }
 
 // Open notes with every word of the query, after the best few other results.
-void App::add_note_hits(const std::wstring& query, std::vector<Hit>& hits) {
+size_t App::add_note_hits(const std::wstring& query, std::vector<Hit>& hits) {
     const std::wstring q = fold(trim(std::wstring_view(query)));
-    if (q.size() < 3) return;
+    if (q.size() < 3) return 0;
     std::vector<Hit> found;
     const std::vector<Note> notes = notes_.notes();
     for (const Item& it : note_items_) {
@@ -607,21 +649,37 @@ void App::add_note_hits(const std::wstring& query, std::vector<Hit>& hits) {
         found.push_back(std::move(h));
     }
     hits.insert(hits.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(4, hits.size())), std::make_move_iterator(found.begin()), std::make_move_iterator(found.end()));
+    return found.size();
 }
 
-// Nothing was found: what was typed can still become a note.
+// Nothing was found: what was typed can still become a note. With a day, a "!" or a project it is a task and nothing
+// else: then it comes first and Enter adds it, without the word "not" before it.
 void App::add_note_fallback(const std::wstring& text, std::vector<Hit>& hits) {
+    const Moment now = local_now();
+    const NoteDraft d = read_note(text, now, notes_view().projects);
+    const std::wstring f = fold(text);
+    auto said = [&](const NoteSpan& s) {  // "rapor 2026-12-28" may be the name of a file
+        return s.kind != NoteSpan::Kind::Day ||
+               std::any_of(f.begin() + static_cast<std::ptrdiff_t>(s.begin), f.begin() + static_cast<std::ptrdiff_t>(s.end), [](wchar_t c) { return c >= L'a' && c <= L'z'; });
+    };
+    const bool task = !d.text.empty() && std::any_of(d.spans.begin(), d.spans.end(), said);
     Item it;
     it.kind = ItemKind::Note;
     it.key = kFallbackKey;
     it.target = text;
-    it.title = fmt(loc(L"Add as a task: {}", L"Yapılacaklara ekle: {}"), text);
-    it.subtitle = L"Ctrl+N";
+    it.title = fmt(loc(L"Add as a task: {}", L"Yapılacaklara ekle: {}"), d.text.empty() ? text : d.text);
+    auto say = [&](const std::wstring& s) {
+        if (!s.empty()) it.subtitle += (it.subtitle.empty() ? L"" : L"  ·  ") + s;
+    };
+    say(due_label_long(d.due, d.time, now));
+    if (d.priority) say(loc(L"Priority", L"Öncelikli"));
+    say(d.tag);
+    if (it.subtitle.empty()) it.subtitle = L"Ctrl+N";
     it.completion = text;
     it.glyph = kGlyphAdd;
     it.prepare();
     note_card_item_ = std::move(it);
-    hits.push_back(Hit{&*note_card_item_, 0, {}});
+    hits.insert(task ? hits.begin() : hits.end(), Hit{&*note_card_item_, 0, {}});
 }
 
 void App::quick_note(const std::wstring& project) {
@@ -632,15 +690,14 @@ void App::quick_note(const std::wstring& project) {
     if (!launcher_.visible()) show_launcher();
     quick_info_ = false;
     const std::wstring word = note_keywords_.front() + L" ";
-    launcher_.type(project.empty() ? word : word + L" #" + project, word.size());
+    launcher_.type(project.empty() ? word : word + L" #" + project_tag(project), word.size());
 }
 
 std::vector<const Note*> App::project_notes(const std::wstring& project, const std::vector<Note>& notes) const {
     std::vector<const Note*> out;
-    const std::wstring name = fold(project);
     for (const NoteSection& s : note_sections(notes, local_now()))
         for (const size_t i : s.notes)
-            if (fold(notes[i].tag) == name) out.push_back(&notes[i]);
+            if (in_project(notes[i].tag, project)) out.push_back(&notes[i]);
     return out;
 }
 
@@ -675,7 +732,7 @@ void App::open_note_location(const Note& note) {
         for (const auto& r : repos_) {  // under the project of the note
             const std::wstring p = r.path + L"\\" + written;
             std::error_code ec;
-            if (!note.tag.empty() && fold(r.name) == fold(note.tag) && !may_block(p) && std::filesystem::is_regular_file(p, ec)) file = p;
+            if (in_project(note.tag, r.name) && !may_block(p) && std::filesystem::is_regular_file(p, ec)) file = p;
         }
         if (file.empty()) {  // as the same text typed into the search
             std::vector<Hit> hits;
@@ -724,6 +781,11 @@ void App::schedule_notes_tick() {
 
 void App::notes_tick() {
     KillTimer(hwnd_, kTimerNotes);
+    remind_due();
+    notes_changed();
+}
+
+void App::remind_due() {
     const Moment now = local_now();
     auto minutes = [](Day day, int minute) { return static_cast<int64_t>(day) * 1440 + minute; };
     const int64_t from = minutes(notes_checked_.day, notes_checked_.minute), to = minutes(now.day, now.minute);
@@ -735,7 +797,6 @@ void App::notes_tick() {
         std::sort(due.begin(), due.end(), [](const Note& a, const Note& b) { return a.due != b.due ? a.due < b.due : a.time < b.time; });
         for (size_t i = due.size() > 3 ? due.size() - 3 : 0; i < due.size(); ++i) remind(due[i]);  // the last ones, after a long sleep
     }
-    notes_changed();
 }
 
 void App::remind(const Note& note) {
@@ -894,7 +955,7 @@ std::vector<Item> App::note_actions(const Item& item) const {
                                fmt(loc(L"{}, line {}: further lines are written there", L"{}, {}. satır; alt satırlar orada yazılır"), notes_file_.filename().wstring(),
                                    std::to_wstring(notes_.line_of(n->id)))));
     list.push_back(make_action(L"note-delete", loc(L"Delete", L"Sil"), {}, kGlyphDelete));
-    if (!n->tag.empty() && std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return fold(r.name) == fold(n->tag); }))
+    if (std::any_of(repos_.begin(), repos_.end(), [&](const RepoInfo& r) { return in_project(n->tag, r.name); }))
         list.push_back(make_action(L"note-project", fmt(loc(L"Open {}", L"{} projesini aç"), n->tag), {}, kGlyphTag));
     return list;
 }
@@ -937,7 +998,7 @@ bool App::run_note_action(const Item& parent, const std::wstring& action) {
         return true;
     }
     if (parent.kind == ItemKind::Repo && action == L"note-list") {
-        const std::wstring project = parent.title;
+        const std::wstring project = project_tag(parent.title);
         launcher_.show_notes(NoteTab::Tasks);
         launcher_.search_notes(L"#" + project);
         return true;

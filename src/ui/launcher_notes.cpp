@@ -25,6 +25,7 @@ namespace {
 
 constexpr double kScrollMs = 230, kOpenMs = 190, kGrowMs = 170, kMoveMs = 200, kFadeMs = 160, kPillMs = 210, kGlowMs = 1500, kStrikeMs = 240;
 constexpr size_t kOpenLines = 12;  // further lines shown of the selected note
+constexpr UINT32 kTitleLines = 6;  // of its own text
 constexpr float kMark = 20.f;      // the state mark; its box is 24 wide
 constexpr float kDragStart = 5.f;
 
@@ -99,16 +100,22 @@ void LauncherWindow::show_notes(NoteTab tab, uint64_t select) {
 }
 
 void LauncherWindow::enter_notes(NoteTab tab, uint64_t select) {
+    st_.from_notes = false;  // it opens here anyway
     if (mode_ == Mode::Help) leave_help();
     if (mode_ == Mode::Actions || mode_ == Mode::Input) close_actions();
     if (mode_ == Mode::Settings) leave_settings();
     type_menu_open_ = app_menu_open_ = false;
     notes_button_hover_ = false;
-    if (!notes_page_) {
+    if (notes_page_) {  // from the widget, which leaves the page open: nothing that is being typed is lost
+        if (nt_.editing) notes_commit_edit(true);
+        if (select) notes_keep_draft();
+    } else {
         saved_query_.clear();
         edit_.set_text(std::exchange(nt_.draft, {}));  // typed but not added the last time
+        nt_.body = std::exchange(nt_.draft_body, {});
         input_scroll_ = 0;
         nt_.opened_at = now_ms();
+        if (select) notes_keep_draft();
     }
     note_card_.reset();
     hits_.clear();  // they point into App's lists, which change while the page is open
@@ -125,8 +132,7 @@ void LauncherWindow::enter_notes(NoteTab tab, uint64_t select) {
     nt_.tab_w = Motion{};
     nt_.still = true;
     nt_.mouse_in = false;
-    if (select) edit_.clear();
-    notes_build(!select && !edit_.text().empty());
+    notes_build(!edit_.text().empty());
     layout();
     if (select && nt_.selected < nt_.row_entry.size()) {  // in the middle of the list, not at its edge
         notes_scroll_to(nt_.entries[nt_.row_entry[nt_.selected]].y - nt_.view_h / 3.f);
@@ -137,10 +143,20 @@ void LauncherWindow::enter_notes(NoteTab tab, uint64_t select) {
     render();
 }
 
+// A new note that was not added yet is there again when the page opens the next time.
+void LauncherWindow::notes_keep_draft() {
+    if (nt_.tab != NoteTab::Done && !trim(std::wstring_view(edit_.text())).empty()) {
+        nt_.draft = edit_.text();
+        nt_.draft_body = nt_.body;
+    }
+    edit_.clear();
+    input_scroll_ = 0;
+    nt_.body.clear();
+}
+
 void LauncherWindow::notes_reset() {
     if (nt_.editing) notes_commit_edit(true);  // leaving a field keeps what was typed
-    nt_.draft = nt_.tab == NoteTab::Done ? std::wstring() : edit_.text();
-    if (trim(std::wstring_view(nt_.draft)).empty()) nt_.draft.clear();
+    notes_keep_draft();
     if (nt_.dragging || nt_.press) ReleaseCapture();
     notes_page_ = false;
     nt_.editing = 0;
@@ -157,10 +173,10 @@ void LauncherWindow::notes_reset() {
     nt_.grow.clear();
 }
 
-void LauncherWindow::leave_notes() {
+void LauncherWindow::leave_notes(bool keep_draft) {
     if (!notes_page_) return;
     notes_reset();
-    nt_.draft.clear();  // Esc emptied it already
+    if (!keep_draft) nt_.draft.clear(), nt_.draft_body.clear();  // Esc emptied it already
     mode_ = Mode::Results;
     edit_.clear();
     input_scroll_ = 0;
@@ -211,10 +227,66 @@ const Note* LauncherWindow::selected_note() const {
     return &nt_.rows[nt_.selected].note;
 }
 
+std::wstring LauncherWindow::note_when(const NoteRow& row) const {
+    const Note& note = row.note;
+    if (note.info) return {};
+    if (note.state == NoteState::Done && !row.held)
+        return note.done_day == kNoDay ? std::wstring() : note.done_day >= nt_.now.day - 1 ? time_text(note.done_time) : date_label(note.done_day, false, nt_.now);
+    if (note.due == kNoDay) return {};
+    return row.group == NoteGroup::Today && note.due == nt_.now.day ? time_text(note.time) : due_label(note.due, note.time, nt_.now);  // under "Today" only the time
+}
+
+LauncherWindow::NoteLayout LauncherWindow::note_layout(const NoteRow& row) const {
+    NoteLayout l;
+    IDWriteFactory* dw = renderer_.dwrite();
+    const Note& note = row.note;
+    if (!dw || !fmt_title_ || !fmt_code_ || row.kind != NoteRow::Kind::Note || row.held || note.id == nt_.editing) return l;
+    const float text_x = 8.f + 46.f, right = list_w_ - 8.f - 10.f;
+    // The text beside its day, its project and its flag. When it does not fit there, it takes more lines, and leaves
+    // room for the buttons from the start: the lines do not change under the mouse.
+    const bool wide = list_w_ > s(430.f), finished = !note.info && note.state == NoteState::Done;
+    float side = 0;
+    if (const std::wstring when = note_when(row); !when.empty() && wide) side += text_width(layout_of(dw, when, fmt_kind_.Get(), 200.f).Get()) + 10.f;
+    if (wide && !note.tag.empty()) side += std::min(text_width(layout_of(dw, note.tag, fmt_tag_.Get(), 400.f).Get()) + 12.f, s(150.f)) + 8.f;
+    const float flag = note.priority && !note.info && !finished ? 22.f : 0.f;
+    const float tools = !wide || finished ? flag : (note.info ? 2.f : 3.f) * (std::round(s(28.f)) + 2.f) + 4.f;
+    auto weight = [&](IDWriteTextLayout* tl) {
+        if (tl && note.priority && !finished) tl->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_RANGE{0, static_cast<UINT32>(note.text.size())});
+    };
+    auto one = layout_of(dw, note.text, fmt_title_.Get(), 100'000.f);
+    weight(one.Get());
+    const DWRITE_TEXT_METRICS m = metrics_of(one.Get());
+    if (one && m.widthIncludingTrailingWhitespace > right - side - flag - 4.f - text_x) {
+        l.title = layout_of(dw, note.text, fmt_title_.Get(), std::max(60.f, right - side - tools - 4.f - text_x), 2000.f);
+        if (l.title) {
+            weight(l.title.Get());
+            l.title->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+            const DWRITE_TEXT_METRICS all = metrics_of(l.title.Get());
+            l.title_extra = std::ceil(m.height * static_cast<float>(std::min(all.lineCount, kTitleLines) - 1));
+        }
+    }
+    if (note.body.empty()) return l;
+    const float lh = std::round(s(20.f));
+    l.body = layout_of(dw, note.body, fmt_code_.Get(), std::max(60.f, right - 2.f - text_x), 20'000.f);
+    if (!l.body) return l;
+    l.body->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);  // a long command can be read to its end
+    l.body->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, lh, std::round(lh * 0.72f));
+    const size_t lines = metrics_of(l.body.Get()).lineCount, shown = std::min<size_t>(lines, kOpenLines);
+    if (lines > shown) {  // what is left, counted in lines of the note
+        std::vector<DWRITE_LINE_METRICS> each(lines);
+        UINT32 count = 0;
+        l.body->GetLineMetrics(each.data(), static_cast<UINT32>(each.size()), &count);
+        size_t begun = 1;
+        for (size_t i = 0; i + 1 < shown && i < count; ++i) begun += each[i].newlineLength ? 1 : 0;
+        l.more = std::max<size_t>(1, line_count(note.body) - std::min(begun, line_count(note.body)));
+    }
+    l.body_h = static_cast<float>(shown + (l.more ? 1 : 0)) * lh + 10.f;
+    return l;
+}
+
 float LauncherWindow::note_open_height(const NoteRow& row) const {
-    if (row.kind != NoteRow::Kind::Note || row.held || row.note.body.empty() || row.note.id == nt_.editing) return 0.f;
-    const size_t lines = line_count(row.note.body);
-    return static_cast<float>(std::min(lines, kOpenLines) + (lines > kOpenLines ? 1 : 0)) * std::round(s(20.f)) + 10.f;
+    const NoteLayout l = note_layout(row);
+    return l.title_extra + l.body_h;
 }
 
 void LauncherWindow::notes_build(bool typed) {
@@ -898,8 +970,8 @@ void LauncherWindow::notes_release(int x_px, int y_px) {
             if (n.rows[i].kind == NoteRow::Kind::Note && n.rows[i].note.id == id) index = i;
         if (index == n.rows.size()) return;
     }
-    if (hit.part == P::Mark) {  // the selection stays where it is
-        if (cb_.note_action) cb_.note_action(id, L"note-done");
+    if (hit.part == P::Mark || hit.part == P::Copy) {  // the selection stays where it is
+        if (cb_.note_action) cb_.note_action(id, hit.part == P::Mark ? L"note-done" : L"note-copy");
         return;
     }
     const bool twice = index == n.selected;
@@ -1099,12 +1171,7 @@ void LauncherWindow::draw_note_row(ID2D1DeviceContext* dc, ID2D1SolidColorBrush*
 
     // Right side, from the right edge leftwards: day, project, priority; before them the buttons under the mouse.
     float r = right - 10.f;
-    std::wstring when;
-    if (task && finished && !row.held) {
-        when = note.done_day == kNoDay ? std::wstring() : note.done_day >= n.now.day - 1 ? time_text(note.done_time) : date_label(note.done_day, false, n.now);
-    } else if (task && note.due != kNoDay) {  // under "Today" only the time
-        when = row.group == NoteGroup::Today && note.due == n.now.day ? time_text(note.time) : due_label(note.due, note.time, n.now);
-    }
+    const std::wstring when = note_when(row);
     if (!when.empty() && (wide || (row.group == NoteGroup::Late && list_w_ > s(260.f))))
         if (auto tl = layout_of(dw, when, fmt_kind_.Get(), 200.f)) {
             const DWRITE_TEXT_METRICS m = metrics_of(tl.Get());
@@ -1138,6 +1205,8 @@ void LauncherWindow::draw_note_row(ID2D1DeviceContext* dc, ID2D1SolidColorBrush*
         if (task) {
             button(P::Day, kMarkCalendar);
             button(P::Flag, kMarkFlag, note.priority);
+        } else {
+            button(P::Copy, kMarkCopy);
         }
         r -= 4.f;
     }
@@ -1145,7 +1214,14 @@ void LauncherWindow::draw_note_row(ID2D1DeviceContext* dc, ID2D1SolidColorBrush*
     // The text, and beside it a hint of its further lines while it is closed.
     const size_t lines = line_count(note.body);
     const float avail = std::max(10.f, r - 4.f - text_x);
-    if (auto tl = layout_of(dw, note.text, fmt_title_.Get(), avail)) {
+    const NoteLayout open = h > row_h_ + 1.f ? note_layout(row) : NoteLayout{};
+    if (selected && open.title) {  // its whole text, the first line where the one line was
+        const float line = open.title_extra / static_cast<float>(std::max<UINT32>(1, std::min(metrics_of(open.title.Get()).lineCount, kTitleLines) - 1));
+        dc->PushAxisAlignedClip(D2D1::RectF(left, y, right, std::min(y + h, y + row_h_ + open.title_extra)), D2D1_ANTIALIAS_MODE_ALIASED);
+        brush->SetColor(finished ? pal_.text_secondary : pal_.text);
+        dc->DrawTextLayout(D2D1::Point2F(text_x, std::round(mid - line / 2.f)), open.title.Get(), brush);
+        dc->PopAxisAlignedClip();
+    } else if (auto tl = layout_of(dw, note.text, fmt_title_.Get(), avail)) {
         if (note.priority && !finished) tl->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_RANGE{0, static_cast<UINT32>(note.text.size())});
         const DWRITE_TEXT_METRICS m = metrics_of(tl.Get());
         const float w = std::min(m.widthIncludingTrailingWhitespace, avail), ty = std::round(mid - m.height / 2.f);
@@ -1165,22 +1241,20 @@ void LauncherWindow::draw_note_row(ID2D1DeviceContext* dc, ID2D1SolidColorBrush*
         }
     }
     // Its further lines, as far as the row is open.
-    if (lines && h > row_h_ + 1.f && fmt_code_) {
-        dc->PushAxisAlignedClip(D2D1::RectF(left, y + row_h_ - 4.f, right, y + h), D2D1_ANTIALIAS_MODE_ALIASED);
-        const float lh = std::round(s(20.f));
-        float ly = y + row_h_ - 2.f;
-        size_t from = 0;
-        for (size_t i = 0; i < std::min(lines, kOpenLines) + (lines > kOpenLines ? 1 : 0); ++i, ly += lh) {
-            const size_t to = std::min(note.body.find(L'\n', from), note.body.size());
-            const bool rest = i == kOpenLines;
-            const std::wstring line = rest ? fmt(loc(L"{} more lines", L"{} satır daha"), std::to_wstring(lines - kOpenLines)) : note.body.substr(from, to - from);
-            from = to + 1;
-            auto tl = layout_of(dw, line, rest ? fmt_kind_.Get() : fmt_code_.Get(), right - 12.f - text_x);
-            if (!tl) continue;
-            brush->SetColor(rest ? pal_.text_tertiary : pal_.text_secondary);
-            dc->DrawTextLayout(D2D1::Point2F(text_x, ly + (lh - metrics_of(tl.Get()).height) / 2.f), tl.Get(), brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    if (open.body) {
+        const float lh = std::round(s(20.f)), top = y + row_h_ - 2.f + (selected ? open.title_extra : 0.f), end = top + lh * static_cast<float>(kOpenLines);
+        if (y + h > top) {
+            dc->PushAxisAlignedClip(D2D1::RectF(left, top - 2.f, right, std::min(y + h, open.more ? end : y + h)), D2D1_ANTIALIAS_MODE_ALIASED);
+            brush->SetColor(pal_.text_secondary);
+            dc->DrawTextLayout(D2D1::Point2F(text_x, top), open.body.Get(), brush);
+            dc->PopAxisAlignedClip();
         }
-        dc->PopAxisAlignedClip();
+        if (open.more && y + h > end + lh)
+            if (auto tl = layout_of(dw, open.more == 1 ? std::wstring(loc(L"1 more line", L"1 satır daha")) : fmt(loc(L"{} more lines", L"{} satır daha"), std::to_wstring(open.more)),
+                                    fmt_kind_.Get(), right - 12.f - text_x)) {
+                brush->SetColor(pal_.text_tertiary);
+                dc->DrawTextLayout(D2D1::Point2F(text_x, end + (lh - metrics_of(tl.Get()).height) / 2.f), tl.Get(), brush);
+            }
     }
 }
 
@@ -1345,6 +1419,7 @@ void LauncherWindow::draw_notes(ID2D1DeviceContext* dc, float top, float bottom,
             dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, gy, right, gy + bh), 8.f, 8.f), brush.Get());
         }
     }
+    const size_t chrome = n.hits.size();  // the tabs, the filters, the arrow
     for (size_t k = 0; k < n.entries.size(); ++k) {
         const LauncherEntry& e = n.entries[k];
         float ey = list_top + e.y - scroll + (n.dragging ? n.shift[k].at(now, kGrowMs, moving) : 0.f);
@@ -1456,6 +1531,12 @@ void LauncherWindow::draw_notes(ID2D1DeviceContext* dc, float top, float bottom,
     }
     dc->PopAxisAlignedClip();
     pop(tab_k);
+    // What is scrolled under the tabs or the footer cannot be clicked there.
+    for (size_t i = chrome; i < n.hits.size(); ++i) {
+        n.hits[i].rect.top = std::max(n.hits[i].rect.top, list_top);
+        n.hits[i].rect.bottom = std::min(n.hits[i].rect.bottom, list_bottom);
+    }
+    n.hits.erase(std::remove_if(n.hits.begin() + static_cast<std::ptrdiff_t>(chrome), n.hits.end(), [](const NoteHit& h) { return h.rect.bottom <= h.rect.top; }), n.hits.end());
     if (scroll + n.view_h < n.content_h - 0.5f)
         draw_fade(dc, D2D1::RectF(x0 + 1.f, list_bottom + pad_ - 28.f, x0 + list_w_ - 1.f, list_bottom + pad_), pal_.surface);
     pop(page_k);

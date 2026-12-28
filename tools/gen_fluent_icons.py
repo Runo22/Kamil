@@ -57,6 +57,7 @@ ICONS = [  # glyph code, icon file, colour, what it is in Kamil
     (0xF707, "add_16_regular", GENERAL, "mark: add"),
     (0xF708, "note_16_regular", GENERAL, "mark: plain note"),
     (0xF709, "task_list_square_ltr_16_regular", GENERAL, "mark: notes page"),
+    (0xF70A, "copy_16_regular", GENERAL, "mark: copy"),
 ]
 
 def main():

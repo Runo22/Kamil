@@ -447,6 +447,7 @@ void LauncherWindow::show() {
         mode_ = Mode::Results;
         help_blocks_.clear();
     }
+    st_.from_notes = false;  // it opens with the search
     type_menu_open_ = false;
     app_menu_open_ = false;
     app_menu_mouse_ = gear_hover_ = type_button_hover_ = false;
@@ -567,6 +568,7 @@ void LauncherWindow::restart_caret() {
 
 void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection> sections, std::optional<Conversion> card, bool extended) {
     if (mode_ == Mode::Actions || mode_ == Mode::Input || notes_page_) return;  // refreshed when the action panel or the page closes
+    if (!note_card_) nt_.body.clear();  // lines pasted into a quick note that was given up do not go to the next one
     // A list that grew: the selected row stays in view if it was (a new heading may push it down), but nobody who
     // scrolled away with the wheel is taken back to it.
     float in_view = scroll_y_;
@@ -697,7 +699,9 @@ void LauncherWindow::text_changed() {
 }
 
 void LauncherWindow::type(std::wstring text, size_t caret) {
-    if (notes_page_) leave_notes();
+    st_.from_notes = false;
+    if (notes_page_) leave_notes(true);
+    nt_.body.clear();
     if (mode_ == Mode::Help) leave_help();
     if (mode_ == Mode::Settings) leave_settings();
     if (mode_ != Mode::Results) close_actions();
@@ -1166,6 +1170,17 @@ int LauncherWindow::row_at(int x_px, int y_px) const {
     return entry_at(entries_, y - list_top + scroll_y_);
 }
 
+uint64_t LauncherWindow::mark_at(int x_px, int y_px) const {
+    const int row = mode_ == Mode::Results ? row_at(x_px, y_px) : -1;
+    if (row < 0 || static_cast<size_t>(row) >= hits_.size()) return 0;
+    const Item& item = *hits_[static_cast<size_t>(row)].item;
+    const float x = static_cast<float>(x_px) * 96.f / dpi_ - margin_;
+    if (item.kind != ItemKind::Note || item.glyph || x < 8.f || x > 8.f + 42.f) return 0;
+    for (const Note& n : nt_.view.notes)
+        if (!n.info && item.key == L"note:" + std::to_wstring(n.id)) return n.id;
+    return 0;
+}
+
 int LauncherWindow::panel_row_at(int x_px, int y_px) const {
     if (mode_ != Mode::Actions) return -1;
     const float x = static_cast<float>(x_px) * 96.f / dpi_;
@@ -1306,6 +1321,10 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
+            if (const uint64_t task = mark_at(p.x, p.y); task != mark_hover_) {
+                mark_hover_ = task;
+                render();
+            }
             const int row = row_at(p.x, p.y);
             if (row >= 0 && static_cast<size_t>(row) != selected_) {
                 selected_ = static_cast<size_t>(row);
@@ -1315,7 +1334,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_SETCURSOR:
             if (LOWORD(lp) == HTCLIENT && (hover_hint_ >= 0 || type_button_hover_ || type_menu_hover_ >= 0 || gear_hover_ ||
-                                           app_menu_mouse_ || notes_button_hover_ || (mode_ == Mode::Settings && st_.hand) ||
+                                           app_menu_mouse_ || notes_button_hover_ || (mode_ == Mode::Results && mark_hover_) || (mode_ == Mode::Settings && st_.hand) ||
                                            (mode_ == Mode::Notes && nt_.hand && !nt_.dragging))) {
                 SetCursor(LoadCursorW(nullptr, IDC_HAND));
                 return TRUE;
@@ -1339,6 +1358,10 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             if (nt_.dragging) {
                 notes_release(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
                 return 0;
+            }
+            if (nt_.press && hint_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp)) >= 0) {  // let go over a button of the footer: no drag begins later
+                nt_.press = 0;
+                ReleaseCapture();
             }
             if (on_notes_button(GET_X_LPARAM(lp), GET_Y_LPARAM(lp)) && !app_menu_open_ && !type_menu_open_) {
                 if (mode_ == Mode::Actions) close_actions();
@@ -1383,6 +1406,10 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             if (mode_ == Mode::Actions) {
                 if (const int row = panel_row_at(x, y); row >= 0) activate(static_cast<size_t>(row), LaunchMode::Normal);
                 else if (!in_panel(x, y)) close_actions();  // a click beside the panel closes it
+                return 0;
+            }
+            if (const uint64_t task = mark_at(x, y)) {  // its circle, as on the notes page: the task is done
+                if (cb_.note_action) cb_.note_action(task, L"note-done");
                 return 0;
             }
             const int row = row_at(x, y);
@@ -2883,7 +2910,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     if (item.kind == ItemKind::Note && !item.glyph)
         for (const Note& nn : nt_.view.notes)
             if (item.key == L"note:" + std::to_wstring(nn.id)) note = &nn;
-    if (note) art_.state(dc, brush.Get(), *note, ix + icon / 2.f, iy + icon / 2.f, s(20.f), note_colors());
+    if (note) art_.state(dc, brush.Get(), *note, ix + icon / 2.f, iy + icon / 2.f, s(20.f), note_colors(), mark_hover_ == note->id && mode_ == Mode::Results && note->state != NoteState::Done);
     else draw_icon(dc, brush.Get(), item, ix, iy, icon);
     if (!dw || !fmt_title_ || !fmt_subtitle_) return;
 

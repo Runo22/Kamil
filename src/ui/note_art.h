@@ -14,7 +14,7 @@ namespace kamil {
 
 // Codes of src/ui/fluent_icons.h
 inline constexpr wchar_t kMarkFlag = 0xF701, kMarkCalendar = 0xF702, kMarkClock = 0xF703, kMarkTag = 0xF704, kMarkText = 0xF705, kMarkMore = 0xF706,
-                         kMarkAdd = 0xF707, kMarkNote = 0xF708, kMarkNotes = 0xF709;
+                         kMarkAdd = 0xF707, kMarkNote = 0xF708, kMarkNotes = 0xF709, kMarkCopy = 0xF70A;
 
 struct NoteColors {
     D2D1_COLOR_F surface, text, text_secondary, text_tertiary, accent, green, orange, red;

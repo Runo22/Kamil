@@ -842,7 +842,7 @@ void App::run_query(const std::wstring& query, bool extended) {
     search_options_.now_unix = now_unix();
     remote_listed_.clear();  // remote_query() fills it
     std::vector<Hit> hits;
-    bool plain_search = false;
+    bool plain_search = false, only_notes = false;
     const bool empty_query = trim(std::wstring_view(query)).empty();
     if (note_query(query, hits)) {  // "not kartı yarın dene": nothing else is searched
         stop_disk_search();
@@ -877,7 +877,7 @@ void App::run_query(const std::wstring& query, bool extended) {
             for (size_t k = 0; k < kinds.size(); ++k) counts[static_cast<size_t>(type_filter_of(static_cast<ItemKind>(k)))] += kinds[k];
             add_file_hits(query, filter, card.has_value(), hits, counts);
             plain_search = true;
-            if (filter == TypeFilter::All) add_note_hits(query, hits);
+            if (filter == TypeFilter::All) only_notes = add_note_hits(query, hits) == hits.size() && !hits.empty();
         }
         if (empty_query) add_clipboard_hit(hits);
         if (plain_search) add_install_hit(hits);
@@ -943,7 +943,7 @@ void App::run_query(const std::wstring& query, bool extended) {
     const std::wstring text(trim(std::wstring_view(query)));
     if (disk_ && disk_->query != text) stop_disk_search();
     if (plain_search && !empty_query && (filter == TypeFilter::All || filter == TypeFilter::File || filter == TypeFilter::Folder))
-        add_disk_hits(text, filter, hits, sections);
+        add_disk_hits(text, filter, only_notes, hits, sections);
     else KillTimer(hwnd_, kTimerDiskSearch);
     if (plain_search && filter == TypeFilter::All && text.size() >= 3 && !disk_ && hits.size() == 1 && is_disk_row(*hits.front().item)) add_note_fallback(text, hits);
     launcher_.set_results(std::move(hits), std::move(sections), std::move(card), extended);

@@ -637,6 +637,7 @@ private:
         Motion rail;                         // the rail's selection pill (section index)
         Glide sel;
         double opened_at = 0;
+        bool from_notes = false;             // opened over the notes page: Esc goes back there
         std::optional<SettingRow> pending;   // a number being stepped: sent once the key rests
         float list_w = 0;                    // width of the settings list (narrow windows)
         bool mouse_in = false;               // last mouse position, for hover after scrolling
@@ -689,7 +690,7 @@ private:
         bool held = false;  // finished a moment ago
     };
     struct NoteHit {  // a clickable part as last drawn (DIPs, window coordinates)
-        enum class Part : uint8_t { Back, Tab, Filter, Row, Mark, Flag, Day, More };
+        enum class Part : uint8_t { Back, Tab, Filter, Row, Mark, Flag, Day, Copy, More };
         D2D1_RECT_F rect{};
         Part part = Part::Row;
         size_t index = 0;  // the tab, the filter or the row
@@ -702,7 +703,7 @@ private:
         NoteFilter filter = NoteFilter::None;
         std::optional<NoteCard> card;           // of the typed text
         std::wstring body;                      // further lines, pasted
-        std::wstring draft;                     // typed but not added when the window closed
+        std::wstring draft, draft_body;         // typed but not added when the window closed
         std::vector<NoteRow> rows;
         std::vector<ListSection> headings;      // `first` indexes `rows`
         int late_heading = -1;                  // drawn red
@@ -747,8 +748,9 @@ private:
     bool notes_page_ = false;  // the notes page is open, also while the action pane is over it
 
     void enter_notes(NoteTab tab, uint64_t select);
-    void leave_notes();                       // back to the search
+    void leave_notes(bool keep_draft = false);  // back to the search
     void notes_reset();                       // forgets the page's state (the window closes, or the page does)
+    void notes_keep_draft();                  // puts what is typed aside and empties the field
     void notes_build(bool typed = false);     // rebuilds the rows; `typed`: the text changed, the best match is selected
     void notes_layout(float avail_h);
     void notes_apply_grow(double now, bool* moving);
@@ -775,9 +777,19 @@ private:
     void draw_note_row(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, size_t index, float y, float h, double now, bool* moving);
     float draw_notes_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // in the header of the search
     bool on_notes_button(int x_px, int y_px) const;
+    uint64_t mark_at(int x_px, int y_px) const;  // the task in the results whose circle is there: a click finishes it
     D2D1_RECT_F notes_button_{};
     bool notes_button_hover_ = false;
-    float note_open_height(const NoteRow& row) const;  // of the further lines
+    uint64_t mark_hover_ = 0;   // the task in the results whose circle is under the mouse
+    // The selected note opens: its whole text on as many lines as it takes, and its further lines below.
+    struct NoteLayout {
+        ComPtr<IDWriteTextLayout> title, body;  // title: only when it does not fit on one line
+        float title_extra = 0, body_h = 0;      // what they add to the row
+        size_t more = 0;                        // lines of the body that are not shown
+    };
+    NoteLayout note_layout(const NoteRow& row) const;
+    float note_open_height(const NoteRow& row) const;
+    std::wstring note_when(const NoteRow& row) const;  // the day or time at the right of a row
 };
 
 }  // namespace kamil

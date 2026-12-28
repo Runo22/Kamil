@@ -115,7 +115,9 @@ struct NotesIo {  // WM_KAMIL_NOTES: notes.md was read or written
     std::filesystem::path file;
     bool exists = false;
     bool write = false;
+    bool backup = false;  // Written: notes.md.bak was made first
     std::string text;     // Read, Changed: what the file says
+    std::string unsaved;  // the first read: notes that could not be written before Kamil closed the last time
     std::wstring error;
 };
 
@@ -269,7 +271,7 @@ private:
     void start_disk_search();
     void stop_disk_search();
     void on_disk_hits(std::unique_ptr<DiskBatch> batch);
-    void add_disk_hits(const std::wstring& query, TypeFilter filter, std::vector<Hit>& hits, std::vector<ListSection>& sections);
+    void add_disk_hits(const std::wstring& query, TypeFilter filter, bool only_notes, std::vector<Hit>& hits, std::vector<ListSection>& sections);
     static bool is_disk_row(const Item& item);  // the row that starts it or says how it is going
     void add_search_folder(const std::wstring& path);
     bool projects_touched(const FsChange& change) const;
@@ -400,7 +402,7 @@ private:
     std::optional<FileLocation> note_location(const Note& note) const;  // "serial_port.cpp:214" written in it
     void open_note_location(const Note& note);
     bool note_query(const std::wstring& query, std::vector<Hit>& hits);  // "not kartı yarın dene"
-    void add_note_hits(const std::wstring& query, std::vector<Hit>& hits);
+    size_t add_note_hits(const std::wstring& query, std::vector<Hit>& hits);  // how many
     void add_note_fallback(const std::wstring& text, std::vector<Hit>& hits);
     bool activate_note(const Item& item);
     std::vector<Item> note_actions(const Item& item) const;
@@ -413,6 +415,7 @@ private:
     // Tasks whose time has come show a card; the lists are regrouped when a task becomes late and at midnight.
     void notes_tick();
     void schedule_notes_tick();
+    void remind_due();  // the cards up to now, before the notes change: a time that has passed when it is set gets none
     void remind(const Note& note);
     void update_widget();  // notes.widget: created with the first note
     void widget_look();
@@ -627,14 +630,14 @@ private:
     // Notes
     struct NoteChange {
         std::function<void(NoteBook&)> run;
-        bool whole = false;  // puts an older state back: not done again on a file that another program changed
+        bool whole = false;  // puts a whole state there: not done on a file that another program changed
     };
     struct HeldNote : HeldTask {
         ULONGLONG until = 0;  // GetTickCount64()
     };
     struct NoteUndo {
         std::wstring label;
-        NoteBook before;
+        NoteBook before, after;
     };
     NoteBook notes_;
     std::filesystem::path notes_file_;
@@ -646,6 +649,9 @@ private:
         bool watched = false;
         std::string disk;                 // the file as last read or written
         std::string sent_text;            // what is being written
+        NoteBook base, sent_book;         // the same as notes: changes are done again on top of a file that was changed,
+                                          // where a deleted or renamed note is found as it was
+        bool restored = false;            // notes.unsaved.md is in the notes: it goes once they are written
         size_t sent = 0;                  // ... and how many of the changes it holds
         std::vector<NoteChange> waiting;  // not in the file yet
     } notes_io_;

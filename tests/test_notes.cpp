@@ -366,3 +366,175 @@ TEST(notes_typed) {
         CHECK(d.spans[2].kind == NoteSpan::Kind::Priority && d.spans[3].kind == NoteSpan::Kind::Tag);
     }
 }
+
+// A folder may be called anything; the name after '#' is one word that reads back as itself.
+TEST(notes_project_names) {
+    const std::vector<std::wstring> projects = {L"SensorUI", L"Motor Kart", L"Proje (yeni)", L"C++ Kursu", L"Flight-Model"};
+    CHECK_EQ(project_tag(L"Motor Kart"), std::wstring(L"Motor-Kart"));
+    CHECK_EQ(project_tag(L"Proje (yeni)"), std::wstring(L"Proje-yeni"));
+    CHECK_EQ(project_tag(L"SensorUI"), std::wstring(L"SensorUI"));
+    CHECK(in_project(L"motor-kart", L"Motor Kart") && !in_project(L"motor", L"Motor Kart") && !in_project(L"", L"Motor Kart"));
+    for (const wchar_t* typed : {L"led yak #mot", L"led yak #motor", L"led yak #motorkart", L"led yak #Motor-Kart"})
+        CHECK_EQ(read_note(typed, kNow, projects).tag, std::wstring(L"Motor-Kart"));
+    CHECK_EQ(read_note(L"led yak #flightm", kNow, projects).tag, std::wstring(L"Flight-Model"));
+    for (const auto& p : projects) {
+        Note n = task(L"led yak", kNow.day + 1);
+        n.tag = project_tag(p);
+        NoteBook b;
+        b.load("");
+        b.add(n);
+        NoteBook c;
+        c.load(b.save());
+        CHECK_EQ(c.notes().size(), size_t(1));
+        CHECK_EQ(c.notes()[0].text, n.text);
+        CHECK(in_project(c.notes()[0].tag, p));
+        CHECK_EQ(read_note(note_words(n, kNow), kNow, projects).tag, n.tag);
+    }
+}
+
+// "[1] ..." begins like a box; it stays a plain note with its text.
+TEST(notes_info_with_brackets) {
+    for (const wchar_t* text : {L"[1] datasheet s.42", L"[x] tuşu kapatır", L"[ ] kutu", L"[x]", L"[a](http://x) link", L"\\[kaçışlı", L"[INFO] ile başlar"}) {
+        Note n = task(text);
+        n.info = true;
+        NoteBook b;
+        b.load("");
+        b.add(n);
+        NoteBook c;
+        c.load(b.save());
+        CHECK_EQ(c.notes().size(), size_t(1));
+        if (c.notes().empty()) continue;
+        CHECK(c.notes()[0].info);
+        CHECK_EQ(c.notes()[0].text, std::wstring(text));
+        CHECK_EQ(c.save(), b.save());
+    }
+    // A box of another program is still not taken for a note.
+    NoteBook other;
+    other.load("- [1] biri\n- [ ] bizim\n");
+    CHECK_EQ(other.notes().size(), size_t(1));
+}
+
+TEST(notes_urgent_without_a_space) {
+    auto is = [](const wchar_t* typed, const wchar_t* text, bool priority) {
+        const NoteDraft d = read_note(typed, kNow, {});
+        if (d.text != text || d.priority != priority) {
+            std::printf("  FAIL \"%s\" -> \"%s\"%s\n", narrow(typed).c_str(), narrow(d.text).c_str(), d.priority ? " !" : "");
+            ++kt::failures();
+        }
+    };
+    is(L"süt al!", L"süt al", true);
+    is(L"!süt al", L"süt al", true);
+    is(L"süt al! yarın", L"süt al", true);
+    is(L"yarın !süt al #ev", L"süt al", true);
+    is(L"dikkat! kart sıcak", L"dikkat! kart sıcak", false);
+    is(L"!important kuralını sil", L"!important kuralını sil", false);
+    is(L"\"Dikkat!\"", L"\"Dikkat!\"", false);
+    is(L"a != b kontrolü", L"a != b kontrolü", false);
+    is(L"!", L"", true);
+    is(L"olmaz!!!!", L"olmaz!!!!", false);
+}
+
+// The text of the edit field names the day of the task, whatever day its text speaks of.
+TEST(notes_words_name_the_day) {
+    set_language(Lang::Tr);
+    const Day sunday = kNow.day + 6 - weekday(kNow.day);
+    for (const wchar_t* text : {L"cuma toplantısını hazırla", L"yarın olacakları yaz", L"14:30 trenini sor", L"ara"})
+        for (const Day day : {sunday, kNow.day + 1, kNow.day + 30})
+            for (const int time : {kNoTime, 14 * 60}) {
+                if (time == kNoTime && std::wstring_view(text).starts_with(L"14:30")) continue;  // no words say that this is not its time
+                const Note n = task(text, day, time);
+                const NoteDraft d = read_note(note_words(n, kNow), kNow, {});
+                CHECK_EQ(d.text, n.text);
+                CHECK_EQ(d.due, n.due);
+                CHECK_EQ(d.time, n.time);
+            }
+    set_language(Lang::En);
+}
+
+// Taking a change back also when the file was changed by another program in between.
+TEST(notes_revert) {
+    const std::string text = "# Yapılacak\n- [ ] a\n- [ ] b\n- [ ] c\n";
+    NoteBook before;
+    before.load(text);
+    const auto n = before.notes();
+    auto outside = [&](const NoteBook& own) {  // what another program made of the file meanwhile
+        NoteBook now;
+        std::string t = own.save();
+        t.insert(t.find("- "), "- [ ] dışarıdan\n");
+        now.load(t, &own);
+        return now;
+    };
+
+    NoteBook removed = before;
+    removed.remove(n[1].id);
+    NoteBook same = removed;
+    CHECK(same.revert(before, removed));
+    CHECK_EQ(same.save(), text);  // nothing else happened: exactly as before
+    NoteBook merged = outside(removed);
+    CHECK(merged.revert(before, removed));
+    CHECK_EQ(order(merged.notes()), std::wstring(L"dışarıdan, a, b, c"));
+    CHECK(merged.find(n[1].id) != nullptr);
+
+    NoteBook added = before;
+    const uint64_t id = added.add(task(L"yeni"));
+    merged = outside(added);
+    CHECK(merged.revert(before, added));
+    CHECK_EQ(order(merged.notes()), std::wstring(L"dışarıdan, a, b, c"));
+    CHECK(merged.find(id) == nullptr);
+
+    NoteBook changed = before;  // only what the change was about goes back
+    Note b = n[1];
+    b.priority = true;
+    changed.change(b);
+    merged = outside(changed);
+    Note later = *merged.find(b.id);
+    later.due = make_day(2027, 5, 1);
+    merged.change(later);
+    CHECK(merged.revert(before, changed));
+    CHECK(!merged.find(b.id)->priority && merged.find(b.id)->due == later.due);
+
+    NoteBook moved = before;
+    moved.place(n[2].id, n[0].id, false);
+    merged = outside(moved);
+    CHECK(merged.revert(before, moved));
+    CHECK_EQ(order(merged.notes()), std::wstring(L"dışarıdan, a, b, c"));
+
+    merged = outside(changed);  // the note is gone meanwhile: nothing to take back
+    merged.remove(b.id);
+    CHECK(!merged.revert(before, changed));
+}
+
+// What waits to be written goes on top of what another program saved: a deleted or renamed note is found there by what it
+// was before.
+TEST(notes_replay) {
+    NoteBook base;
+    base.load("- [ ] a\n- [ ] b\n");
+    NoteBook own = base;
+    const auto n = base.notes();
+    own.remove(n[0].id);
+    Note renamed = n[1];
+    renamed.text = L"b yeni";
+    own.change(renamed);
+    const uint64_t fresh = own.add(task(L"benim"));
+    NoteBook file;
+    file.skip_ids(own);
+    file.load("- [ ] dışarıdan\n- [ ] a\n- [ ] b\n", &base);
+    for (const Note& x : file.notes()) CHECK(x.id != fresh);  // free for the note that is added now
+    CHECK(file.remove(n[0].id));
+    CHECK(file.change(renamed));
+    CHECK_EQ(file.add(*own.find(fresh)), fresh);
+    CHECK_EQ(order(file.notes()), std::wstring(L"dışarıdan, b yeni, benim"));  // no heading in this file: a new part at its end
+}
+
+// Notes that could not be written before Kamil closed come back.
+TEST(notes_add_missing) {
+    NoteBook kept;
+    kept.load("# Yapılacak\n- [ ] eski\n- [ ] kaydedilemeyen 1 @2027-01-05\n- [ ] kaydedilemeyen 2\n# Bilgi notları\n- bilgi\n");
+    NoteBook file;
+    file.load("# Yapılacak\n- [x] eski\n- [ ] dosyadaki\n");
+    CHECK_EQ(file.add_missing(kept), size_t(3));
+    CHECK_EQ(file.add_missing(kept), size_t(0));
+    const std::string t = file.save();
+    CHECK(t.find("# Yapılacak\n- [ ] kaydedilemeyen 1 @2027-01-05\n- [ ] kaydedilemeyen 2\n- [x] eski\n- [ ] dosyadaki\n") != std::string::npos);
+    CHECK(t.find("- bilgi\n") != std::string::npos);
+}

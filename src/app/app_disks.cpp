@@ -87,7 +87,7 @@ void App::on_disk_hits(std::unique_ptr<DiskBatch> batch) {
 
 // The rows after the results: what the search over all disks found so far, or the offer to start it. `sections` gets
 // their heading.
-void App::add_disk_hits(const std::wstring& query, TypeFilter filter, std::vector<Hit>& hits, std::vector<ListSection>& sections) {
+void App::add_disk_hits(const std::wstring& query, TypeFilter filter, bool only_notes, std::vector<Hit>& hits, std::vector<ListSection>& sections) {
     const bool all = filter == TypeFilter::All;
     disk_items_.clear();
     KillTimer(hwnd_, kTimerDiskSearch);
@@ -107,10 +107,10 @@ void App::add_disk_hits(const std::wstring& query, TypeFilter filter, std::vecto
     };
     if (!disk_) {
         // Offered where a file is missed: at the end of the files, and when nothing at all was found.
-        if (query.size() < 2 || (all && !hits.empty())) return;
+        if (query.size() < 2 || (all && !hits.empty() && !only_notes)) return;  // a note that speaks of the file is not the file
         if (!all && hits.empty() && query.size() >= 3 && file_index_) SetTimer(hwnd_, kTimerDiskSearch, kAutoStartMs, nullptr);
         disk_items_.reserve(1);
-        const bool none = hits.empty();
+        const bool none = hits.empty() || only_notes;
         add_row(kDiskSearchKey, loc(L"Search all disks", L"Bütün disklerde ara"),
                 none ? loc(L"Not found in your folders and programs", L"Klasörlerinde ve programlarda bulunamadı")
                      : loc(L"If it is none of these", L"Aradığın bunlardan biri değilse"));

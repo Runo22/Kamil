@@ -70,13 +70,20 @@ std::wstring without(std::wstring_view s, std::vector<NoteSpan> cut) {
     return out.substr(b);
 }
 
-// "#sen" -> "SensorUI": the project with that name, else the first that starts with it, else as typed.
+// "#sen" -> "SensorUI", "#motork" -> "Motor-Kart": the project with that name, else the first that starts with it, else as
+// typed.
 std::wstring complete_tag(std::wstring_view typed, const std::vector<std::wstring>& projects) {
-    const std::wstring f = fold(typed);
+    auto plain = [](std::wstring s) {
+        std::erase_if(s, [](wchar_t c) { return c == L'-' || c == L'_' || c == L'.'; });
+        return s;
+    };
+    const std::wstring f = fold(typed), g = plain(f);
     for (const auto& p : projects)
-        if (fold(p) == f) return p;
+        if (in_project(typed, p)) return project_tag(p);
     for (const auto& p : projects)
-        if (fold(p).rfind(f, 0) == 0) return p;
+        if (fold(project_tag(p)).rfind(f, 0) == 0) return project_tag(p);
+    for (const auto& p : projects)
+        if (!g.empty() && plain(fold(project_tag(p))).rfind(g, 0) == 0) return project_tag(p);
     return std::wstring(typed);
 }
 
@@ -129,6 +136,17 @@ size_t indent_of(std::wstring_view line) {
 
 bool blank(std::wstring_view line) { return line.find_first_not_of(L" \t") == std::wstring_view::npos; }
 
+// "[1] ...", "[x] ...", "[a](...": what a line would be taken for something else with. A plain note that begins so is
+// written with a backslash in front, as Markdown does.
+bool like_a_box(std::wstring_view s) {
+    if (s.empty() || s[0] != L'[') return false;
+    return (s.size() >= 3 && s[2] == L']' && (s.size() == 3 || space(s[3]))) || (s.find(L"](") != std::wstring_view::npos && s.find(L']') < 3);
+}
+bool like_an_escaped_box(std::wstring_view s) {
+    const size_t at = s.find_first_not_of(L'\\');
+    return at != std::wstring_view::npos && at > 0 && like_a_box(s.substr(at));
+}
+
 // "- [ ] text" / "* text" at the start of a line; nullopt: not a note.
 std::optional<Note> read_line(std::wstring_view line) {
     if (line.size() < 3 || (line[0] != L'-' && line[0] != L'*' && line[0] != L'+') || line[1] != L' ') return std::nullopt;
@@ -145,8 +163,10 @@ std::optional<Note> read_line(std::wstring_view line) {
         else if (c != L' ') return std::nullopt;  // "[a] link text" and boxes of other programs: not ours
         rest = trim(rest.substr(3));
         if (rest.empty()) return std::nullopt;
-    } else if (rest[0] == L'[' && rest.find(L"](") != std::wstring_view::npos && rest.find(L']') < 3) {
+    } else if (like_a_box(rest)) {
         return std::nullopt;
+    } else if (like_an_escaped_box(rest)) {
+        rest.remove_prefix(1);
     }
     // "(2026-12-28 09:12)" at the end of a finished one.
     if (n.state == NoteState::Done && rest.back() == L')') {
@@ -214,6 +234,23 @@ std::optional<Note> read_line(std::wstring_view line) {
 
 }  // namespace
 
+std::wstring project_tag(std::wstring_view name) {
+    std::wstring s;
+    for (const wchar_t c : name) {
+        const bool other = space(c) || std::wstring_view(L"#\"'()[]{},;:!?@/\\").find(c) != std::wstring_view::npos;
+        if (!other) s += c;
+        else if (!s.empty() && s.back() != L'-') s += L'-';
+    }
+    while (!s.empty() && (s.back() == L'-' || s.back() == L'.')) s.pop_back();
+    if (!s.empty() && tag_of(L"#" + s).size() != s.size()) s += L'_';  // "2048", "include": no project on its own
+    return s;
+}
+
+bool in_project(std::wstring_view tag, std::wstring_view name) {
+    const std::wstring f = fold(tag);
+    return !f.empty() && (f == fold(project_tag(name)) || f == fold(name));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Typed text
 
@@ -260,6 +297,21 @@ NoteDraft read_note(std::wstring_view typed, Moment now, const std::vector<std::
             // A time without a day: today, or tomorrow when it has passed.
             if (d.time != kNoTime && d.due == kNoDay) d.due = now.day + (d.time > now.minute ? 0 : 1);
         }
+        // "süt al!", "!süt al": the mark without its space, at either end of what is left. "dikkat! kart sıcak" says it, "!important" is CSS.
+        auto free = [&](size_t i) {
+            return !space(typed[i]) && std::none_of(d.spans.begin(), d.spans.end(), [&](const NoteSpan& s) { return i >= s.begin && i < s.end; });
+        };
+        size_t a = 0, b = typed.size();
+        while (a < b && !free(a)) ++a;
+        while (b > a && !free(b - 1)) --b;
+        size_t first = a, last = b;
+        while (first < b && f[first] == L'!') ++first;
+        while (last > first && f[last - 1] == L'!') --last;
+        const std::wstring_view word = std::wstring_view(f).substr(first, last - first);
+        auto starts = [&](std::wstring_view w) { return word.substr(0, w.size()) == w; };
+        if (first > a && first - a <= 3 && !word.empty() && std::wstring_view(L"=([.").find(word[0]) == std::wstring_view::npos && !starts(L"important") && !starts(L"include"))
+            d.spans.push_back({a, first, NoteSpan::Kind::Priority}), d.priority = true;
+        if (last < b && b - last <= 3 && !word.empty() && word.back() != kMask) d.spans.push_back({last, b, NoteSpan::Kind::Priority}), d.priority = true;
     }
     std::sort(d.spans.begin(), d.spans.end(), [](const NoteSpan& a, const NoteSpan& b) { return a.begin < b.begin; });
     d.text = without(typed, d.spans);
@@ -270,10 +322,16 @@ std::wstring note_words(const Note& n, Moment now) {
     const std::wstring day = n.info ? std::wstring() : due_words(n.due, n.time, now);
     const std::wstring rest = std::wstring(n.priority && !n.info ? L" !" : L"") + (n.tag.empty() ? L"" : L" #" + n.tag);
     if (day.empty()) return n.text + rest;
-    std::wstring s = n.text + L" " + day + rest;
-    // "cuma toplantısını hazırla", due tomorrow: the first day in a sentence counts, so its own goes first.
-    if (const NoteDraft d = read_note(s, now, {}); d.due != n.due || d.time != n.time) s = day + L" " + n.text + rest;
-    return s;
+    // "cuma toplantısını hazırla", due tomorrow: the first day in a sentence counts, so its own goes first. On a Sunday
+    // that is "pazar günü": "pazar" before another word is a market. The date itself is never mistaken.
+    const std::wstring clock = n.time == kNoTime ? std::wstring() : L" " + time_text(n.time), after = L" " + n.text + rest;
+    std::vector<std::wstring> ways = {n.text + L" " + day + rest, day + after};
+    if (weekday(n.due) == 6 && n.due > now.day && n.due - now.day < 7) ways.push_back(loc(L"sunday", L"pazar günü") + clock + after);
+    ways.push_back(iso_day(n.due) + clock + after);
+    for (const bool strict : {true, false})  // the text as well, unless no way keeps it
+        for (const std::wstring& s : ways)
+            if (const NoteDraft d = read_note(s, now, {}); d.due == n.due && d.time == n.time && (!strict || d.text == n.text)) return s;
+    return ways.back();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -418,6 +476,7 @@ std::vector<std::string> NoteBook::write(const Note& n) {
     std::wstring s = L"- ";
     if (!n.info) s += n.state == NoteState::Done ? L"[x] " : n.state == NoteState::Doing ? L"[/] " : n.state == NoteState::Waiting ? L"[~] " : L"[ ] ";
     if (n.priority && !n.info) s += L"! ";
+    if (n.info && (like_a_box(n.text) || like_an_escaped_box(n.text))) s += L'\\';
     s += n.text;
     if (!n.tag.empty()) s += L" #" + n.tag;
     if (!n.info && n.due != kNoDay) s += L" @" + iso_day(n.due) + (n.time == kNoTime ? L"" : L" " + time_text(n.time));
@@ -635,6 +694,67 @@ void NoteBook::to_top(uint64_t id) {
     entries_.erase(entries_.begin() + static_cast<std::ptrdiff_t>(i));
     const size_t at = top_of(part_of(e.note));
     entries_.insert(entries_.begin() + static_cast<std::ptrdiff_t>(at), std::move(e));
+}
+
+bool NoteBook::revert(const NoteBook& before, const NoteBook& after) {
+    const uint64_t next = std::max({next_id_, before.next_id_, after.next_id_});
+    const std::string start = save();
+    if (start == after.save()) {  // nothing else happened since
+        *this = before;
+        next_id_ = next;
+        return true;
+    }
+    next_id_ = next;
+    // What was added goes; of what was changed, only that part goes back.
+    for (const Entry& e : after.entries_) {
+        const Note *old = before.find(e.id), *now = find(e.id);
+        if (!now) continue;
+        if (!old) {
+            remove(e.id);
+            continue;
+        }
+        Note n = *now;
+        auto back = [&](auto Note::*field) {
+            if (old->*field != e.note.*field) n.*field = old->*field;
+        };
+        back(&Note::info), back(&Note::state), back(&Note::priority), back(&Note::text), back(&Note::body), back(&Note::tag);
+        back(&Note::due), back(&Note::time), back(&Note::done_day), back(&Note::done_time);
+        change(n);
+    }
+    // What was deleted comes back, what was put elsewhere returns: beside the note of its part it stood beside.
+    auto beside = [](const NoteBook& book, uint64_t id) {
+        std::pair<uint64_t, uint64_t> ids{0, 0};  // above, below
+        const size_t at = book.index_of(id);
+        if (at == std::string::npos) return ids;
+        const Part part = part_of(book.entries_[at].note);
+        for (size_t i = at; i-- > 0 && !ids.first;)
+            if (book.entries_[i].id && part_of(book.entries_[i].note) == part) ids.first = book.entries_[i].id;
+        for (size_t i = at + 1; i < book.entries_.size() && !ids.second; ++i)
+            if (book.entries_[i].id && part_of(book.entries_[i].note) == part) ids.second = book.entries_[i].id;
+        return ids;
+    };
+    for (const Entry& e : before.entries_) {
+        if (!e.id) continue;
+        const auto [above, below] = beside(before, e.id);
+        const bool deleted = after.index_of(e.id) == std::string::npos;
+        if (deleted ? index_of(e.id) != std::string::npos : beside(after, e.id).first == above || index_of(e.id) == std::string::npos) continue;
+        if (deleted) add(e.note);
+        if (index_of(above) != std::string::npos) place(e.id, above, true);
+        else if (deleted && index_of(below) != std::string::npos) place(e.id, below, false);
+    }
+    return save() != start;
+}
+
+size_t NoteBook::add_missing(const NoteBook& other) {
+    size_t count = 0;
+    std::vector<Note> notes = other.notes();
+    std::reverse(notes.begin(), notes.end());  // each goes on top
+    for (Note& n : notes) {
+        if (std::any_of(entries_.begin(), entries_.end(), [&](const Entry& e) { return e.id && e.note.text == n.text && e.note.info == n.info; })) continue;
+        n.id = 0;
+        if (add(std::move(n))) ++count;
+    }
+    return count;
 }
 
 bool NoteBook::place(uint64_t id, uint64_t other, bool after) {
