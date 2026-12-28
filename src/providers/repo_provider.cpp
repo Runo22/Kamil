@@ -100,6 +100,8 @@ void GitService::run() {
             if (auto r = run_capture(cmd, path, 3000); r && r->exit_code == 0 && !r->timed_out)
                 state->status = parse_porcelain_v1(r->output);
         }
+        // No git.exe: there are no commits to wait for. The preview would ask again at every drawing, for ever.
+        if (log && git.empty()) state->log_valid = true;
         if (log && !git.empty()) {
             const std::wstring cmd = quote_arg(git) + L" --no-optional-locks -C " + quote_arg(path) + L" log -5 --no-color --format=" +
                                      widen(kGitLogFormat);
