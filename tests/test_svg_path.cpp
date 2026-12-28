@@ -74,6 +74,6 @@ TEST(svg_path_every_embedded_icon_parses) {
         CHECK(p.size() > 3);
         CHECK(!p.empty() && p.front().type == T::Move);
         CHECK(!p.empty() && p.back().type == T::Close);
-        CHECK(icon.view == 24.f || icon.view == 20.f);
+        CHECK(icon.view == 24.f || icon.view == 20.f || icon.view == 16.f);
     }
 }

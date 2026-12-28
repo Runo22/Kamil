@@ -66,7 +66,7 @@ def main():
     print("// Copyright (c) 2020 Microsoft Corporation; third_party/fluentui-system-icons/LICENSE).\n")
     print("#include <cstdint>\n\nnamespace kamil {\n")
     print("struct FluentIcon {\n    wchar_t glyph;      // the glyph code an action uses (src/app/action_item.h)")
-    print("    float view;         // the icon's viewBox size (24 or 20)\n    uint32_t rgb;       // category colour")
+    print("    float view;         // the icon's viewBox size (24, 20 or 16)\n    uint32_t rgb;       // category colour")
     print("    const char* path;   // SVG path data\n};\n")
     print("inline constexpr FluentIcon kFluentIcons[] = {")
     for glyph, name, rgb, what in ICONS:
@@ -75,8 +75,11 @@ def main():
         if len(paths) != 1 or re.search(r"fill-rule|transform|<circle|<rect", svg):
             sys.exit(f"{name}: expected one plain path")
         view = float(re.search(r'viewBox="0 0 (\d+) \d+"', svg).group(1))
+        # Newer packages leave out the last Z (a filled figure is closed anyway); the unit test wants it as the
+        # proof that the whole path was read.
+        path = paths[0] if paths[0][-1] in "zZ" else paths[0] + "Z"
         print(f"    // {what}: {name}")
-        print(f'    {{0x{glyph:04X}, {view:.0f}.f, 0x{rgb:06X}, "{paths[0]}"}},')
+        print(f'    {{0x{glyph:04X}, {view:.0f}.f, 0x{rgb:06X}, "{path}"}},')
     print("};\n\n}  // namespace kamil")
 
 main()
