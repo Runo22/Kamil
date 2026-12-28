@@ -13,6 +13,7 @@
 #include "core/i18n.h"
 #include "core/path_input.h"
 #include "core/text.h"
+#include "platform/local_time.h"
 
 namespace kamil {
 
@@ -232,6 +233,13 @@ Preview App::preview_for(const Item& item) {
                 detail += (detail.empty() ? L"" : L" · ") + when_text(j.finished);
                 pv.status.detail = detail;
                 pv.status.code = j.first_error;
+            }
+            {  // what is to do there
+                const std::vector<Note> notes = notes_.notes();
+                const auto open = project_notes(item.title, notes);
+                for (size_t i = 0; i < std::min<size_t>(3, open.size()); ++i)
+                    pv.meta.push_back({i ? std::wstring() : std::wstring(loc(L"To do", L"Yapılacak")), open[i]->text,
+                                       note_late(*open[i], local_now()) ? RowTag::Tone::Orange : RowTag::Tone::Normal});
             }
             add(loc(L"Folder", L"Klasör"), item.path);
             add(loc(L"Last used", L"Son kullanım"), last_use());

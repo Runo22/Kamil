@@ -422,6 +422,8 @@ void App::note_action(uint64_t id, const std::wstring& action) {
         const std::wstring file = notes_file_.wstring();
         launcher_.hide();
         open_at_line(file, std::max(1, line), 1);
+    } else if (action == L"note-line") {
+        open_note_location(n);
     } else if (action == L"note-delete") {
         delete_note(id);
         launcher_.flash(notes_undo_.back().label, true, true);
@@ -579,9 +581,71 @@ void App::add_note_fallback(const std::wstring& text, std::vector<Hit>& hits) {
     hits.push_back(Hit{&*note_card_item_, 0, {}});
 }
 
-void App::quick_note() {
-    show_launcher();
-    launcher_.type((note_keywords_.empty() ? std::wstring(L"not") : note_keywords_.front()) + L" ");
+void App::quick_note(const std::wstring& project) {
+    if (note_keywords_.empty()) {  // no word for it: the page
+        launcher_.show_notes(NoteTab::Tasks);
+        return;
+    }
+    if (!launcher_.visible()) show_launcher();
+    quick_info_ = false;
+    const std::wstring word = note_keywords_.front() + L" ";
+    launcher_.type(project.empty() ? word : word + L" #" + project, word.size());
+}
+
+std::vector<const Note*> App::project_notes(const std::wstring& project, const std::vector<Note>& notes) const {
+    std::vector<const Note*> out;
+    const std::wstring name = fold(project);
+    for (const NoteSection& s : note_sections(notes, local_now()))
+        for (const size_t i : s.notes)
+            if (fold(notes[i].tag) == name) out.push_back(&notes[i]);
+    return out;
+}
+
+std::optional<FileLocation> App::note_location(const Note& note) const {
+    const std::wstring all = note.text + L"\n" + note.body;
+    for (size_t at = 0; at < all.size();) {  // a whole line ("C:\\My files\\a.cpp:12"), then its words
+        const size_t end = std::min(all.find(L'\n', at), all.size());
+        const std::wstring line = all.substr(at, end - at);
+        at = end + 1;
+        if (const auto whole = parse_file_location(line)) return whole;
+        for (size_t w = 0; w < line.size();) {
+            const size_t e = std::min(line.find(L' ', w), line.size());
+            if (e > w)
+                if (const auto word = parse_file_location(line.substr(w, e - w))) return word;
+            w = e + 1;
+        }
+    }
+    return std::nullopt;
+}
+
+void App::open_note_location(const Note& note) {
+    const auto at = note_location(note);
+    if (!at) {
+        launcher_.flash(loc(L"No file:line in this note", L"Bu notta dosya:satır yok"), false);
+        return;
+    }
+    const std::wstring written = expand_user_path(at->file, home_dir(), expand_env);
+    std::wstring file;
+    if (is_absolute_path(written)) {
+        file = written;
+    } else {
+        for (const auto& r : repos_) {  // under the project of the note
+            const std::wstring p = r.path + L"\\" + written;
+            std::error_code ec;
+            if (!note.tag.empty() && fold(r.name) == fold(note.tag) && !may_block(p) && std::filesystem::is_regular_file(p, ec)) file = p;
+        }
+        if (file.empty()) {  // as the same text typed into the search
+            std::vector<Hit> hits;
+            if (location_query(at->file + L":" + std::to_wstring(at->line), hits) && !hits.empty()) file = hits.front().item->path;
+            run_query(launcher_.query());  // the search pointed into the list this replaced
+        }
+    }
+    if (file.empty()) {
+        launcher_.flash(fmt(loc(L"Not found: {}", L"Bulunamadı: {}"), at->file), false);
+        return;
+    }
+    launcher_.hide();
+    open_at_line(file, at->line, at->column);
 }
 
 void App::open_note(uint64_t id) {
@@ -778,6 +842,8 @@ std::vector<Item> App::note_actions(const Item& item) const {
         }
     }
     if (n->info || n->state != NoteState::Done) list.push_back(make_action(L"note-edit", loc(L"Edit", L"Düzenle"), {}, kGlyphEdit));
+    if (const auto at = note_location(*n))
+        list.push_back(make_action(L"note-line", fmt(loc(L"Open {} at line {}", L"{}, {}. satırı aç"), last_path_part(at->file), std::to_wstring(at->line)), {}, kGlyphPlay, at->file));
     list.push_back(make_action(L"note-copy", loc(L"Copy", L"Kopyala"), {}, kGlyphCopy));
     if (n->info || n->state != NoteState::Done)
         list.push_back(make_action(L"note-turn", n->info ? loc(L"Turn into a task", L"Yapılacağa çevir") : loc(L"Turn into a note", L"Bilgi notuna çevir"), {}, n->info ? kGlyphTodo : kGlyphNote));
@@ -814,6 +880,7 @@ std::vector<std::wstring> App::note_action_keys(const Item& parent, const std::w
     if (action == L"note-priority") return {L"Alt", L"P"};
     if (action == L"note-edit") return {L"Alt", L"E"};
     if (action == L"note-copy") return {L"Ctrl", L"C"};
+    if (action == L"note-line") return {L"Ctrl", L"↵"};
     if (action == L"note-file") return {L"Ctrl", L"O"};
     if (action == L"note-delete") return {L"Del"};
     const NoteState next = n->state == NoteState::Todo ? NoteState::Doing : n->state == NoteState::Doing ? NoteState::Waiting : NoteState::Todo;
@@ -822,6 +889,16 @@ std::vector<std::wstring> App::note_action_keys(const Item& parent, const std::w
 }
 
 bool App::run_note_action(const Item& parent, const std::wstring& action) {
+    if (parent.kind == ItemKind::Repo && action == L"note-new") {
+        quick_note(parent.title);
+        return true;
+    }
+    if (parent.kind == ItemKind::Repo && action == L"note-list") {
+        const std::wstring project = parent.title;
+        launcher_.show_notes(NoteTab::Tasks);
+        launcher_.search_notes(L"#" + project);
+        return true;
+    }
     if (parent.kind != ItemKind::Note) return false;
     if (action == L"note-as") {
         activate_note(parent);

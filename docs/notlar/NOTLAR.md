@@ -1,11 +1,12 @@
 # Kamil Notlar: tasarım notu
 
-> Durum: **öneri ve prototip, kod yazılmadı** (2026-12-28) · Prototip: [`prototype.html`](prototype.html) (tek dosya,
-> internetsiz; Windows'ta Edge ile açılır, telefonda da çalışır)
+> Durum: **uygulandı** (2026-12-28) · Kullanımı: README, *Notlar ve yapılacaklar* · Ön çalışmanın prototipi:
+> [`prototype.html`](prototype.html) (tek dosya, internetsiz). Prototipten sonra değişenler [aşağıda](#prototipten-sonra-değişenler).
+> Gerçek Windows'ta henüz denenmeyenler: Win+D, sanal masaüstleri, uykudan uyanınca hatırlatma, farklı ölçekli iki ekran.
 
 ## Karar
 
-**Yapalım.** Yapılacaklar listelerini bıraktıran şey, notu yazmanın zahmetidir. Kamil o zahmeti zaten kaldırmış durumda:
+Yapılacaklar listelerini bıraktıran şey, notu yazmanın zahmetidir. Kamil o zahmeti zaten kaldırmış durumda:
 tek kısayolla açılıyor, klavye hazır, tepside sürekli çalışıyor.
 
 - **Uygun:** internetsiz, tek exe, tek düz dosya. Gereken parçaların çoğu var: launcher içinde sayfa (Ayarlar), satır içi
@@ -16,16 +17,36 @@ tek kısayolla açılıyor, klavye hazır, tepside sürekli çalışıyor.
 Tasarımı belirleyen gözlem: **işlerin çoğuna tarih yazılmayacak.** Bu yüzden tarih kutusu ve takvim yok, tarihsiz işler
 ilk sekmede bugünün hemen altında durur, tarih gerektiğinde cümlenin içinden anlaşılır.
 
+## Prototipten sonra değişenler
+
+Sahibin geri bildirimi (2026-12-28): *"bazen tarihsiz sadece öncelikli işler de ekleyeceğim, sırasını yaparken bakacağım şeyler"*,
+*"widget taşınabilir, boyutlandırılabilir olsun, tüm sayfa kaplamasın"*, *"verdiğim yönergelerin dışına da çıkabilirsin"*.
+
+- **Öncelikli kendi başlığını aldı:** tarihi olmayan öncelikli işler *Bugün*'ün hemen altında, *Sırada*'nın üstünde durur ve sırasını
+  yalnız sen verirsin. Diğer başlıklarda öncelik sırayı artık etkilemez, yalnız işaretlenir: iki ayrı kural aynı listede kafa karıştırıyordu.
+- **Fareyle sürükleme:** satırlar açılıp notun ineceği yeri gösterir. Başka bir başlığın altına bırakılan iş oranın anlamını alır
+  (Bugün: günü bugün; Öncelikli: öncelikli ve tarihsiz; Bu hafta ve sonrası: yanına bırakıldığı işin günü; Bekliyor: bekliyor).
+- **Widget boyutlanır:** kenarlarından, yükseklik satır satır. En çok ekran genişliğinin üçte biri, yüksekliğinin üçte ikisi. Ekran
+  kenarına yapışır, yeri ve boyu hatırlanır, ekran değişince içeri alınır. `notes.widget_rows` ayarına gerek kalmadı. İlk nottan önce
+  hiç görünmez.
+- **Widget `ID2D1HwndRenderTarget` ile çizilir** (bildirim kartları gibi): ikinci bir D3D cihazı açmaz, launcher'ınkine de bağlı değildir.
+- **`#` ile yazılan her şey proje değil:** `PR #45`, `#include`, `#FF8800` metinde kalır. Birden çok `#` varsa sonuncusu projedir; dosyada
+  da orada durur, böylece her kayıtta yer değiştirmez.
+- **Notların kendi dosya iş parçacığı var:** yavaş açılan bir program ya da ağ klasörü notun kaydını bekletmez.
+- **Eklenen notun onayı:** widget'ta görünüyorsa orada parlar, değilse *Geri al* düğmeli küçük bir kart çıkar.
+- **Kapanan pencerede yarım kalan yazı** bir sonraki açılışta notlar sayfasında durur.
+
 ## Kullanım
 
 | Ne | Nasıl |
 |---|---|
 | Hızlı not | `Alt+Space`, `not kartı yarın 14:30 dene ! #sen`, `Enter`. Eklenir, pencere kapanır. `Shift+Enter` ekleyip açık bırakır |
 | Yazdığını nota çevir | Aramaya ne yazdıysan `Ctrl+N` |
-| Notlar sayfası | `Ctrl+N` (arama boşken), `not` + `Enter`, arama kutusunun yanındaki sayaç ya da widget |
+| Notlar sayfası | `Ctrl+N` (arama boşken), *Kamil: Notlar*, arama kutusunun yanındaki sayaç ya da widget |
 | Sayfada tek kutu | Yazdıkça hem süzer hem ekler. Yazılan bir notta aynen geçiyorsa o seçilir, geçmiyorsa **ekle** satırı |
 | Düzenleme | `Enter`: satır, yazıldığı dille açılır (`kartı dene yarın 14:30 ! #SensorUI`). Ayrı form yok |
-| Normal arama | Açık notlar da sonuçlarda çıkar; hiçbir şey bulunamazsa *Not olarak ekle* önerilir |
+| Normal arama | Açık notlar da sonuçlarda çıkar; hiçbir şey bulunamazsa *Yapılacaklara ekle* önerilir |
+| Projede | `Ctrl+K` → *Not ekle…*, *Açık işler*; önizlemede projenin ilk üç işi. Notta geçen `dosya:satır` `Ctrl+Enter` ile açılır |
 
 **İki tür kayıt var.** *Yapılacak*: kutusu olan iş. *Bilgi notu*: kutusuz adres, komut, toplantı notu; `Enter` kopyalar.
 `not` varsayılan olarak yapılacak ekler, `Tab` bilgi notuna çevirir. (Snippet yöneticisi TASARIM §11.3'te kapsam dışı; bu
@@ -37,8 +58,7 @@ ekleme kartı altında durur.
 ## Sayfa
 
 **Sekmeler:** Yapılacak · Bilgi notları · Bitti. Ayarlar sayfasındaki kayan haplı seçiciyle, `Tab` / `Shift+Tab` ile geçilir.
-Prototipte *Zamana göre* seçeneği de var (Bugün · Yaklaşan · Tümü · Bilgi notları · Bitti). Önerilmiyor: tarihsiz işler
-varsayılan sekmede görünmez.
+Prototipteki *Zamana göre* seçeneği (Bugün · Yaklaşan · Tümü) yapılmadı: tarihsiz işler varsayılan sekmede görünmezdi.
 
 **Sıra kendiliğinden kurulur:**
 
@@ -46,11 +66,12 @@ varsayılan sekmede görünmez.
 |---|---|
 | Geç kaldı | günü ya da saati geçmiş |
 | Bugün | bugünün işleri; *Sürüyor* olan işler tarihi ne olursa olsun burada ve en üstte |
-| Sırada | tarihi olmayanlar |
+| Öncelikli | tarihi olmayan öncelikliler, senin sıranla |
+| Sırada | tarihi olmayan diğerleri |
 | Bu hafta, Haftaya, Daha sonra | ileri tarihliler (hafta pazartesi başlar) |
 | Bekliyor | başkasını ya da bir parçayı bekleyenler; günü gelince yukarı döner |
 
-Başlık içinde önce öncelikliler, sonra saat, sonra elle verilen sıra (`Ctrl+↑` `↓`). Yeni not kendi başlığının üstüne gelir.
+Tarihli başlıklarda sırayı gün ve saat, diğerlerinde sen belirlersin (`Ctrl+↑` `↓` ya da sürükleyerek). Yeni not kendi başlığının üstüne gelir.
 
 **Durumlar:** Yapılacak ○ · Sürüyor ◐ · Bekliyor · Bitti ✓. *Öncelikli* bir işarettir, *Geç kaldı* hesaplanır; ikisi de durum
 değildir. Hiçbirini kullanmak zorunlu değil.
@@ -72,8 +93,9 @@ haftanınkini, çünkü haftalık rapor genelde o gün yazılır.
 | `Ctrl+P` | Süz: geç kalan, öncelikli, hepsi |
 | `Ctrl+↑` `↓` | Sırasını değiştir |
 | `Del`, `Ctrl+Z`, `Ctrl+C`, `Ctrl+K` | Sil, geri al, kopyala, bütün eylemler |
+| `Ctrl+Enter`, `Ctrl+O` | Notta geçen `dosya:satır`'ı aç, `notes.md`'yi bu satırda aç |
 
-`Ctrl+N` bugün boşta. Diğerleri yalnız bu sayfada geçerli ve başka sayfalardaki anlamlarıyla uyumlu: `Tab` ve `Ctrl+↑` `↓`
+`Ctrl+N` dışındakiler yalnız bu sayfada geçerli ve başka sayfalardaki anlamlarıyla uyumlu: `Tab` ve `Ctrl+↑` `↓`
 Ayarlar'daki gibi, `Alt+harf` ve `Ctrl+K` sonuçlardaki gibi. Tarayıcı `Ctrl+N`'i kendine ayırdığı için prototipte `Alt+N`.
 
 ## Yazım dili
@@ -95,7 +117,8 @@ Aynı yazım arama kutusunda, satır düzenlemede ve dosyada geçerlidir. Tanın
 - Bilgi notunda gün aranmaz: `kargo yarın gelir` bir iş değildir.
 - İngilizce karşılıkları da tanınır (`tomorrow`, `next friday`, `in 3 days`).
 
-Kurallar prototipte 94 örnekle denendi (ilk 88'i üç saat diliminde). Aynı örnekler C++ birim testi olur.
+Kurallar birim testli (`tests/test_when.cpp`, `tests/test_notes.cpp`); dosya okuma ve yazma ayrıca rastgele metinlerle ve bellek
+denetimiyle denendi: içerik hiç bozulmadı.
 
 ## Dosya: `notes.md`
 
@@ -131,65 +154,45 @@ Saati olan iş vakti gelince mevcut bildirim kartıyla çıkar: **Bitti** ve **1
 
 - Tek zamanlayıcı en yakın işe kurulur; bekleyen iş yoksa hiç çalışmaz (H4: boştayken %0 CPU).
 - Bilgisayar uykudayken kaçan hatırlatma uyanınca gösterilir (`WM_POWERBROADCAST`, saat değişince `WM_TIMECHANGE`).
+- Kamil başlamadan önce vakti geçmiş işler için kart çıkmaz; uyku sonrası en çok üç kart.
 - Kart kaçırılırsa iş *Geç kaldı*'ya geçer; sayaç ve widget kırmızı gösterir.
 
 ## Masaüstü widget'ı
 
-Listenin ilk altı satırı, aynı sırayla (*Bekliyor* hariç). Daireye tıklayınca biter, metne tıklayınca sayfa o notta açılır, **+** Kamil'i `not `
+Listenin ilk satırları (varsayılan altı), aynı sırayla (*Bekliyor* hariç). Daireye tıklayınca biter, metne tıklayınca sayfa o notta açılır, **+** Kamil'i `not `
 yazılı açar (widget'ta ayrı yazı kutusu yok). Başlığından taşınır, yeri `ui-state.tsv`'de tutulur.
 
 | Yol | Sonuç |
 |---|---|
 | Windows 11 Widget panosu | **Olmaz.** Win32 için yalnız paketli uygulama kabul ediyor; tek exe hedefiyle ve birincil hedefin Windows 10 olmasıyla çelişir |
-| Kendi penceremiz, masaüstü seviyesinde | **Öneri.** Programların arkasında durur, göz almaz |
-| Kendi penceremiz, hep üstte | Aynı pencerenin ayarı. Tek ekranda yer kaplar; isteyen seçer |
+| Kendi penceremiz, masaüstü seviyesinde | **Varsayılan.** Programların arkasında durur, göz almaz |
+| Kendi penceremiz, hep üstte | Aynı pencerenin ayarı (`notes.widget: top`). Tam ekran bir program çalışırken kendini gizler |
 
 - **Win+D:** Windows bir pencereyi bundan muaf tutmaya izin vermiyor, ama Rainmeter'ın *On Desktop* konumu görünür kalmayı
-  başarıyor. Denenecek yol: masaüstü öne gelince (`EVENT_SYSTEM_FOREGROUND`) pencereyi yeniden sıralamak.
+  başarıyor. Yol: masaüstü normalde bütün pencerelerin altındadır. En alta konan görünmez bir pencere onun altında kalmışsa masaüstü
+  yukarı kaldırılmış demektir; widget da onunla kaldırılır, bir program öne gelince geri iner. Yalnız öndeki pencere değişince bakılır
+  (`EVENT_SYSTEM_FOREGROUND`); durum değişince `kamil.log`'a bir satır düşer.
 - **Risk:** yeni Windows sürümleri bunu bozabilir. Rainmeter forumunda Windows 11 24H2 için bir düzeltmeden söz ediliyor
-  (arama özetinden; sayfanın kendisi okunamadı, doğrulanmadı). Gerçek Windows'ta denenmeden bitti sayılmaz; olmazsa *hep
+  (arama özetinden; sayfanın kendisi okunamadı, doğrulanmadı). Gerçek Windows'ta denenmeden kesinleşmiş sayılmaz; çalışmazsa *hep
   üstte* kalır.
-- **Yük:** yalnız değişince çizilir. `Renderer` kendi D3D cihazını açıyor; widget ikincisini açmaz, launcher'ınkini paylaşır
-  (H4: 40 MB altı).
+- **Yük:** yalnız değişince çizilir, bekleyen zamanlayıcısı yoktur.
 
 ## Kodda yeri
 
-| Parça | Var olan | Yeni |
-|---|---|---|
-| Yazım dili, sıra, dosya | `fold()`, `trim()` | `src/core/when.*`, `src/core/notes.*`; Windows'suz, birim testli |
-| Hızlı not | `scoped_query`, dönüşüm kartının seçim kuralı | `src/app/app_notes.cpp`: `not …` sorgusu, kaydetme, geri alma |
-| Sayfa | `Mode::Settings` kalıbı: `Motion`, `Glide`, satır içi `LineEdit`, haplı seçici | `Mode::Notes`, `src/ui/launcher_notes.cpp`; haplı seçici ortak işleve çıkar |
-| Renklenen yazı | `draw_line_edit` zaten `IDWriteTextLayout` kullanıyor | aralıklara `SetDrawingEffect` |
-| Tarih seçimi, eylemler | `show_list` / yüzen panel | süzgece yazılanı güne çeviren satır (`filter_actions`) |
-| Dosya izleme | `FileWatcher` | hangi dosyanın değiştiğini de bildirmeli (bugün yalnız `settings.yaml`) |
-| Hatırlatma | `Toasts` (düğmeler, `seconds`) | en yakın işe kurulan zamanlayıcı |
-| Arama sonuçları, `Ctrl+P` | `ItemKind`, `TypeFilter` | `Note` türü |
-| Simgeler | `tools/gen_fluent_icons.py` | bayrak, takvim, saat, not, daireler |
+| Dosya | İçerik |
+|---|---|
+| `src/core/when.*` | Gün ve saat okuma, gün adları; Windows'suz, birim testli |
+| `src/core/notes.*` | Not modeli, yazılanı okuma, başlıklar ve sıra, `notes.md` okuma / yazma; birim testli |
+| `src/app/app_notes.cpp` | Dosya (kendi iş parçacığı), geri alma, `not …` sorgusu, eylemler, hatırlatma, widget'ın bağlanması |
+| `src/ui/launcher_notes.cpp` | Notlar sayfası: liste, sekmeler, satır içi düzenleme, sürükleme |
+| `src/ui/notes_widget.*` | Masaüstü penceresi |
+| `src/ui/note_art.*` | Durum daireleri ve küçük simgeler; sayfa ve widget ortak kullanır |
 
-**Ayarlar** (*Notlar* bölümü): `notes.keywords` (`['not', 'yap', 'note', 'todo']`), `notes.file` (boş: ayar klasörü),
-`notes.reminders`, `notes.widget` (`off | desktop | top`), `notes.widget_rows`, `notes.hotkey` (boş; istenirse her programda
-hızlı notu açar, `spell.hotkey` gibi).
+**Ayarlar** (*Notlar* bölümü): `notes.keywords`, `notes.widget` (`off | desktop | top`), `notes.reminders`, `notes.hotkey`, `notes.file`.
 
-## Aşamalar
-
-Her aşama kendi başına kullanılır; beğenilmezse orada durulur.
-
-| Aşama | İçerik | Büyüklük |
-|---|---|---|
-| **1. Not ve liste** | yazım dili ve dosya (testleriyle), hızlı not, sayfa, sayaç, ayarlar, yardım ve F1 | B |
-| **2. Hatırlatma ve projeler** | saati gelen iş için kart; projede `Ctrl+K` → *Not ekle*, *Notlar*; önizlemede projenin açık notları; `dosya:satır` geçen notta `Ctrl+Enter` o satırı açar | O |
-| **3. Widget** | masaüstü penceresi, Win+D, birden çok ekran ve ölçek | O |
-
-Widget sona kaldı, çünkü ilk iki aşamayı değiştirmiyor ve değeri listenin kullanılmasına bağlı.
-
-**Nerede denenebilir:** yazım dili ve dosya Linux'ta birim testiyle; sayfa ve kartlar Wine'da; Win+D, sanal masaüstleri ve
-uyku yalnız gerçek Windows'ta.
-
-## Senden beklenen
-
-1. 1. aşamaya başlayalım mı?
-2. Sekmeler: **türe göre** (öneri) mi, zamana göre mi?
-3. Widget: **masaüstünde** (öneri) mi, hep üstte mi, şimdilik olmasın mı?
+**Değişiklikler nasıl güvende:** her değişiklik bir işlev olarak saklanır ve dosyaya yazılana kadar bekler. Dosya bu arada başka bir
+programda değiştiyse yeni hâli okunur ve bekleyen değişiklikler onun üstünde yeniden çalıştırılır; notlar içeriklerinden tanınıp
+kimliklerini korur. Kapanışta bekleyen bir şey kaldıysa beklemeden yazılır.
 
 ## Bilerek yapılmayacaklar
 

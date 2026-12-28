@@ -30,6 +30,7 @@ public:
     void home(bool extend);
     void end(bool extend);
     void select_all();
+    void set_caret(size_t pos) { place(pos < text_.size() ? pos : text_.size(), false); }
 
 private:
     size_t prev_index(size_t i) const;

@@ -21,6 +21,7 @@
 #include "core/hotkey.h"
 #include "core/item.h"
 #include "core/notes.h"
+#include "core/path_input.h"
 #include "core/project_state.h"
 #include "core/disk_search.h"
 #include "core/search.h"
@@ -392,7 +393,10 @@ private:
     void note_action(uint64_t id, const std::wstring& action);
     void show_note_days(uint64_t id);
     void open_note(uint64_t id);
-    void quick_note();  // the search with "not " typed
+    void quick_note(const std::wstring& project = {});  // the search with "not " typed
+    std::vector<const Note*> project_notes(const std::wstring& project, const std::vector<Note>& notes) const;  // its open tasks
+    std::optional<FileLocation> note_location(const Note& note) const;  // "serial_port.cpp:214" written in it
+    void open_note_location(const Note& note);
     bool note_query(const std::wstring& query, std::vector<Hit>& hits);  // "not kartı yarın dene"
     void add_note_hits(const std::wstring& query, std::vector<Hit>& hits);
     void add_note_fallback(const std::wstring& text, std::vector<Hit>& hits);

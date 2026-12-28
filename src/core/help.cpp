@@ -177,6 +177,26 @@ appearance:
     hotkey: Ctrl+Shift+F
     console: hidden
 )"},
+    {"notes", "Notes and tasks", "Notlar ve yapılacaklar",
+     R"(Type `note try the board tomorrow 14:30 !` in the search and press `Enter`: it is one of your tasks. The day, the time, `!` (priority) and `#project` are read from the sentence, there is no date field.
+- `Tab` makes it a plain note (an address, a command), `Shift+Enter` adds it and waits for the next one. `Ctrl+N` turns any text in the search into a task.
+- `Ctrl+N` with nothing typed opens the notes: late, today, **priority** (without a day, in your order), next up, then the coming days. The same field adds and searches.
+- `Space` finishes, `Enter` edits in place, `Alt+D` offers days or takes a typed one (`in 3 days`), `Ctrl+Z` undoes. Drag a task to give it another place; under another heading it takes that day or priority.
+- The widget shows the next tasks on the desktop: move it by its head, resize it at its edges, put a task off with the right button. `notes.widget: top` keeps it above the programs.
+- A task with a time shows a card when it is due. Everything is in `notes.md`: edit it yourself if you like, Kamil keeps what it does not know.)",
+     R"(Aramaya `not kartı yarın 14:30 dene !` yazıp `Enter`'a bas: yapılacaklarına eklenir. Gün, saat, `!` (öncelikli) ve `#proje` cümleden anlaşılır, tarih kutusu yoktur.
+- `Tab` onu bilgi notu yapar (adres, komut), `Shift+Enter` ekleyip sıradakini bekler. `Ctrl+N` aramadaki herhangi bir yazıyı işe çevirir.
+- Bir şey yazmadan `Ctrl+N` notları açar: geç kalan, bugün, **öncelikli** (tarihsiz, senin sıranla), sırada, sonra gelecek günler. Aynı kutu hem ekler hem arar.
+- `Space` bitirir, `Enter` yerinde düzenler, `Alt+D` gün önerir ya da yazdığını anlar (`3 gün sonra`), `Ctrl+Z` geri alır. Bir işi sürükleyip yerini değiştir; başka bir başlığın altına bırakınca o günü ya da önceliği alır.
+- Widget sıradaki işleri masaüstünde gösterir: başlığından taşınır, kenarlarından boyutlanır, sağ tık erteler. `notes.widget: top` onu programların üstünde tutar.
+- Saati olan iş, vakti gelince kartla hatırlatılır. Hepsi `notes.md`'dedir: istersen kendin düzenle, Kamil tanımadığı satırlara dokunmaz.)",
+     R"(notes:
+  keywords: ['not', 'yap', 'note', 'todo']
+  widget: desktop        # off | desktop | top
+  reminders: true
+  hotkey: Ctrl+Alt+N     # opens Kamil ready for a note, from any program
+  file: ''               # e.g. '%OneDrive%\notes.md'; empty: in Kamil's settings folder
+)"},
     {"spell", "Spell check", "Yazım denetimi",
      R"(Select a text and press `Ctrl+C` twice quickly or hold it down (or copy it, open Kamil, type `spell` and `Enter`): mistakes are underlined in English and Turkish at once (Windows' own dictionaries).
 - Not in terminals (there two `Ctrl+C` stop the program): copy, then press `spell.hotkey` (e.g. `Ctrl+Alt+Space`).
@@ -288,6 +308,7 @@ constexpr ShortcutGroup kShortcutGroups[] = {
     {"General", "Genel"},
     {"Moving around", "Gezinme"},
     {"View", "Görünüm"},
+    {"Notes page", "Notlar sayfası"},
 };
 
 constexpr Shortcut kShortcuts[] = {
@@ -297,6 +318,7 @@ constexpr Shortcut kShortcuts[] = {
     {0, "Actions", "Eylemler", "Ctrl K"},
     {0, "Copy the path", "Yolu kopyala", "Ctrl C"},
     {0, "Complete", "Tamamla", "Tab"},
+    {0, "Notes; a typed text becomes a task", "Notlar; yazılanı işe çevirir", "Ctrl N"},
     {0, "Back / close", "Geri / kapat", "Esc"},
     {1, "Select a row", "Satır seç", "↑ ↓"},
     {1, "Open the n-th row", "n. satırı aç", "Alt 1…9"},
@@ -310,6 +332,20 @@ constexpr Shortcut kShortcuts[] = {
     {2, "Settings", "Ayarlar", "Ctrl ,"},
     {2, "Show the Alt keys (hold)", "Alt tuşlarını göster (basılı tut)", "Alt"},
     {2, "This page", "Bu sayfa", "F1"},
+    {3, "Done / open again", "Bitti / geri aç", "Space"},
+    {3, "Edit; copy a plain note", "Düzenle; bilgi notunu kopyala", "↵"},
+    {3, "Day", "Tarih", "Alt D"},
+    {3, "Priority", "Öncelikli", "Alt P"},
+    {3, "Doing, waiting, to do", "Sürüyor, bekliyor, yapılacak", "Alt S"},
+    {3, "Everything else", "Diğer eylemler", "Ctrl K"},
+    {3, "Move it in the list", "Sırasını değiştir", "Ctrl ↑ ↓"},
+    {3, "Next tab", "Sonraki sekme", "Tab"},
+    {3, "Only late, only priority", "Yalnız geç kalan, öncelikli", "Ctrl P"},
+    {3, "Copy; under Done the week", "Kopyala; Bitti'de haftayı", "Ctrl C"},
+    {3, "Undo", "Geri al", "Ctrl Z"},
+    {3, "Delete", "Sil", "Del"},
+    {3, "Open notes.md at this line", "notes.md'yi bu satırda aç", "Ctrl O"},
+    {3, "Back", "Geri", "Esc"},
 };
 
 }  // namespace

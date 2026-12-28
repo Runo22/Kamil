@@ -272,7 +272,7 @@ public:
     TypeFilter type_filter() const { return type_filter_; }
     // A second line under "No results", e.g. which folders were searched; call before set_results().
     void set_empty_hint(std::wstring text) { empty_hint_ = std::move(text); }
-    void type(std::wstring text);  // as if it was typed into the empty search
+    void type(std::wstring text, size_t caret = std::wstring::npos);  // as if it was typed into the empty search
     // Number of results per type, shown in the filter menu; call before set_results().
     void set_type_counts(const TypeCounts& counts) { type_counts_ = counts; }
     void set_version_text(std::wstring text) { version_text_ = std::move(text); }  // "Kamil 2.1.0.40 (1a2b3c4)": the ⚙ menu's last line
@@ -314,6 +314,7 @@ public:
     void show_notes(NoteTab tab, uint64_t select = 0);
     void set_notes(NotesView view);         // shown now or the next time the page opens
     void edit_note(uint64_t id);            // its line becomes a text field
+    void search_notes(std::wstring text);   // as if it was typed on the page
     void glow_note(uint64_t id);            // lights up for a moment: it was added or changed
     bool in_notes() const { return notes_page_ && visible(); }
     NoteTab note_tab() const { return nt_.tab; }

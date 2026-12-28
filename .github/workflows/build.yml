@@ -36,14 +36,14 @@ jobs:
       - name: Core unit tests
         run: |
           cmake --preset linux-tests
-          cmake --build --preset linux-tests -j
+          cmake --build --preset linux-tests -j "$(nproc)"  # a bare -j starts every file at once: out of memory
           ctest --preset linux-tests
       - name: MinGW compile check
         run: |
           cmake --preset mingw-check
-          cmake --build --preset mingw-check -j
+          cmake --build --preset mingw-check -j "$(nproc)"
       - name: Search benchmark (informational)
         run: |
           cmake -S . -B out/build/bench -DCMAKE_BUILD_TYPE=Release
-          cmake --build out/build/bench --target kamil_bench -j
+          cmake --build out/build/bench --target kamil_bench -j "$(nproc)"
           out/build/bench/kamil_bench

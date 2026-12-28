@@ -696,12 +696,13 @@ void LauncherWindow::text_changed() {
     render();
 }
 
-void LauncherWindow::type(std::wstring text) {
+void LauncherWindow::type(std::wstring text, size_t caret) {
     if (notes_page_) leave_notes();
     if (mode_ == Mode::Help) leave_help();
     if (mode_ == Mode::Settings) leave_settings();
     if (mode_ != Mode::Results) close_actions();
     edit_.set_text(std::move(text));
+    edit_.set_caret(caret);
     text_changed();
 }
 
@@ -2630,6 +2631,7 @@ std::vector<LauncherWindow::HelpBlock> LauncherWindow::build_help(const Item* it
     }
     const auto groups = shortcut_groups();
     for (size_t g = 0; g < groups.size(); ++g) {
+        if ((g == kNoteShortcuts) != notes_page_) continue;  // each page shows its own keys
         HelpBlock b;
         b.title = widen(loc(groups[g].title_en, groups[g].title_tr));
         for (const auto& k : shortcuts())
@@ -2637,7 +2639,7 @@ std::vector<LauncherWindow::HelpBlock> LauncherWindow::build_help(const Item* it
         blocks.push_back(std::move(b));
     }
     // The user's own command keys (settings.yaml → commands:); they win over Kamil's keys.
-    if (cb_.user_shortcuts) {
+    if (cb_.user_shortcuts && !notes_page_) {
         HelpBlock mine;
         mine.title = loc(L"Your commands", L"Komutlarınız");
         for (auto& [label, keys] : cb_.user_shortcuts()) mine.rows.push_back({label, keys, false});

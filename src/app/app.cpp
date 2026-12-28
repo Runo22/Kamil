@@ -1217,9 +1217,10 @@ std::vector<ListSection> App::group_actions(std::vector<Item>& actions, const st
         if (starts(L"proj-") || starts(L"pick-") || starts(L"set-") || t == L"edit-args") return 1;
         if (starts(L"git-") && t != L"git-bash" && t != L"git-gui") return 2;
         if (starts(L"copy-") || t == L"file-copy") return 3;
+        if (starts(L"note-")) return 5;
         return 4;
     };
-    static constexpr int kGroups = 5;
+    static constexpr int kGroups = 6;
     std::vector<int> order;
     std::vector<std::vector<Item>> groups(kGroups);
     for (auto& a : actions) {
@@ -1230,8 +1231,8 @@ std::vector<ListSection> App::group_actions(std::vector<Item>& actions, const st
     actions.clear();
     std::vector<ListSection> sections;
     for (const int g : order) {
-        static const wchar_t* const en[kGroups] = {L"Jobs", L"Project", L"Git", L"Copy", L"Open"};
-        static const wchar_t* const tr[kGroups] = {L"VS işleri", L"Proje", L"Git", L"Kopyala", L"Aç"};
+        static const wchar_t* const en[kGroups] = {L"Jobs", L"Project", L"Git", L"Copy", L"Open", L"Notes"};
+        static const wchar_t* const tr[kGroups] = {L"VS işleri", L"Proje", L"Git", L"Kopyala", L"Aç", L"Notlar"};
         std::wstring title = loc(en[g], tr[g]);
         if (g == 1 && !preset.empty()) title += L" · " + preset;
         sections.push_back(ListSection{actions.size(), std::move(title), {}});
@@ -1317,6 +1318,13 @@ std::vector<Item> App::actions_for(const Item& item) const {
             add_git_actions(item.path, list);
             if (!tools_.git_bash.empty()) list.push_back(make_action(L"git-bash", loc(L"Open in Git Bash", L"Git Bash'te aç"), tools_.git_bash, 0));
             if (!tools_.git_gui.empty()) list.push_back(make_action(L"git-gui", L"Git GUI", tools_.git_gui, 0));
+            {  // the notes of this project
+                const std::vector<Note> notes = notes_.notes();
+                const auto open = project_notes(item.title, notes);
+                list.push_back(make_action(L"note-new", loc(L"Add a note…", L"Not ekle…"), {}, kGlyphAdd, L"#" + item.title));
+                if (!open.empty())
+                    list.push_back(make_action(L"note-list", fmt(loc(L"Open tasks: {}", L"Açık işler: {}"), std::to_wstring(open.size())), {}, kGlyphNotes, open.front()->text));
+            }
             list.push_back(make_action(L"copy-path", loc(L"Copy path", L"Yolu kopyala"), {}, kGlyphCopy, item.path));
             list.push_back(make_action(L"copy-branch", loc(L"Copy branch name", L"Dal adını kopyala"), {}, kGlyphBranch));
             // The default Enter action first.

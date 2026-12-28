@@ -20,6 +20,7 @@ Tasarım ve yol haritası: [`docs/TASARIM.md`](docs/TASARIM.md)
 [Dosyayı satırında aç](#dosyayı-satırında-aç-maincpp120) ·
 [Çalışma alanları](#çalışma-alanları-workspaces) ·
 [Conan paketleri](#conan-paketleri) ·
+[Notlar ve yapılacaklar](#notlar-ve-yapılacaklar-ctrln) ·
 [Yazım denetimi](#yazım-denetimi) ·
 [Dahili komutlar](#dahili-komutlar) ·
 [Ayarlar](#ayarlar) ·
@@ -82,6 +83,7 @@ Yazmaya başla: sonuçlar her tuşta güncellenir. Boş pencerede en sık / son 
 | `Ctrl+K` veya metnin sonunda `→` | **Eylem paneli**: seçili öğe için yapılabilecek her şey, pencerenin sağ yarısında; sonuçlar ve seçili satır solda görünür kalır |
 | `Esc` veya boş filtrede `←` | Eylem panelinden geri dön; ana listede pencereyi kapat |
 | `Ctrl+I` | **Önizleme paneli** aç / kapat (bkz. [Önizleme](#önizleme-ctrli)) |
+| `Ctrl+N` | **Notlar**: yazı varsa onu yapılacaklara ekler, yoksa notlar sayfasını açar (bkz. [Notlar ve yapılacaklar](#notlar-ve-yapılacaklar-ctrln)) |
 | `Ctrl+P` / `Ctrl+Shift+P` | **Tür filtresi**: Tümü → Uygulamalar → Projeler → Dosyalar → Klasörler → Komutlar (geri) |
 | `F1` | **Kısayol sayfası**: seçili öğenin tuşları en üstte, sonra hepsi; `Esc` ile geri |
 | `Alt` (basılı tut) | Hızlı eylem harflerini ve satır numaralarını (`Alt+1` … `Alt+9`) göster |
@@ -482,6 +484,69 @@ gelir, aynı adlı klasörler altta kalır. `conan fmt` yalnızca paketlerde ara
   Bulunamazsa *Kamil: Diagnostics* raporundaki `Conan:` satırı nereye bakıldığını söyler. Liste açılışta, *Kamil: Rescan* ile ve pencere en son bir dakikadan önce açıldıysa yeniden
   okunur. Kapatmak için `dev.conan: false`.
 
+## Notlar ve yapılacaklar (`Ctrl+N`)
+
+Aklına geleni aramaya yaz: `not kartı yarın 14:30 dene ! #sensor` + `Enter`. Gün, saat, `!` (öncelikli) ve `#proje` cümleden
+anlaşılır ve yazarken renklenir; tarih kutusu yoktur. Kelimeler: `not`, `yap`, `note`, `todo` (`notes.keywords`).
+
+| Yaz | Olan |
+|---|---|
+| `yarın`, `cumaya kadar`, `haftaya salı`, `hafta sonu`, `ay sonu`, `15 ocak`, `ayın 15'i`, `05.01` | Günü |
+| `14:30`, `saat 3`, `yarın akşam 8'de`, `cuma sabahı`, `20 dk sonra` | Saati; vakti gelince kartla hatırlatılır |
+| `!` | Öncelikli |
+| `#sen` | Proje: `SensorUI`'ye tamamlanır (`PR #45`, `#include`, `#FF8800` proje sayılmaz) |
+| `"yarın" kelimesini çevir` | Tırnak içi olduğu gibi kalır |
+
+Bu ekranda `Tab` yapılacak ile **bilgi notu** (adres, komut, ayar) arasında geçer, `Shift+Enter` ekleyip sıradakini bekler. Çok satırlı
+bir metin yapıştırılırsa ilk satır başlık olur, gerisi altına yazılır. `Ctrl+N` aramadaki herhangi bir yazıyı işe çevirir. Açık notlar normal
+aramada da bulunur. `notes.hotkey` (ör. `Ctrl+Alt+N`) Kamil'i her programdan yeni not için açar.
+
+### Notlar sayfası
+
+Bir şey yazmadan `Ctrl+N` (ya da arama kutusunun yanındaki sayaç; geç kalan varsa kırmızı). Üç sekme: **Yapılacak**, **Bilgi notları**, **Bitti**.
+Sırayı Kamil kurar: Geç kaldı · Bugün · **Öncelikli** (tarihsiz ama önemli, senin sıranla) · Sırada · Bu hafta · Haftaya · Daha sonra · Bekliyor.
+Üstteki kutu hem ekler hem arar.
+
+| Tuş | İşlev |
+|---|---|
+| `Space`, soldaki daireye tıklamak | Bitti; yeniden: geri aç |
+| `Enter`, `Alt+E`, `F2` | Yerinde düzenle: gün, saat ve `!` aynı satırda; bilgi notunda `Enter` kopyalar |
+| `Alt+D` | Tarih: hazır günler ya da yaz (`3 gün sonra`, `15 ocak 14:30`) |
+| `Alt+P` · `Alt+S` | Öncelikli · Sürüyor → Bekliyor → Yapılacak |
+| `Ctrl+↑↓`, fareyle sürüklemek | Yerini değiştir. Başka bir başlığın altına bırakılan iş o günü ya da önceliği alır |
+| `Tab` · `Ctrl+P` | Sonraki sekme · yalnız geç kalanlar / öncelikliler |
+| `Ctrl+C` | Kopyala; *Bitti*'de haftanın listesi (pazartesi: geçen haftanınki), rapora hazır |
+| `Ctrl+Z` · `Del` · `Ctrl+K` | Geri al (20 adım) · sil · diğer eylemler |
+| `Ctrl+O` | `notes.md`'yi bu satırda aç (alt satırlar orada yazılır) |
+
+### Masaüstü widget'ı
+
+İlk nottan sonra masaüstünün sağ üstünde sıradaki işler durur: programların arkasında, `Win+D` ile görünür. Başlığından taşınır,
+kenarlarından satır satır boyutlanır (ekranın en çok üçte biri genişliğinde ve üçte ikisi yüksekliğinde), yeri hatırlanır. Daireye tıklamak bitirir, satıra tıklamak notu
+açar, `+` yeni iş, sağ tık erteler; başlığa sağ tıkla *Masaüstünde* / *Hep üstte* / *Kapat*. Ayar: `notes.widget: off | desktop | top`.
+
+### `notes.md`
+
+Notlar tek bir Markdown dosyasındadır: `%APPDATA%\Kamil\notes.md` ya da `notes.file` (ör. `'%OneDrive%\notlar.md'`). Kendin de düzenleyebilirsin; Kamil
+açıkken kaydettiğin değişiklik hemen görünür, tanımadığı satırlara ve başlıklara dokunmaz. Aynı anda ikiniz de değiştirirseniz ikisi de kalır. Yarım dosya hiç
+yazılmaz; her çalışmanın ilk değişikliğinden önce `notes.md.bak` alınır. Not metinleri günlüğe ve tanılama raporuna yazılmaz.
+
+```markdown
+# Yapılacak
+- [/] ! COM port zaman aşımını düzelt #SensorUI @2026-12-28
+      Zaman aşımı 500 ms, kart 800 ms'de cevap veriyor.
+- [ ] Test planı toplantısı @2026-12-28 14:30
+
+# Bilgi notları
+- Flash komutu
+  py D:\tools\flash.py --port COM7
+
+# Bitti
+- [x] Seri port günlüğünü temizle (2026-12-28 09:12)
+```
+
+`[ ]` yapılacak, `[/]` sürüyor, `[~]` bekliyor, `[x]` bitti. Tasarım kararları: `docs/notlar/NOTLAR.md`.
+
 ## Yazım denetimi
 
 Windows'un kendi yazım denetleyicisiyle (yüklü dil paketlerinin sözlükleri; Kamil'e sözlük eklenmez) İngilizce ve
@@ -671,6 +736,7 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Komut | İşlev |
 |---|---|
 | Kamil: Settings / *Ayarlar* | Launcher'ın içinde ayarlar sayfası; launcher'dayken `Ctrl+,` (bkz. [Ayarlar sayfası](#ayarlar-sayfası)) |
+| Kamil: Notes / *Notlar* | Yapılacaklar ve bilgi notları; launcher'dayken `Ctrl+N` |
 | Kamil: Edit settings.yaml / *settings.yaml'ı düzenle* | `settings.yaml`'ı düzenleyicide açar |
 | Kamil: Open settings folder / *Ayar klasörünü aç* | Ayar, öğrenme ve önbellek dosyalarının klasörü |
 | Kamil: Reload settings / *Ayarları yeniden yükle* | `settings.yaml`'ı yeniden okur (normalde kaydedince otomatik) |
@@ -686,7 +752,7 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Kamil: Open log / *Günlüğü aç* | `kamil.log` |
 | Kamil: Quit / *Çıkış* | Kamil'i kapatır |
 
-**⚙ menüsü** (arama kutusunun sağında; `↑` `↓` `Enter`, `Esc` kapatır): Ayarlar (`Ctrl+,`) · settings.yaml'ı düzenle ·
+**⚙ menüsü** (arama kutusunun sağında; `↑` `↓` `Enter`, `Esc` kapatır): Notlar (`Ctrl+N`) · Ayarlar (`Ctrl+,`) · settings.yaml'ı düzenle ·
 Kısayollar (`F1`) · Yardım sayfası · Konsol · Günlük · Yeniden tara · Kamil'den çık; en altta sürüm ve commit.
 
 **Tray menüsü** (simgeye sağ tık) yalnız launcher'a ulaşılamadığında gerekenleri tutar: Kamil'i aç · VS işleri ve tümünü

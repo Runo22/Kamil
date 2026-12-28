@@ -33,6 +33,7 @@ struct Shortcut {
     const char* keys;  // key caps separated by spaces: "Shift ↵", "Alt 1…9"
 };
 std::span<const ShortcutGroup> shortcut_groups();
+inline constexpr size_t kNoteShortcuts = 3;  // the group of the notes page
 std::span<const Shortcut> shortcuts();
 
 // The whole page: self-contained HTML (no network), light and dark, a filter box, copy buttons.

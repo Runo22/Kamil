@@ -518,6 +518,12 @@ void LauncherWindow::notes_paste(LineEdit& edit) {
     nt_.body = std::wstring(all.substr(end + 1));
 }
 
+void LauncherWindow::search_notes(std::wstring text) {
+    if (!notes_page_) return;
+    edit_.set_text(std::move(text));
+    notes_text_changed();
+}
+
 void LauncherWindow::edit_note(uint64_t id) {
     if (!notes_page_) return;
     if (mode_ == Mode::Actions) close_actions();
@@ -531,10 +537,7 @@ void LauncherWindow::edit_note(uint64_t id) {
     nt_.edit.set_text(words);
     // The caret at the end of the text itself, before its day and marks.
     const size_t at = words.find(note->text);
-    if (at != std::wstring::npos) {
-        nt_.edit.home(false);
-        while (nt_.edit.caret() < at + note->text.size()) nt_.edit.move_right(false, false);
-    }
+    if (at != std::wstring::npos) nt_.edit.set_caret(at + note->text.size());
     nt_.edit_scroll = 0;
     nt_.edit_draft = read_note(words, nt_.now, nt_.view.projects, note->info);
     notes_build();
@@ -755,7 +758,10 @@ bool LauncherWindow::notes_key(WPARAM vk, bool alt, bool ctrl, bool shift) {
             notes_set_tab(static_cast<NoteTab>((static_cast<int>(n.tab) + step) % 3));
             return true;
         }
-        case VK_RETURN: notes_activate(shift); return true;
+        case VK_RETURN:
+            if (ctrl && id) return act(L"note-line");  // "serial_port.cpp:214" in the note
+            notes_activate(shift);
+            return true;
         case VK_UP: move(-1, true); return true;
         case VK_DOWN: move(1, true); return true;
         case VK_PRIOR: move(-7, false); return true;
@@ -1094,7 +1100,7 @@ void LauncherWindow::draw_note_row(ID2D1DeviceContext* dc, ID2D1SolidColorBrush*
     } else if (task && note.due != kNoDay) {  // under "Today" only the time
         when = row.group == NoteGroup::Today && note.due == n.now.day ? time_text(note.time) : due_label(note.due, note.time, n.now);
     }
-    if (!when.empty() && (wide || row.group == NoteGroup::Late))
+    if (!when.empty() && (wide || (row.group == NoteGroup::Late && list_w_ > s(260.f))))
         if (auto tl = layout_of(dw, when, fmt_kind_.Get(), 200.f)) {
             const DWRITE_TEXT_METRICS m = metrics_of(tl.Get());
             r -= m.widthIncludingTrailingWhitespace;
