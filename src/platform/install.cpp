@@ -121,4 +121,29 @@ std::wstring start_after_install(const std::filesystem::path& exe) {
     return {};
 }
 
+std::optional<RunningKamil> running_kamil(const wchar_t* window_class) {
+    RunningKamil r;
+    r.window = FindWindowW(window_class, nullptr);
+    if (!r.window) return std::nullopt;
+    GetWindowThreadProcessId(r.window, &r.pid);
+    if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, r.pid)) {
+        std::wstring path(32768, L'\0');
+        DWORD size = static_cast<DWORD>(path.size());
+        if (QueryFullProcessImageNameW(process, 0, path.data(), &size)) r.exe = path.substr(0, size);
+        CloseHandle(process);
+    }
+    if (!r.exe.empty()) r.version = exe_file_version(r.exe);
+    return r;
+}
+
+bool close_kamil(const RunningKamil& running, DWORD timeout_ms) {
+    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, running.pid);
+    if (!process) return false;
+    // Its main window is hidden and has no close button: WM_CLOSE only ever comes from here (or the Task Manager) and
+    // ends the message loop, after which everything is saved.
+    const bool gone = PostMessageW(running.window, WM_CLOSE, 0, 0) && WaitForSingleObject(process, timeout_ms) == WAIT_OBJECT_0;
+    CloseHandle(process);
+    return gone;
+}
+
 }  // namespace kamil

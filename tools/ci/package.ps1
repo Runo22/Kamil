@@ -41,6 +41,8 @@ $got = '{0}.{1}.{2}.{3}' -f $v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart
 if ($got -ne "$version.0") { throw "Kamil.exe is $got, the tag says $version.0" }
 Write-Host "Kamil.exe $got"
 
+# Everything in OutDir is published: nothing of an earlier version may be left in it.
+if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $exeOut = Join-Path $OutDir 'Kamil.exe'
 $zipOut = Join-Path $OutDir "Kamil-$version-x64.zip"

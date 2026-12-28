@@ -845,6 +845,7 @@ Sürüm, en yakın `vX.Y.Z` git tag'inden gelir; dördüncü sayı o tag'den son
 | `v1.3.0` | Yazım denetimi, Kamil: Yardım |
 | `v2.0.0` | UI v2 |
 | `v2.1.0` | Ayarlar sayfası (kısayol yakalama, Ctrl+Z, listeler), ⚙ menüsü, Kamil'in kendi bildirim kartları, uzak bağlantılar, Ctrl+C ile yazım denetimi, yeni ikon, hareketler |
+| `v2.2.0` | Dosya araması (projeler, kullanıcı klasörü, bütün diskler), PATH programları, TeamViewer şifreleri ve `tw` listesi, hesap ve hata kodları, konsolda arama |
 
 Yeni sürüm: `git tag -a v2.2.0 -m "..."` ve `git push origin v2.2.0`. Ara commit'ler için tag gerekmez.
 Tag push'lanınca `.github/workflows/release.yml` exe'yi MSVC ile derler, testleri çalıştırır, exe'nin sürümünün
@@ -883,6 +884,10 @@ Güncelle (2.0.0.1 → 2.0.0.3)** görünür. Enter:
 2. Başlat menüsüne *Kamil* kısayolu ekler,
 3. `general.start_with_windows` açıksa Windows açılışını kurulu kopyaya yönlendirir,
 4. bu build'i kapatıp kurulu kopyayı başlatır ("Kamil 2.0.0.3 kuruldu" balonu).
+
+**Eski bir Kamil çalışırken** daha yeni bir `Kamil.exe` açılırsa (ör. release'ten indirilen) *Kamil 2.2.0 çalışıyor. 2.2.1
+sürümüne güncellensin mi?* diye sorar; **Evet** eskisini kapatır, yenisini kurar ve başlatır. 2.2.0 ve öncesi bunu
+sormaz, eskisinin penceresini açar: o sürümlere geçerken önce tepsi simgesinden *Çıkış* yap.
 
 Debug build'ler ve portable mod (exe'nin yanında `data` klasörü) kurulum önermez. Kurulu bir kopya varken
 **Windows ile başlat** her zaman ona işaret eder; build klasöründen çalıştırılan bir Kamil bu kaydı kendine

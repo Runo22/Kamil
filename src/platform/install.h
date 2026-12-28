@@ -36,4 +36,17 @@ std::wstring create_start_menu_shortcut(const std::filesystem::path& exe);
 // process has exited (single instance) and then says that it was installed.
 std::wstring start_after_install(const std::filesystem::path& exe);
 
+// The Kamil that is running in this session, found by its window.
+struct RunningKamil {
+    HWND window = nullptr;
+    DWORD pid = 0;
+    std::filesystem::path exe;        // empty when it may not be asked
+    std::optional<Version> version;   // of its exe
+};
+std::optional<RunningKamil> running_kamil(const wchar_t* window_class);
+
+// Closes it as "Kamil: Quit" does and waits until its process is gone. False when it did not go (it may run as
+// administrator, or show a message).
+bool close_kamil(const RunningKamil& running, DWORD timeout_ms);
+
 }  // namespace kamil

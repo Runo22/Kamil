@@ -132,7 +132,8 @@ public:
     ~App();
 
     // after_install: started by "Kamil: Install / Upgrade" (--after-install), says so instead of "running".
-    int run(HINSTANCE instance, bool autostart, bool after_install = false);
+    // install_now: the user agreed already to replace the older Kamil that was running.
+    int run(HINSTANCE instance, bool autostart, bool after_install = false, bool install_now = false);
 
 private:
     struct Job;

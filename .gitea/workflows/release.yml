@@ -47,7 +47,9 @@ jobs:
           GIT_CONFIG_KEY_0: http.extraheader
           GIT_CONFIG_VALUE_0: "Authorization: token ${{ gitea.token }}"
         run: |
+          rem A leftover of an earlier run (a file still open) would bring its old exe and dist along.
           if exist kamil rmdir /s /q kamil
+          if exist kamil (echo The old "kamil" folder could not be removed: a program still uses it. & exit /b 1)
           git init -q kamil || exit /b 1
           git -C kamil fetch -q --force --tags "%SERVER%/%REPO%.git" || exit /b 1
           git -C kamil -c advice.detachedHead=false checkout -q --force "refs/tags/%TAG%" || exit /b 1

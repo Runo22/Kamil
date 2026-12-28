@@ -127,7 +127,7 @@ HICON App::tray_icon() const {
     return tray_icons_[read_system_theme().taskbar_dark ? 0 : 1];
 }
 
-int App::run(HINSTANCE instance, bool autostart, bool after_install) {
+int App::run(HINSTANCE instance, bool autostart, bool after_install, bool install_now) {
     instance_ = instance;
     paths_ = resolve_paths();
     set_language(system_language());  // until settings.yaml is read; also the language of a new settings.yaml
@@ -250,6 +250,10 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install) {
                fmt(loc(L"Running from {}. Press {} to open it.", L"{} konumundan çalışıyor. Açmak için {} tuşlarına basın."),
                    paths_.exe.parent_path().wstring(), hotkey_display(hotkey_text_)),
                Tray::Balloon::Info);
+    } else if (install_now && install_offer_) {
+        run_install();
+    } else if (install_now) {  // the installed one is as new as this one: only an older copy was running
+        show_launcher();
     } else if (!autostart && hotkey_ok_ && !crashed_last_time_)
         notify(loc(L"Kamil is running", L"Kamil çalışıyor"),
                fmt(loc(L"Press {} to open it.", L"Açmak için {} tuşlarına basın."), hotkey_display(hotkey_text_)), Tray::Balloon::Info);
