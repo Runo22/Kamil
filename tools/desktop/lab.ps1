@@ -56,8 +56,8 @@ function Start-Kamil($exe, $settings, $withNotes) {
   Start-Sleep 5
 }
 foreach ($v in @(@('old', $old), @('new', $new))) {
-  foreach ($how in '-many', '-wallpaper') {  # the second stays until Explorer starts again: last
-    if ('win-d' -notin $parts) { continue }
+  foreach ($how in '-focus', '-many', '-wallpaper') {  # the last one stays until Explorer starts again
+    if ($(if ($how -eq '-focus') { 'focus' } else { 'win-d' }) -notin $parts) { continue }
     $name = "kamil-$($v[0])$how"
     Start-Kamil $v[1] $base $true
     & $lab "$out\$name" 'Kamil.NotesWidget' $how 2>&1 | Out-Null

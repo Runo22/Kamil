@@ -2,7 +2,8 @@
 // Windows runners have one): opens small windows that are fixed to the desktop in different ways, presses Win+D, and
 // writes down which of them can still be seen. desktop_lab.exe OUTDIR [class of another window to watch] [-many]
 // -many: with the animations of a normal computer and eight programs open. -wallpaper: with the desktop split in two, as
-// programs that animate the wallpaper leave it.
+// programs that animate the wallpaper leave it. -focus: Win+D while the desktop is in front already, twice in a row, from
+// the taskbar, over a maximized program.
 #ifndef UNICODE
 #define UNICODE
 #define _UNICODE
@@ -39,7 +40,7 @@ namespace {
 
 std::wstring g_out;
 std::wstring g_watch;
-bool g_many = false, g_wallpaper = false;
+bool g_many = false, g_wallpaper = false, g_focus = false;
 ULONGLONG g_t0 = 0;
 std::mutex g_log;
 FILE* g_file = nullptr;
@@ -302,8 +303,13 @@ const wchar_t* event_name(DWORD e) {
 }
 void CALLBACK on_event(HWINEVENTHOOK, DWORD e, HWND h, LONG object, LONG child, DWORD, DWORD) {
     const wchar_t* n = event_name(e);
+    if (n && g_focus && object == OBJID_CLIENT && e == EVENT_OBJECT_REORDER) say(L"   event REORDER (client)  %p %s (%s)", h, cls(h).c_str(), exe_of(h).c_str());
     if (!n || object != OBJID_WINDOW || child != CHILDID_SELF) return;
     const std::wstring c = cls(h);
+    if (g_focus && exe_of(h) == L"explorer.exe" && GetAncestor(h, GA_ROOT) == h) {
+        say(L"   event %-13s %p %s (explorer.exe)", n, h, c.c_str());
+        return;
+    }
     const bool desk = c == L"Progman" || c == L"WorkerW" || c == L"SHELLDLL_DefView" || c.rfind(L"Lab.", 0) == 0 || c.rfind(L"Kamil", 0) == 0 || h == GetDesktopWindow();
     if (e == EVENT_SYSTEM_FOREGROUND || desk) say(L"   event %-13s %p %s (%s)", n, h, c.c_str(), exe_of(h).c_str());
 }
@@ -334,6 +340,16 @@ void follow(const wchar_t* label) {  // how it goes on after a key
         pump(ms);
         status(label);
     }
+}
+
+void click(int x, int y) {
+    SetCursorPos(x, y);
+    pump(60);
+    INPUT i[2]{};
+    i[0].type = i[1].type = INPUT_MOUSE;
+    i[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+    i[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    SendInput(2, i, sizeof(INPUT));
 }
 
 HWND app_window(const wchar_t* name, int x, int y) {
@@ -372,6 +388,80 @@ void about() {
         GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), ai.iMinAnimate, progman(), cls(progman()).c_str());
 }
 
+// The desktop may be in front before Win+D: then no other window comes there, and Windows does not say that one did.
+void focus_steps() {
+    const int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+    const int free_x = sw / 2 + 60, free_y = sh - 130;  // where only the desktop is
+    const auto win_d = [](const wchar_t* label) {
+        say(L"==== %s", label);
+        keys({VK_LWIN, 'D'});
+        follow(label);
+        shot(L"focus");
+    };
+    const auto launcher = [] {
+        if (HWND w = FindWindowW(L"Kamil.AppWindow", nullptr)) {
+            PostMessageW(w, WM_APP + 1, 0, 0);
+            pump(900);
+            say(L"launcher: front %s", cls(GetForegroundWindow()).c_str());
+            keys({VK_ESCAPE});
+            pump(700);
+        }
+    };
+    keys({VK_LWIN, 'M'});
+    pump(1300);
+    click(free_x, free_y);
+    pump(600);
+    dump(L"1 nothing open, the desktop clicked");
+    status(L"1 nothing open");
+    win_d(L"1 Win+D, nothing open");
+    dump(L"1 Win+D, nothing open");
+    win_d(L"1 Win+D once more");
+    launcher();
+    status(L"2 launcher used");
+    win_d(L"2 Win+D after the launcher");
+    win_d(L"2 Win+D once more");
+
+    HWND app = app_window(L"a program", 60, 120);
+    SetForegroundWindow(app);
+    pump(600);
+    click(free_x, free_y);
+    pump(600);
+    status(L"3 program, desktop clicked");
+    win_d(L"3 Win+D, desktop clicked");
+    dump(L"3 Win+D, desktop clicked");
+    click(free_x, free_y);
+    pump(500);
+    status(L"3 clicked while shown");
+    win_d(L"3 Win+D once more");
+
+    SetForegroundWindow(app);
+    pump(400);
+    say(L"==== 4 three times in a row");
+    for (int i = 0; i < 3; ++i) {
+        keys({VK_LWIN, 'D'});
+        pump(90);
+    }
+    follow(L"4 three times in a row");
+    keys({VK_LWIN, 'D'});
+    pump(1200);
+
+    SetForegroundWindow(app);
+    pump(400);
+    say(L"==== 5 the corner of the taskbar");
+    click(sw - 2, sh - 6);
+    follow(L"5 corner of the taskbar");
+    shot(L"corner");
+    click(sw - 2, sh - 6);
+    follow(L"5 corner once more");
+
+    ShowWindow(app, SW_MAXIMIZE);
+    SetForegroundWindow(app);
+    pump(700);
+    status(L"6 maximized program");
+    win_d(L"6 Win+D over it");
+    win_d(L"6 Win+D once more");
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -381,6 +471,7 @@ int wmain(int argc, wchar_t** argv) {
     for (int i = 2; i < argc; ++i) {
         if (!wcscmp(argv[i], L"-many")) g_many = true;
         else if (!wcscmp(argv[i], L"-wallpaper")) g_wallpaper = true;
+        else if (!wcscmp(argv[i], L"-focus")) g_focus = true;
         else g_watch = argv[i];
     }
     CreateDirectoryW(g_out.c_str(), nullptr);
@@ -414,6 +505,13 @@ int wmain(int argc, wchar_t** argv) {
         SendMessageTimeoutW(progman(), 0x052C, 0xD, 1, SMTO_NORMAL, 2000, &r);
         pump(800);
         dump(L"the desktop split in two");
+    }
+    if (g_focus) {
+        make_tries();
+        pump(600);
+        focus_steps();
+        Gdiplus::GdiplusShutdown(token);
+        return 0;
     }
     HWND app = app_window(L"a program", 60, 120);
     SetForegroundWindow(app);

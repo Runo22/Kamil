@@ -48,6 +48,7 @@ ICONS = [  # glyph code, icon file, colour, what it is in Kamil
     (0xE8EC, "number_symbol_24_regular", GENERAL, "Project of a note"),
     (0xE74D, "delete_24_regular", DANGER, "Delete"),
     (0xE710, "add_24_regular", OK, "Add"),
+    (0xE88E, "usb_stick_24_regular", PROJECT, "USB drive"),
     (0xF701, "flag_16_filled", NOTE, "mark: priority"),
     (0xF702, "calendar_ltr_16_regular", GENERAL, "mark: day"),
     (0xF703, "clock_16_regular", GENERAL, "mark: time"),
