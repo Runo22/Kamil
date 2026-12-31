@@ -34,6 +34,7 @@ struct Item {
     int bonus = 0;            // added to the score of every match: programs of PATH come behind the Start menu's
     bool strict = false;      // letters scattered over the title do not find it: with the hundreds of programs that
                               // Windows has, "note" would list conhost.exe
+    bool with_arguments = false;  // App: its shortcut starts `path` with arguments, so it is not the name of that program
     ItemKind kind = ItemKind::App;
 
     // Derived search data, filled by prepare().

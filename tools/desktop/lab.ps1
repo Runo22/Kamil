@@ -127,6 +127,12 @@ if ('system' -in $parts) {
   if (-not $nic) { try { New-VMSwitch -Name KamilLab -SwitchType Internal -ErrorAction Stop | Out-Null; Start-Sleep 5; $nic = Get-NetAdapter -Name '*KamilLab*' } catch { Say "no adapter to try it on: $_" } }
   if ($nic) { Ask set $nic.Name '10.9.8.7/16 10.9.0.1'; Ask set $nic.Name '10.9.8.7'; Ask set $nic.Name '=10.9.8.7/24,10.9.9.7/24 gw=10.9.8.1 dns=10.9.8.1,10.9.8.2'; Ask set $nic.Name '=10.9.8.7/24 dns=10.9.8.1' '=auto' '=auto dns=10.9.8.1' }
 
+  # entries of the Start menu that are not the program they start: their names are not taken for "kill"
+  foreach ($a in (New-Object -ComObject Shell.Application).NameSpace('shell:AppsFolder').Items()) {
+    $t = $a.ExtendedProperty('System.Link.TargetParsingPath')
+    if ($t -match '\\(explorer|cmd|pythonw|powershell|mmc)\.exe$') { Say "  app: $($a.Name) | $t | $($a.ExtendedProperty('System.Link.Arguments'))" }
+  }
+
   # Kamil itself: the lists, and what each of them does
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
   $root = [Windows.Automation.AutomationElement]::RootElement; $class = [Windows.Automation.AutomationElement]::ClassNameProperty
@@ -148,6 +154,7 @@ if ('system' -in $parts) {
   Say "PATH of the user ends with: $(((Get-ItemProperty HKCU:\Environment).Path -split ';')[-1]), cards: $(Cards)"
   Type-In 'path'; Keys '{ENTER}' 3000; Shot 'sys-env'; Say "windows: $(Windows-Open)"; Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
   Type-In 'aygit' 2500; Keys '{ENTER}' 4000; Shot 'sys-device'; Say "windows: $(Windows-Open)"; Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Process explorer.exe 'C:\Windows\Web'; Start-Sleep 4  # its window belongs to a process of its own
   $before = (Get-Process explorer -ErrorAction SilentlyContinue).Id -join ','
   Type-In 'kill explorer'; Shot 'sys-shell'; Keys '{ENTER}' 9000; Say "explorer: $before -> $((Get-Process explorer -ErrorAction SilentlyContinue).Id -join ','), cards: $(Cards)"; Shot 'sys-shell-back'
   Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[(net|kill|path|env|ui)\]' | ForEach-Object { Say "       $($_.Line)" }

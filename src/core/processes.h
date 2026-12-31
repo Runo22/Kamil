@@ -8,6 +8,8 @@
 #include <string_view>
 #include <vector>
 
+#include "core/item.h"
+
 namespace kamil {
 
 struct ProcessInfo {
@@ -26,7 +28,7 @@ struct ProcessInfo {
 };
 
 // A process with those of the same file that it started. Two that were started on their own are two programs: closing one
-// Python script leaves the other alone.
+// Python script leaves the other alone. But the shell of Windows is one: folder windows often have a process of their own.
 struct RunningProgram {
     std::vector<ProcessInfo> processes;  // the first one started the others
     std::wstring title;                  // the name of its file, until the caller knows a better one
@@ -42,6 +44,10 @@ struct RunningProgram {
 // Those that do not answer first; then those with a window, the one used last on top; then the others, the one started last
 // on top.
 std::vector<RunningProgram> running_programs(std::vector<ProcessInfo> processes);
+
+// The names that the Start menu has for them: "Visual Studio Code" for Code.exe. Not the name of an entry that starts the
+// file with arguments (pythonw.exe is not "IDLE"), and none when it has several ("x64 Native Tools Command Prompt").
+void name_programs(std::vector<RunningProgram>& programs, const std::vector<Item>& apps);
 
 struct ProgramMatch {
     size_t program = 0;               // index

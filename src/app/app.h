@@ -529,11 +529,11 @@ private:
 
     // The programs that run (app_processes.cpp): "kill", who has a file open, the build that fails because its program runs
     void look_at_programs();
-    void name_programs(std::vector<RunningProgram>& programs) const;
     const RunningProgram* running_program(const Item& item) const;
     bool process_query(const std::wstring& query, std::vector<Hit>& hits);
     void end_program(const RunningProgram& program, bool force);
     void on_program_ended(const RunningProgram& program, EndResult result, bool force);
+    bool can_close(const Item& item) const;
     void close_app(const Item& item);
     void ask_who_uses(const Item& item);
     void report_locked_build(const std::wstring& root, const std::wstring& file, VsJob::Kind kind, ToastSpec card);

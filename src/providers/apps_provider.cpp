@@ -19,6 +19,7 @@ namespace {
 
 // Not declared by every SDK; values from propkey.h.
 const PROPERTYKEY kPKeyLinkTargetParsingPath = {{0xB9B4B3FC, 0x2B51, 0x4A42, {0xB5, 0xD8, 0x32, 0x41, 0x46, 0xAF, 0xCF, 0x25}}, 2};
+const PROPERTYKEY kPKeyLinkArguments = {{0x436F2667, 0x14E2, 0x4FEB, {0xB3, 0x0A, 0x14, 0x6C, 0x53, 0xB5, 0xB6, 0x74}}, 100};
 
 std::wstring display_name(IShellItem* item, SIGDN form) {
     PWSTR raw = nullptr;
@@ -59,14 +60,20 @@ std::vector<Item> enumerate_apps() {
         std::wstring parsing = display_name(child.Get(), SIGDN_PARENTRELATIVEPARSING);
         if (title.empty() || parsing.empty() || !seen.insert(parsing).second) continue;
 
-        std::wstring path;
-        ComPtr<IShellItem2> item2;
-        if (SUCCEEDED(child.As(&item2))) {
-            PWSTR target = nullptr;
-            if (SUCCEEDED(item2->GetString(kPKeyLinkTargetParsingPath, &target)) && target) path = target;
-            CoTaskMemFree(target);
+        std::wstring path, arguments;
+        if (ComPtr<IShellItem2> item2; SUCCEEDED(child.As(&item2))) {
+            auto text = [&](const PROPERTYKEY& key) {
+                PWSTR raw = nullptr;
+                std::wstring s;
+                if (SUCCEEDED(item2->GetString(key, &raw)) && raw) s = raw;
+                CoTaskMemFree(raw);
+                return s;
+            };
+            path = text(kPKeyLinkTargetParsingPath);
+            if (!path.empty()) arguments = text(kPKeyLinkArguments);
         }
         items.push_back(make_item(std::move(title), std::move(parsing), std::move(path)));
+        items.back().with_arguments = !trim(std::wstring_view(arguments)).empty();
     }
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.title_folded < b.title_folded; });
     return items;

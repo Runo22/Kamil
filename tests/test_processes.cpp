@@ -57,6 +57,58 @@ TEST(processes_as_programs) {
     CHECK_EQ(all[4].processes.size(), 1u);  // two scripts of one prompt are two programs
 }
 
+TEST(processes_of_the_shell_are_one_program) {
+    // A folder that another program opened has an Explorer of its own; "kill explorer" is about the taskbar.
+    const auto all = running_programs({
+        process(700, 800, 50, L"C:\\Windows\\explorer.exe", L"Temp (D:)", 0),
+        process(100, 4, 10, L"C:\\Windows\\explorer.exe"),
+        process(710, 100, 60, L"C:\\Tools\\putty.exe", L"COM7 - PuTTY", 1),
+        process(800, 4, 5, L"C:\\Windows\\System32\\svchost.exe"),
+    });
+    CHECK_EQ(all.size(), 3u);
+    CHECK((titles(all, L"explorer") == std::vector<std::wstring>{L"explorer.exe/100"}));
+    const auto& shell = all[find_programs(all, L"explorer").front().program];
+    CHECK_EQ(shell.processes.size(), 2u);
+    CHECK_EQ(shell.window, std::wstring(L"Temp (D:)"));
+    CHECK((titles(all, L"") == std::vector<std::wstring>{L"putty.exe/710"}));  // not offered unasked
+}
+
+TEST(processes_and_the_names_of_the_start_menu) {
+    auto entry = [](std::wstring title, std::wstring path, bool with_arguments = false) {
+        Item it;
+        it.title = std::move(title);
+        it.path = std::move(path);
+        it.with_arguments = with_arguments;
+        it.prepare();
+        return it;
+    };
+    std::vector<RunningProgram> all = desk();
+    all.push_back(running_programs({process(900, 100, 70, L"C:\\Python\\pythonw.exe")}).front());
+    all.push_back(running_programs({process(901, 100, 71, L"C:\\Windows\\System32\\mmc.exe")}).front());
+    name_programs(all, {
+        entry(L"Visual Studio Code", L"C:\\Code\\Code.exe"),
+        entry(L"Visual Studio Code", L"c:\\code\\code.exe"),  // of the user and of all users
+        entry(L"Komut İstemi", L"C:\\Windows\\System32\\cmd.exe"),
+        entry(L"x64 Native Tools Command Prompt", L"C:\\Windows\\System32\\cmd.exe", true),
+        entry(L"IDLE (Python 3.12)", L"C:\\Python\\pythonw.exe", true),
+        entry(L"Windows Software Development Kit", L"C:\\Windows\\explorer.exe"),
+        entry(L"Olay Görüntüleyicisi", L"C:\\Windows\\System32\\mmc.exe"),
+        entry(L"Hizmetler", L"C:\\Windows\\System32\\mmc.exe"),
+        entry(L"Hesap Makinesi", L""),
+    });
+    auto title = [&](uint32_t pid) {
+        for (const RunningProgram& r : all)
+            if (r.main().pid == pid) return r.title;
+        return std::wstring();
+    };
+    CHECK_EQ(title(200), std::wstring(L"Visual Studio Code"));
+    CHECK_EQ(title(300), std::wstring(L"Komut İstemi"));
+    CHECK_EQ(title(900), std::wstring(L"pythonw.exe"));
+    CHECK_EQ(title(901), std::wstring(L"mmc.exe"));  // one of the two, nobody knows which
+    CHECK_EQ(title(400), std::wstring(L"SensorUI.exe"));
+    CHECK(title(100) == L"Windows Explorer" || title(100) == L"Windows Gezgini");
+}
+
 TEST(processes_that_do_not_answer) {
     std::vector<ProcessInfo> all{process(1, 0, 1, L"C:\\a.exe", L"a", 0), process(2, 0, 2, L"C:\\b.exe", L"b", 1), process(3, 0, 3, L"C:\\c.exe")};
     all[1].hung = true;

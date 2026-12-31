@@ -42,19 +42,10 @@ void App::look_at_programs() {
             programs_asking_ = false;
             programs_at_ = GetTickCount64();
             running_ = list;
-            name_programs(running_);
+            name_programs(running_, apps_);
             query_again_for({L"kill", L"kapat", L"port"});
         };
     });
-}
-
-// "Visual Studio Code" and not "Code.exe", where the Start menu knows it.
-void App::name_programs(std::vector<RunningProgram>& programs) const {
-    std::unordered_map<std::wstring_view, const Item*> by_path;
-    for (const Item& app : apps_)
-        if (!app.path_folded.empty()) by_path.emplace(app.path_folded, &app);
-    for (RunningProgram& r : programs)
-        if (const auto app = by_path.find(fold(r.main().path)); app != by_path.end()) r.title = app->second->title;
 }
 
 const RunningProgram* App::running_program(const Item& item) const {
@@ -173,6 +164,12 @@ void App::on_program_ended(const RunningProgram& program, EndResult result, bool
     notify(std::move(card));
 }
 
+// Not the shell of Windows: a shortcut to a folder is one that starts explorer.exe.
+bool App::can_close(const Item& item) const {
+    const std::wstring exe = exe_of(item);
+    return !exe.empty() && !is_shell_process(exe.substr(exe.rfind(L'\\') + 1)) && running_window(item);
+}
+
 // All that runs from the file of a search result. Another program may have a file of the same name (python.exe of another
 // project): then the list asks which one.
 void App::close_app(const Item& item) {
@@ -202,7 +199,7 @@ void App::ask_who_uses(const Item& item) {
     in_background([this, item] {
         return [this, item, list = running_programs(who_uses({item.path}))] {
             users_ = list;
-            name_programs(users_);
+            name_programs(users_, apps_);
             if (!launcher_.visible()) return;
             if (users_.empty()) {
                 launcher_.flash(fmt(loc(L"No program has {} open", L"{} dosyasını kullanan program yok"), item.title));
@@ -223,7 +220,7 @@ void App::ask_who_uses(const Item& item) {
 void App::report_locked_build(const std::wstring& root, const std::wstring& file, VsJob::Kind kind, ToastSpec card) {
     in_background([this, root, file, kind, card]() -> std::function<void()> {
         return [this, root, file, kind, card, users = running_programs(who_uses({file}))]() mutable {
-            name_programs(users);
+            name_programs(users, apps_);
             const std::wstring name = std::filesystem::path(file).filename().wstring();
             auto again = [this, root, kind] {
                 Item repo;

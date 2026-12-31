@@ -1464,7 +1464,7 @@ std::vector<Item> App::actions_for(const Item& item) const {
             Item open = make_action(L"open", loc(L"Open", L"Aç"), item.target, 0);
             open.key = item.key;  // reuse the item's own icon
             actions.push_back(std::move(open));
-            if (running_window(item)) actions.push_back(make_action(L"app-close", loc(L"Close", L"Kapat"), {}, kGlyphEnd, loc(L"it is running", L"çalışıyor")));
+            if (can_close(item)) actions.push_back(make_action(L"app-close", loc(L"Close", L"Kapat"), {}, kGlyphEnd, loc(L"it is running", L"çalışıyor")));
             actions.push_back(make_action(L"admin", loc(L"Run as administrator", L"Yönetici olarak çalıştır"), {}, kGlyphAdmin));
             if (!item.path.empty()) {
                 actions.push_back(make_action(L"location", loc(L"Show file location", L"Dosya konumunu göster"), {}, kGlyphFolder, item.path));

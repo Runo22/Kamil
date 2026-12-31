@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 #include "core/fuzzy.h"
+#include "core/i18n.h"
 #include "core/text.h"
 
 namespace kamil {
@@ -17,7 +18,11 @@ std::vector<RunningProgram> running_programs(std::vector<ProcessInfo> processes)
     for (const ProcessInfo& p : processes) files.push_back(fold(p.path.empty() ? p.name : p.path));
 
     // Up to the first one of the same file. A parent that is younger is another process that got the number of the real one.
+    std::optional<size_t> shell;  // its oldest process: the one with the taskbar
+    for (size_t i = 0; i < processes.size(); ++i)
+        if (is_shell_process(processes[i].name) && (!shell || processes[i].started < processes[*shell].started)) shell = i;
     auto root_of = [&](size_t i) {
+        if (is_shell_process(processes[i].name)) return *shell;
         for (size_t steps = 0; steps < processes.size(); ++steps) {
             const auto up = by_pid.find(processes[i].parent);
             if (up == by_pid.end() || up->second == i || files[up->second] != files[i] || processes[up->second].started > processes[i].started) break;
@@ -59,6 +64,19 @@ std::vector<RunningProgram> running_programs(std::vector<ProcessInfo> processes)
         return a.main().started > b.main().started;
     });
     return out;
+}
+
+void name_programs(std::vector<RunningProgram>& programs, const std::vector<Item>& apps) {
+    std::unordered_map<std::wstring_view, const Item*> names;  // by file; nullptr: several
+    for (const Item& app : apps) {
+        if (app.path_folded.empty() || app.with_arguments) continue;
+        const auto [at, first] = names.emplace(app.path_folded, &app);
+        if (!first && at->second && at->second->title_folded != app.title_folded) at->second = nullptr;
+    }
+    for (RunningProgram& r : programs) {
+        if (is_shell_process(r.main().name)) r.title = loc(L"Windows Explorer", L"Windows Gezgini");
+        else if (const auto app = names.find(fold(r.main().path)); app != names.end() && app->second) r.title = app->second->title;
+    }
 }
 
 std::vector<ProgramMatch> find_programs(const std::vector<RunningProgram>& programs, std::wstring_view query) {

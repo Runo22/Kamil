@@ -288,8 +288,10 @@ meta ile başlık, kısayol, çalışma modu, Python yorumlayıcısı belirlenir
 > Yapıldı (2026-12-31): `src/core/processes.h`, `src/platform/processes.h`, `src/app/app_processes.cpp`.
 
 - `kill <ad>`, `kill 8080`, `port`: programlar, süreçler değil: aynı dosyadan başlayan alt süreçler tek satır, ayrı başlatılmış iki
-  script iki satır. Yanıt vermeyen en üstte. `Enter` pencereye `WM_CLOSE` gönderir (program kaydetmeyi sorabilir), kapanmazsa kart *Zorla
-  kapat* der; `Shift+Enter` beklemeden sonlandırır. Yetkisi yüksek olanı `taskkill` kapatır, izni Windows sorar.
+  script iki satır. Gezgin her zaman tek satır (klasör pencereleri çoğu zaman ayrı bir sürecidir), `Enter` hepsini yeniler.
+- Yanıt vermeyen en üstte. `Enter` pencereye `WM_CLOSE` gönderir (program kaydetmeyi sorabilir), kapanmazsa kart *Zorla kapat* der;
+  `Shift+Enter` beklemeden sonlandırır. Yetkisi yüksek olanı `taskkill` kapatır, izni Windows sorar.
+- Ad Başlat menüsünden gelir, ama parametreyle çalışan kısayoldan değil: `pythonw.exe` *IDLE*, `cmd.exe` *x64 Native Tools…* olmaz.
 - Yazılan, programın adında ya da pencere başlığının son parçasında (*Visual Studio Code*) aranır: başlıkta proje adı geçen editör,
   projenin programı sanılıp kapatılmaz. Dağınık harflerle eşleşme yok. Windows'un onsuz çalışmadığı süreçler hiç görünmez.
 - *Kim kullanıyor?* dosyada: Restart Manager. Build `LNK1168` ile düşünce kart *Kapat ve yeniden derle* der.
@@ -308,6 +310,7 @@ meta ile başlık, kısayol, çalışma modu, Python yorumlayıcısı belirlenir
 - `path`: yalnız kullanıcının PATH'i yazılır (`HKCU\Environment`), girdiler yazıldıkları gibi kalır. `WM_SETTINGCHANGE` gelince Kamil kendi
   ortamını da günceller: başlattığı programlar eskiden Kamil'in açıldığı günkü PATH'i alıyordu.
 - `pc`, `com`, `aygıt`: arka planda okunur, sürekli izlenen bir şey yok (H4).
+- Bilinen sınır: ARM işlemcili Windows'ta *Ortam değişkenleri* açılmaz (x64 `rundll32`, ARM64 `sysdm.cpl`'yi yükleyemiyor).
 - Windows ayar sayfaları: `ms-settings:` adresleri ve denetim masası öğeleri, elle seçilmiş 19 tane. Görünmeyen anahtar kelimeleriyle
   bulunduklarında her şeyin arkasına geçerler; disk araması ve "not olarak ekle" gibi "az şey bulundu" kararları onları saymaz.
 
