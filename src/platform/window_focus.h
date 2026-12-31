@@ -23,8 +23,10 @@ bool bring_window_here(HWND hwnd, std::wstring* note);
 // after a synthetic Alt press, which gives Kamil that right.
 void force_foreground(HWND hwnd);
 
-// The Start menu, the search, the notifications: while one of them is open Windows gives the keyboard to no other window,
-// whoever asks and however. Escape closes them, sometimes only the second one (the first empties the search).
+// The Start menu, the search, the notifications: while one of them is open Windows gives the keyboard to no other window.
+// On Windows 10 and 11 (2026-12-31) none of these helped: asking again and again, an Alt press, an empty mouse event, the
+// input queue of the other thread, SwitchToThisWindow, minimizing and restoring, no foreground lock, a click. Escape
+// closes them, sometimes only the second one (the first empties the search).
 bool is_windows_flyout(HWND hwnd);
 
 void press_key(WORD vk);
