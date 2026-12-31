@@ -11,6 +11,10 @@
 #include <cwctype>
 #include <optional>
 
+#ifndef KAMIL_USB_DEVICE  // tools/desktop/usb_lab.cpp has another one: its computers have no USB
+#define KAMIL_USB_DEVICE L"USB\\VID_"
+#endif
+
 namespace kamil {
 
 namespace {
@@ -55,7 +59,7 @@ std::wstring device_id(DEVINST dev) {
 std::wstring usb_device_of(DEVINST dev) {
     for (int depth = 0; depth < 12; ++depth) {
         const std::wstring id = device_id(dev);
-        if (id.rfind(L"USB\\VID_", 0) == 0 && id.find(L"&MI_") == std::wstring::npos) {
+        if (id.rfind(KAMIL_USB_DEVICE, 0) == 0 && id.find(L"&MI_") == std::wstring::npos) {
             DWORD capabilities = 0;
             ULONG size = sizeof(capabilities);
             if (CM_Get_DevNode_Registry_PropertyW(dev, CM_DRP_CAPABILITIES, nullptr, &capabilities, &size, 0) == CR_SUCCESS && !(capabilities & CM_DEVCAP_REMOVABLE)) return {};
@@ -149,31 +153,22 @@ std::vector<std::wstring> programs_that_refused(const std::wstring& device) {
 std::vector<UsbDrive> list_usb_drives() {
     DWORD old_mode = 0;
     SetThreadErrorMode(SEM_FAILCRITICALERRORS, &old_mode);  // a card reader without a card: no message box
+    // Which disk each letter is on. Nothing here touches the disks: one inside the computer may be asleep.
     struct Volume {
-        DWORD disk = 0;
-        std::wstring letter, label;
-        uint64_t size = 0, free = 0;
+        std::wstring letter;
+        DWORD disk;
     };
     std::vector<Volume> volumes;
     wchar_t windows[MAX_PATH] = {};
     GetWindowsDirectoryW(windows, MAX_PATH);
+    const auto system = disk_number(File(L"\\\\.\\" + std::wstring(windows, 2), 0));  // Windows may run from a USB disk itself
     const DWORD letters = GetLogicalDrives();
     for (int i = 0; i < 26; ++i) {
         if (!(letters & (1u << i))) continue;
-        Volume v;
-        v.letter = std::wstring(1, static_cast<wchar_t>(L'A' + i)) + L":";
-        const std::wstring root = v.letter + L"\\";
-        const UINT type = GetDriveTypeW(root.c_str());  // a USB hard disk is a "fixed" one
-        if ((type != DRIVE_REMOVABLE && type != DRIVE_FIXED) || std::towupper(windows[0]) == L'A' + i) continue;
-        const auto disk = disk_number(File(L"\\\\.\\" + v.letter, 0));
-        if (!disk) continue;
-        wchar_t label[MAX_PATH + 1] = {};
-        if (!GetVolumeInformationW(root.c_str(), label, MAX_PATH + 1, nullptr, nullptr, nullptr, nullptr, 0) && GetLastError() == ERROR_NOT_READY) continue;  // no card in it
-        v.label = label;
-        ULARGE_INTEGER size{}, free{};
-        if (GetDiskFreeSpaceExW(root.c_str(), nullptr, &size, &free)) v.size = size.QuadPart, v.free = free.QuadPart;
-        v.disk = *disk;
-        volumes.push_back(std::move(v));
+        const std::wstring letter = std::wstring(1, static_cast<wchar_t>(L'A' + i)) + L":";
+        const UINT type = GetDriveTypeW((letter + L"\\").c_str());  // a USB hard disk is a "fixed" one
+        if (type != DRIVE_REMOVABLE && type != DRIVE_FIXED) continue;
+        if (const auto disk = disk_number(File(L"\\\\.\\" + letter, 0)); disk && disk != system) volumes.push_back({letter, *disk});
     }
     std::vector<UsbDrive> drives;
     const HDEVINFO set = volumes.empty() ? INVALID_HANDLE_VALUE : SetupDiGetClassDevsW(&kDiskInterface, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
@@ -186,21 +181,20 @@ std::vector<UsbDrive> list_usb_drives() {
         SP_DEVINFO_DATA dev{};
         dev.cbSize = sizeof(dev);
         if (!SetupDiGetDeviceInterfaceDetailW(set, &face, detail, sizeof(buffer), nullptr, &dev)) continue;
-        const auto disk = disk_number(File(detail->DevicePath, 0));
-        if (!disk || std::none_of(volumes.begin(), volumes.end(), [&](const Volume& v) { return v.disk == *disk; })) continue;
         const std::wstring id = usb_device_of(dev.DevInst);
-        if (id.empty()) continue;
-        auto drive = std::find_if(drives.begin(), drives.end(), [&](const UsbDrive& d) { return d.id == id; });
-        if (drive == drives.end()) {
-            drives.push_back({id, disk_name(set, &dev), {}, {}, 0, 0});
-            drive = drives.end() - 1;
-        }
+        const auto disk = id.empty() ? std::nullopt : disk_number(File(detail->DevicePath, 0));
+        if (!disk) continue;
         for (const Volume& v : volumes) {
             if (v.disk != *disk) continue;
-            if (drive->label.empty()) drive->label = v.label;
+            const std::wstring root = v.letter + L"\\";
+            wchar_t label[MAX_PATH + 1] = {};
+            if (!GetVolumeInformationW(root.c_str(), label, MAX_PATH + 1, nullptr, nullptr, nullptr, nullptr, 0) && GetLastError() == ERROR_NOT_READY) continue;  // no card in it
+            auto drive = std::find_if(drives.begin(), drives.end(), [&](const UsbDrive& d) { return d.id == id; });
+            if (drive == drives.end()) drive = drives.insert(drives.end(), {id, disk_name(set, &dev), {}, {}, 0, 0});
+            if (drive->label.empty()) drive->label = label;
             drive->volumes.push_back(v.letter);
-            drive->size += v.size;
-            drive->free += v.free;
+            ULARGE_INTEGER size{}, free{};
+            if (GetDiskFreeSpaceExW(root.c_str(), nullptr, &size, &free)) drive->size += size.QuadPart, drive->free += free.QuadPart;
         }
     }
     if (set != INVALID_HANDLE_VALUE) SetupDiDestroyDeviceInfoList(set);

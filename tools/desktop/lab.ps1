@@ -61,18 +61,17 @@ foreach ($how in '-focus', '-many', '-wallpaper') {  # the last one stays until 
   Say "== $name"; Say-Widget "$out\$name"
 }
 
-# ---- "Safely remove USB drive": the runners have no USB, but a temporary disk that can be pulled out as well
+# ---- "Safely remove USB drive" (see usb_lab.cpp); this folder is on that disk, so it always is in use
 if ('usb' -in $parts) {
   Say '== removing a drive'
-  $usb = (Get-ChildItem lab -Recurse -Filter usb_lab.exe | Select-Object -First 1).FullName
-  Say ((& $usb list) -join "`n")
-  Get-Volume | Where-Object DriveLetter | ForEach-Object { Say "$($_.DriveLetter): $($_.FileSystemLabel) $($_.DriveType) $([int]($_.Size / 1GB)) GB" }
-  foreach ($d in 'C:', 'D:') { if (Test-Path "$d\") { Say ((& $usb chain $d) -join "`n") } }
+  Get-Volume | Where-Object DriveLetter | ForEach-Object { Say "$($_.DriveLetter): $($_.FileSystemLabel) $([int]($_.Size / 1GB)) GB" }
+  Copy-Item (Get-ChildItem lab -Recurse -Filter usb_lab.exe | Select-Object -First 1).FullName C:\usb_lab.exe
   if (Test-Path 'D:\') {
     $hold = Start-Process powershell -ArgumentList '-NoProfile', '-Command', "`$f = [IO.File]::Open('D:\open.txt', 'OpenOrCreate'); Start-Sleep 60" -PassThru -WindowStyle Hidden -WorkingDirectory C:\
-    Start-Sleep 3; Say 'a program has a file open there:'; Copy-Item $usb C:\usb_lab.exe; Say ((& C:\usb_lab.exe eject 'D:') -join "`n")
-    Stop-Process $hold -Force -ErrorAction SilentlyContinue
+    Start-Sleep 3
   }
+  Say ((& C:\usb_lab.exe eject 'D:') -join "`n")
+  if ($hold) { Stop-Process $hold -Force -ErrorAction SilentlyContinue }
 }
 
 function Mem($label) {

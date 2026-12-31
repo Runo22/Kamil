@@ -1,5 +1,6 @@
-// Tries src/platform/usb_drives.cpp on a real Windows. The runners have no USB, but a temporary disk that can be pulled
-// out as well: usb_lab.exe [list | chain D: | eject D:]
+// Tries src/platform/usb_drives.cpp on a real Windows. GitHub's computers have no USB, but some of them have a temporary
+// disk that can be pulled out as well: it stands for the stick. usb_lab.exe [eject D:]
+#define KAMIL_USB_DEVICE L"PCI\\VEN_1414&DEV_B111"
 #include "../../src/platform/usb_drives.cpp"
 
 #include <cstdio>
@@ -15,69 +16,23 @@ void print(const std::wstring& s) {
     fflush(stdout);
 }
 
-DWORD capabilities(DEVINST dev) {
-    DWORD c = 0;
-    ULONG size = sizeof(c);
-    CM_Get_DevNode_Registry_PropertyW(dev, CM_DRP_CAPABILITIES, nullptr, &c, &size, 0);
-    return c;
-}
-
-// The device that would be pulled out: the nearest one above the disk that says it can be.
-UsbDrive disk_of(const std::wstring& volume, bool talk) {
-    UsbDrive d;
-    const auto disk = disk_number(File(L"\\\\.\\" + volume, 0));
-    const HDEVINFO set = SetupDiGetClassDevsW(&kDiskInterface, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
-    SP_DEVICE_INTERFACE_DATA face{};
-    face.cbSize = sizeof(face);
-    for (DWORD i = 0; disk && SetupDiEnumDeviceInterfaces(set, nullptr, &kDiskInterface, i, &face); ++i) {
-        BYTE buffer[4096] = {};
-        auto* detail = reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(buffer);
-        detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
-        SP_DEVINFO_DATA dev{};
-        dev.cbSize = sizeof(dev);
-        if (!SetupDiGetDeviceInterfaceDetailW(set, &face, detail, sizeof(buffer), nullptr, &dev) || disk_number(File(detail->DevicePath, 0)) != disk) continue;
-        if (talk) print(volume + L" is on disk " + std::to_wstring(*disk) + L", " + disk_name(set, &dev));
-        for (DEVINST at = dev.DevInst; ; ) {
-            const DWORD c = capabilities(at);
-            wchar_t hex[16];
-            swprintf(hex, 16, L"%03lx", c);
-            if (talk) print(std::wstring(L"  ") + hex + (c & CM_DEVCAP_REMOVABLE ? L" removable " : L"           ") + (c & CM_DEVCAP_EJECTSUPPORTED ? L"eject " : L"      ") + device_id(at));
-            if (d.id.empty() && (c & CM_DEVCAP_REMOVABLE)) d = {device_id(at), disk_name(set, &dev), {volume}, L"", 0, 0};
-            DEVINST up = 0;
-            if (CM_Get_Parent(&up, at, 0) != CR_SUCCESS) break;
-            at = up;
-        }
-    }
-    SetupDiDestroyDeviceInfoList(set);
-    return d;
-}
-
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
-    const std::wstring what = argc > 1 ? argv[1] : L"list", volume = argc > 2 ? argv[2] : L"C:";
-    if (what == L"list") {
-        const ULONGLONG t = GetTickCount64();
-        const auto drives = list_usb_drives();
-        print(std::to_wstring(drives.size()) + L" usb drives, " + std::to_wstring(GetTickCount64() - t) + L" ms");
-        for (const auto& d : drives) print(L"  " + d.name + L" " + d.volumes.front() + L" " + d.id);
-    } else if (what == L"chain") {
-        print(L"  pulled out: " + disk_of(volume, true).id);
-    } else if (what == L"eject") {
-        const UsbDrive d = disk_of(volume, false);
-        if (d.id.empty()) {
-            print(L"nothing that can be removed");
-            return 1;
-        }
-        const ULONGLONG t = GetTickCount64();
+    ULONGLONG t = GetTickCount64();
+    const auto drives = list_usb_drives();
+    print(std::to_wstring(drives.size()) + L" drives, " + std::to_wstring(GetTickCount64() - t) + L" ms");
+    for (const auto& d : drives) {
+        std::wstring s = L"  " + d.name + L" (";
+        for (const auto& v : d.volumes) s += v;
+        print(s + L") \"" + d.label + L"\" " + std::to_wstring(d.size >> 30) + L" GB, " + std::to_wstring(d.free >> 30) + L" GB free, " + d.id);
+        if (argc < 3 || d.volumes.front() != argv[2]) continue;
+        t = GetTickCount64();
         const EjectResult r = eject_usb_drive(d);
         const wchar_t* names[] = {L"done", L"gone", L"in use", L"denied", L"failed"};
         std::wstring by;
         for (const auto& p : r.programs) by += L" [" + p + L"]";
-        const std::wstring took = std::to_wstring(GetTickCount64() - t);
-        Sleep(500);
-        const bool there = (GetLogicalDrives() & (1u << (volume[0] - L'A'))) != 0;
-        print(std::wstring(L"eject ") + d.id + L": " + names[static_cast<int>(r.status)] + by + L"  " + r.detail + L"  " + took + L" ms, " + volume + (there ? L" is still there" : L" has gone"));
+        print(std::wstring(L"  eject: ") + names[static_cast<int>(r.status)] + by + L"  " + r.detail + L"  " + std::to_wstring(GetTickCount64() - t) + L" ms");
     }
     return 0;
 }
