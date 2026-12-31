@@ -21,6 +21,7 @@ constexpr wchar_t kUsbRow[] = L"usb-drive:";  // the key of a volume's row: + th
 constexpr wchar_t kUsbCommand[] = L"kamil:usb";
 constexpr UINT kSlowLookMs = 350, kSlowEjectMs = 1500;
 constexpr ULONGLONG kNewMs = 180'000;  // as long is one "plugged in just now", unless it was opened
+constexpr ULONGLONG kWakingMs = 20'000;
 
 std::wstring joined(const std::vector<std::wstring>& parts) {
     std::wstring s;
@@ -69,8 +70,9 @@ void App::on_usb_list(std::vector<UsbDrive> drives) {
                });
     };
     const bool changed = !std::equal(drives.begin(), drives.end(), usb_drives_.begin(), usb_drives_.end(), same);
+    const bool waking = woken_at_ && GetTickCount64() - woken_at_ < kWakingMs;
     for (const UsbDrive& d : drives)
-        if (usb_listed_ && std::none_of(usb_drives_.begin(), usb_drives_.end(), [&](const UsbDrive& known) { return known.id == d.id; })) usb_new_[d.id] = GetTickCount64();
+        if (usb_listed_ && !waking && std::none_of(usb_drives_.begin(), usb_drives_.end(), [&](const UsbDrive& known) { return known.id == d.id; })) usb_new_[d.id] = GetTickCount64();
     std::erase_if(usb_new_, [&](const auto& n) { return std::none_of(drives.begin(), drives.end(), [&](const UsbDrive& d) { return d.id == n.first; }); });
     usb_listed_ = true;
     usb_drives_ = std::move(drives);

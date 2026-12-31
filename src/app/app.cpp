@@ -2050,7 +2050,10 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             notes_tick();
             return 0;
         case WM_POWERBROADCAST:
-            if (wp == PBT_APMRESUMEAUTOMATIC || wp == PBT_APMRESUMESUSPEND) notes_tick();  // what came due while the computer slept
+            if (wp == PBT_APMRESUMEAUTOMATIC || wp == PBT_APMRESUMESUSPEND) {
+                woken_at_ = GetTickCount64();
+                notes_tick();  // what came due while the computer slept
+            }
             return TRUE;
         case WM_ENDSESSION:
             if (wp) flush_notes();

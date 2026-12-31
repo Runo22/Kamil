@@ -489,6 +489,7 @@ private:
     std::vector<UsbDrive> usb_drives_;            // that are plugged in
     bool usb_listed_ = false;                     // once: what was there when Kamil started is nothing new
     std::unordered_map<std::wstring, ULONGLONG> usb_new_;  // by id: since when, until it is opened
+    ULONGLONG woken_at_ = 0;                      // the computer: Windows finds all drives anew then
     bool usb_looking_ = false, usb_asked_here_ = false;  // for the drives; the command was picked in the launcher
     size_t usb_left_ = 0;                         // being removed now
     bool usb_watches_off_ = false;                // Kamil let go of folders there: they are watched again afterwards
