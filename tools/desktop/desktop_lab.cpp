@@ -399,13 +399,21 @@ void focus_steps() {
         shot(L"focus");
     };
     const auto launcher = [] {
-        if (HWND w = FindWindowW(L"Kamil.AppWindow", nullptr)) {
-            PostMessageW(w, WM_APP + 1, 0, 0);
-            pump(900);
-            say(L"launcher: front %s", cls(GetForegroundWindow()).c_str());
-            keys({VK_ESCAPE});
-            pump(700);
-        }
+        if (!FindWindowW(L"Kamil.AppWindow", nullptr)) return;
+        const auto visible = [] {
+            HWND l = FindWindowW(L"Kamil.Launcher", nullptr);
+            return l && IsWindowVisible(l);
+        };
+        keys({VK_CONTROL, VK_MENU, 'K'});  // general.hotkey of the lab
+        pump(700);
+        say(L"launcher by its hotkey: %s, front %s", visible() ? L"open" : L"NOT OPEN", cls(GetForegroundWindow()).c_str());
+        keys({'N'});
+        keys({'O'});
+        pump(400);
+        shot(L"launcher");
+        keys({VK_ESCAPE});
+        pump(500);
+        say(L"launcher after Escape: %s", visible() ? L"STILL OPEN" : L"closed");
     };
     keys({VK_LWIN, 'M'});
     pump(1300);
@@ -419,6 +427,7 @@ void focus_steps() {
     launcher();
     status(L"2 launcher used");
     win_d(L"2 Win+D after the launcher");
+    launcher();  // over the shown desktop
     win_d(L"2 Win+D once more");
 
     HWND app = app_window(L"a program", 60, 120);
@@ -455,8 +464,8 @@ void focus_steps() {
     follow(L"5 corner once more");
 
     say(L"==== 7 the launcher stays above the widget");
-    if (HWND w = FindWindowW(L"Kamil.AppWindow", nullptr)) {
-        PostMessageW(w, WM_APP + 1, 0, 0);
+    if (FindWindowW(L"Kamil.AppWindow", nullptr)) {
+        keys({VK_CONTROL, VK_MENU, 'K'});
         pump(900);
         keys({VK_LWIN, 'D'});
         pump(900);

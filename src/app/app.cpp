@@ -757,7 +757,7 @@ void App::rebuild_items() {
             it.glyph = kGlyphNotes;
         }
         if (it.target == L"usb") {
-            it.keywords += L" usb çıkar kaldır sök eject unplug flash bellek disk stick";
+            it.keywords += L" usb çıkar kaldır sök bellek eject unplug stick";  // not "flash": that is for the boards
             it.glyph = kGlyphUsb;
         }
         if (it.target == L"spell") {

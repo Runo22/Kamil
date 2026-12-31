@@ -44,7 +44,7 @@ Select-String -Path "$out\windows\log.txt" -Pattern 'Windows 10|seen:' | ForEach
 
 # ---- Kamil, portable, with a few notes
 $dir = 'C:\KamilLab'; New-Item -ItemType Directory -Force "$dir\data" | Out-Null
-$base = "general:`n  language: tr`n  hide_on_focus_loss: false`nsearch:`n  user_folder: false`n"
+$base = "general:`n  language: tr`n  hotkey: Ctrl+Alt+K`n  hide_on_focus_loss: false`nsearch:`n  user_folder: false`n"
 $notes = "# Yapılacak`r`n- [ ] ! Bir`r`n- [ ] Iki`r`n- [ ] Uc`r`n"
 function Start-Kamil($exe, $settings, $withNotes) {
   Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 600
@@ -65,7 +65,7 @@ foreach ($v in @(@('old', $old), @('new', $new))) {
     Say "== $name"
     Select-String -Path "$out\$name\log.txt" -Pattern 'seen:' | ForEach-Object { if ($_.Line -match '^\s*(\d+)\s+(.*?)\s+seen:.*Kamil\.NotesWidget (.*)$') { Say ("{0,6} {1,-28} {2}" -f $Matches[1], $Matches[2], $Matches[3]) } }
     Get-Content "$out\$name\kamil.log" -ErrorAction SilentlyContinue | Select-String 'widget' | ForEach-Object { Say "       $($_.Line)" }
-    Select-String -Path "$out\$name\log.txt" -Pattern 'launcher above' | ForEach-Object { Say "       $($_.Line)" }
+    Select-String -Path "$out\$name\log.txt" -Pattern 'launcher (above|by|after)' | ForEach-Object { Say "       $($_.Line)" }
   }
 }
 
@@ -90,7 +90,7 @@ function Mem($label) {
   Say ("{0,-40} private working set {1,6:N1} MB   working set {2,6:N1}   private bytes {3,6:N1}   threads {4}" -f $label, ($w.CookedValue / 1MB), ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), $p.Threads.Count)
 }
 function Use-Launcher {
-  [void][U]::PostMessageW([U]::FindWindowW('Kamil.AppWindow', 'Kamil'), 0x8001, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
+  [Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep 1
   foreach ($k in 'n', 'o', 't', 'e', 'p') { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 150 }
   Start-Sleep 1; Shot 'launcher'; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
 }
@@ -98,13 +98,13 @@ if ('memory' -in $parts) {
 Say '== memory'
 Start-Kamil $new $base $false; Mem 'no notes'
 Start-Kamil $new $base $true; Mem 'notes, widget'; Use-Launcher; Mem 'notes, widget, launcher used'; Start-Sleep 12; Mem 'the same, 12 s later'
-$many = "general:`n  language: tr`nsearch:`n  user_folder: true`n  folders:`n    - path: 'C:\hostedtoolcache'`n    - path: 'C:\Program Files'`n"
+$many = "general:`n  language: tr`n  hotkey: Ctrl+Alt+K`nsearch:`n  user_folder: true`n  folders:`n    - path: 'C:\hostedtoolcache'`n    - path: 'C:\Program Files'`n"
 foreach ($v in @(@('old', $old), @('new', $new))) {
   Start-Kamil $v[1] $many $true; for ($i = 0; $i -lt 40 -and -not (Select-String "$dir\data\cache\kamil.log" -Pattern '\[files\] scan:' -Quiet); $i++) { Start-Sleep 1 }
   Start-Sleep 3; Mem "many files, $($v[0])"
   Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\] scan' | ForEach-Object { Say "       $($_.Line)" }
 }
-[void][U]::PostMessageW([U]::FindWindowW('Kamil.AppWindow', 'Kamil'), 0x8001, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
+[Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep 1
 [Windows.Forms.SendKeys]::SendWait('diagnostics'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
 Get-Content "$dir\data\cache\diagnostics.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-String 'Memory|file index|graphics' | ForEach-Object { Say "       $($_.Line)" }
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
