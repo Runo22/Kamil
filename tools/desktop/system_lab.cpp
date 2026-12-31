@@ -8,12 +8,14 @@
 //   who <file>                 who has it open
 //   end <text> [force]         closes the first one found
 //   pc | devices | ports
+//   front                      front_ways.h
 #include "platform/win.h"
 
 #include <cstdio>
 
 #include "core/i18n.h"
 #include "core/text.h"
+#include "front_ways.h"
 #include "platform/com_ports.h"
 #include "platform/devices.h"
 #include "platform/environment.h"
@@ -133,6 +135,8 @@ int wmain(int argc, wchar_t** argv) {
     } else if (what == L"ports") {
         for (const ComPort& p : list_com_ports()) print(L"  " + p.port + L"  " + p.friendly_name + L"  " + p.hwid + L"  " + p.id);
         print(L"  " + ms());
+    } else if (what == L"front") {
+        return try_ways_to_the_front();
     }
     return 0;
 }

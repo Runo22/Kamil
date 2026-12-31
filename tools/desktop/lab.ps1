@@ -1,5 +1,6 @@
 # Tries Kamil on a real Windows desktop (see desktop_lab.cpp). What it finds goes to .\out, first summary.txt; it never fails
-# the job. parts.txt says which parts run: windows (without Kamil), focus, win-d, usb, memory, start, early, race.
+# the job. parts.txt says which parts run: windows (without Kamil), focus, win-d, usb, front, front-ways, system, memory,
+# start, early, race.
 $ErrorActionPreference = 'Continue'
 $out = Join-Path (Get-Location) 'out'; New-Item -ItemType Directory -Force $out | Out-Null
 $lab = (Get-ChildItem -Recurse -Filter desktop_lab.exe | Select-Object -First 1).FullName
@@ -83,6 +84,24 @@ if ('usb' -in $parts) {
   $toast = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), 'Kamil.Toast'
   Say "cards: $(([Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $toast) | ForEach-Object { $_.Current.Name }) -join ' | ')"
   Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[usb\]' | ForEach-Object { Say "       $($_.Line)" }
+}
+
+# ---- which way gives a window the keyboard then? (front_ways.h)
+if ('front-ways' -in $parts) {
+  Say '== ways to the front'
+  $sys = (Get-ChildItem lab -Recurse -Filter system_lab.exe | Select-Object -First 1).FullName
+  foreach ($state in 'nothing', 'start', 'search') {
+    $p = Start-Process $sys -ArgumentList 'front' -RedirectStandardOutput "$out\front-ways-$state.txt" -PassThru -WindowStyle Hidden; Start-Sleep 1
+    foreach ($i in 0..9) {
+      if ($state -ne 'nothing') { [Windows.Forms.SendKeys]::SendWait('^{ESC}'); Start-Sleep -Milliseconds 1200 }
+      if ($state -eq 'search') { [Windows.Forms.SendKeys]::SendWait('calc'); Start-Sleep -Milliseconds 1000 }
+      [Windows.Forms.SendKeys]::SendWait('^%j'); Start-Sleep -Milliseconds 1100; [Windows.Forms.SendKeys]::SendWait('xy'); Start-Sleep -Milliseconds 400
+      if ($i -in 0, 7) { Shot "ways-$state-$i" }; Start-Sleep -Milliseconds 1100
+      foreach ($k in 1..3) { [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 120 }
+    }
+    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500
+    Say "-- $state"; Say (Get-Content "$out\front-ways-$state.txt" -Raw -ErrorAction SilentlyContinue)
+  }
 }
 
 # ---- does Kamil get the keyboard while something of Windows is in front?

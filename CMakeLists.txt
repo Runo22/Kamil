@@ -166,7 +166,7 @@ if(WIN32)
     endif()
 
     # Tries parts of src/platform on a real Windows: only the workflow of tools/desktop builds it.
-    add_executable(system_lab EXCLUDE_FROM_ALL tools/desktop/system_lab.cpp
+    add_executable(system_lab EXCLUDE_FROM_ALL tools/desktop/system_lab.cpp tools/desktop/front_ways.cpp src/platform/window_focus.cpp
         src/platform/com_ports.cpp src/platform/devices.cpp src/platform/disks.cpp src/platform/environment.cpp src/platform/net_adapters.cpp
         src/platform/pc_info.cpp src/platform/process.cpp src/platform/processes.cpp src/platform/shell.cpp)
     target_link_libraries(system_lab PRIVATE kamil_core dxgi dwmapi setupapi shell32 shcore ole32 oleaut32 uuid user32 gdi32 advapi32 userenv iphlpapi ws2_32)
