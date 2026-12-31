@@ -97,7 +97,7 @@ if ('system' -in $parts) {
   Ask end 'held file'; Ask end held.exe; Ask end notepad; Start-Sleep 1; Ask ps held; Ask ps notepad
   $nic = Get-NetAdapter -IncludeHidden:$false | Where-Object { $_.Name -match 'nat|Default Switch|Loopback' } | Select-Object -First 1
   if (-not $nic) { try { New-VMSwitch -Name KamilLab -SwitchType Internal -ErrorAction Stop | Out-Null; Start-Sleep 5; $nic = Get-NetAdapter -Name '*KamilLab*' } catch { Say "no adapter to try it on: $_" } }
-  if ($nic) { Ask set $nic.Name '10.9.8.7/16 10.9.0.1'; Ask set $nic.Name '10.9.8.7' }
+  if ($nic) { Ask set $nic.Name '10.9.8.7/16 10.9.0.1'; Ask set $nic.Name '10.9.8.7'; Ask set $nic.Name '=10.9.8.7/24,10.9.9.7/24 gw=10.9.8.1 dns=10.9.8.1,10.9.8.2'; Ask set $nic.Name '=auto dns=10.9.8.1' }
 
   # Kamil itself: the lists, and what each of them does
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes

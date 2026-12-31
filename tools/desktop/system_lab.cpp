@@ -1,6 +1,7 @@
 // Tries what Kamil asks Windows about the computer (src/platform) on a real one. system_lab.exe
 //   net                        the adapters
-//   set <adapter> <address>    gives it an address set by hand, says what came of it, and puts back what was there
+//   set <adapter> <address>    gives it an address set by hand, says what came of it, and puts back what was there;
+//                              "=10.0.0.5/24 dns=1.1.1.1,8.8.8.8", "=auto": as in ui-state.tsv
 //   path                       the folders of PATH
 //   follow                     a variable is changed meanwhile: does this process take it over?
 //   ps [text]                  the programs that run
@@ -64,7 +65,7 @@ int wmain(int argc, wchar_t** argv) {
     } else if (what == L"set") {
         for (const NetAdapter& a : list_net_adapters()) {
             if (a.name != arg) continue;
-            const auto wanted = read_ip_setup(arg2, {a.now, a.set});
+            const auto wanted = arg2.starts_with(L"=") ? parse_ip_setup(narrow(arg2.substr(1))) : read_ip_setup(arg2, {a.now, a.set});
             if (!wanted) return print(L"  not understood"), 1;
             for (const IpSetup& s : {*wanted, a.set}) {
                 NetAdapter before = a;
