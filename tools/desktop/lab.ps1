@@ -65,6 +65,7 @@ foreach ($v in @(@('old', $old), @('new', $new))) {
     Say "== $name"
     Select-String -Path "$out\$name\log.txt" -Pattern 'seen:' | ForEach-Object { if ($_.Line -match '^\s*(\d+)\s+(.*?)\s+seen:.*Kamil\.NotesWidget (.*)$') { Say ("{0,6} {1,-28} {2}" -f $Matches[1], $Matches[2], $Matches[3]) } }
     Get-Content "$out\$name\kamil.log" -ErrorAction SilentlyContinue | Select-String 'widget' | ForEach-Object { Say "       $($_.Line)" }
+    Select-String -Path "$out\$name\log.txt" -Pattern 'launcher above' | ForEach-Object { Say "       $($_.Line)" }
   }
 }
 
@@ -89,21 +90,21 @@ function Mem($label) {
   Say ("{0,-40} private working set {1,6:N1} MB   working set {2,6:N1}   private bytes {3,6:N1}   threads {4}" -f $label, ($w.CookedValue / 1MB), ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), $p.Threads.Count)
 }
 function Use-Launcher {
-  [void][U]::PostMessageW([U]::FindWindowW('Kamil.AppWindow', $null), 0x8001, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
+  [void][U]::PostMessageW([U]::FindWindowW('Kamil.AppWindow', 'Kamil'), 0x8001, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
   foreach ($k in 'n', 'o', 't', 'e', 'p') { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 150 }
   Start-Sleep 1; Shot 'launcher'; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
 }
 if ('memory' -in $parts) {
 Say '== memory'
 Start-Kamil $new $base $false; Mem 'no notes'
-Start-Kamil $new $base $true; Mem 'notes, widget'; Use-Launcher; Mem 'notes, widget, launcher used'
+Start-Kamil $new $base $true; Mem 'notes, widget'; Use-Launcher; Mem 'notes, widget, launcher used'; Start-Sleep 12; Mem 'the same, 12 s later'
 $many = "general:`n  language: tr`nsearch:`n  user_folder: true`n  folders:`n    - path: 'C:\hostedtoolcache'`n    - path: 'C:\Program Files'`n"
 foreach ($v in @(@('old', $old), @('new', $new))) {
   Start-Kamil $v[1] $many $true; for ($i = 0; $i -lt 40 -and -not (Select-String "$dir\data\cache\kamil.log" -Pattern '\[files\] scan:' -Quiet); $i++) { Start-Sleep 1 }
   Start-Sleep 3; Mem "many files, $($v[0])"
   Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\] scan' | ForEach-Object { Say "       $($_.Line)" }
 }
-[void][U]::PostMessageW([U]::FindWindowW('Kamil.AppWindow', $null), 0x8001, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
+[void][U]::PostMessageW([U]::FindWindowW('Kamil.AppWindow', 'Kamil'), 0x8001, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
 [Windows.Forms.SendKeys]::SendWait('diagnostics'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
 Get-Content "$dir\data\cache\diagnostics.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-String 'Memory|file index|graphics' | ForEach-Object { Say "       $($_.Line)" }
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -124,6 +125,19 @@ Say "off: $((schtasks /query /tn $task 2>&1 | Out-String) -replace '\s+', ' ')"
 Get-Content "$env:LOCALAPPDATA\Kamil\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String 'autostart' | ForEach-Object { Say "       $($_.Line)" }
 Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
 
+}
+
+# ---- Kamil may be there before the taskbar and the desktop are
+if ('early' -in $parts) {
+  Say '== started before the desktop is there'
+  reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' /v AutoRestartShell /t REG_DWORD /d 0 /f | Out-Null
+  Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+  Start-Kamil $new $base $true
+  Say "explorer: $((Get-Process explorer -ErrorAction SilentlyContinue | Measure-Object).Count), Kamil: $((Get-Process Kamil -ErrorAction SilentlyContinue | Measure-Object).Count)"
+  Shot 'early-1'; Start-Process explorer.exe; Start-Sleep 10; Shot 'early-2'
+  & $lab "$out\early" 'Kamil.NotesWidget' -focus 2>&1 | Out-Null
+  Select-String -Path "$out\early\log.txt" -Pattern 'seen:' | ForEach-Object { if ($_.Line -match '^\s*(\d+)\s+(.*?)\s+seen:.*Kamil\.NotesWidget (.*)$') { Say ("{0,6} {1,-28} {2}" -f $Matches[1], $Matches[2], $Matches[3]) } }
+  Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String 'tray|widget' | Select-Object -First 6 | ForEach-Object { Say "       $($_.Line)" }
 }
 
 # ---- a user without administrator rights makes the same task; then who is first at sign-in, the task or the Run key?

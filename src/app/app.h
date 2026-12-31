@@ -717,6 +717,7 @@ private:
 
     LauncherWindow launcher_;
     Tray tray_;
+    int tray_tries_ = 0;
     FileWatcher watcher_;
     AppsProvider apps_provider_;
     RepoProvider repo_provider_;

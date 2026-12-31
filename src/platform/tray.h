@@ -12,7 +12,7 @@ class Tray {
 public:
     bool create(HWND owner, HICON icon, const std::wstring& tooltip);
     void destroy();
-    void recreate();  // after Explorer restarts (TaskbarCreated)
+    bool recreate();  // after Explorer restarts (TaskbarCreated)
     void set_tooltip(const std::wstring& tooltip);
     void set_icon(HICON icon);
 

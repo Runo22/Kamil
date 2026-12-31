@@ -42,7 +42,7 @@ Tasarım ve yol haritası: [`docs/TASARIM.md`](docs/TASARIM.md)
    düzenlersen kaydettiğin anda uygulanır.
 4. Projelerinin bulunması için `dev.project_roots`, dosya/script araması için `search.folders` ayarlarını kendi
    klasörlerine göre düzenle (bkz. [Ayarlar](#ayarlar)).
-5. Oturum açılınca kendiliğinden başlasın istersen: `general.start_with_windows: true`.
+5. Oturum açılınca kendiliğinden, öteki programlardan önce başlasın istersen: `general.start_with_windows: true`.
 
 Kamil zaten çalışırken `Kamil.exe`'yi tekrar açmak yeni bir kopya başlatmaz, açık olanın penceresini gösterir.
 
@@ -747,12 +747,13 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Kamil: Open settings folder / *Ayar klasörünü aç* | Ayar, öğrenme ve önbellek dosyalarının klasörü |
 | Kamil: Reload settings / *Ayarları yeniden yükle* | `settings.yaml`'ı yeniden okur (normalde kaydedince otomatik) |
 | Kamil: Rescan / *Yeniden tara* | Uygulamaları, projeleri ve dosyaları yeniden tarar |
+| Safely remove USB drive / *USB'yi güvenle çıkar* | Takılı tek USB'yi hemen çıkarır; birden fazlaysa hangisini (ya da hepsini) sorar. Çekilebilir olunca bir kart söyler; hâlâ yazılıyorsa ya da bir program tutuyorsa onu da, programın adıyla |
 | Kamil: VS jobs / *VS işleri* | Çalışan ve sıradaki VS işleri; iptal |
 | Kamil: Console / *Konsol* | Kamil Console'u açar |
 | Kamil: Forget what was learned / *Öğrenilenleri sıfırla* | Sık kullanılanları ve arama tercihlerini siler |
 | Kamil: Test VS connection / *VS bağlantısını test et* | VS kurulumları, açık örnekler, yönetici durumu, CMake komut adları raporu |
 | Kamil: Install / Upgrade / *Kur / Güncelle* | Sadece Release build'de ve kurulu kopyadan yeniyse görünür, listenin en başında: bu build'i `%LOCALAPPDATA%\Programs\Kamil` klasörüne kopyalar ve oradan yeniden başlatır |
-| Kamil: Diagnostics / *Tanılama* | Sürüm, kurulu kopya, klasörler, indeks, arama hızı, VS, çökme dökümleri raporu |
+| Kamil: Diagnostics / *Tanılama* | Sürüm, kurulu kopya, bellek, klasörler, indeks, arama hızı, VS, çökme dökümleri raporu |
 | Kamil: Help / *Yardım* | Her özellik için kısa sayfa ve kopyalanacak `settings.yaml` örnekleri (tarayıcıda, internetsiz) |
 | Kamil: Settings examples / *Ayar örnekleri* | `settings.example.yaml`: her ayar açıklamasıyla, her sürümde güncel |
 | Kamil: Open log / *Günlüğü aç* | `kamil.log` |
@@ -963,7 +964,9 @@ sormaz, eskisinin penceresini açar: o sürümlere geçerken önce tepsi simgesi
 
 Debug build'ler ve portable mod (exe'nin yanında `data` klasörü) kurulum önermez. Kurulu bir kopya varken
 **Windows ile başlat** her zaman ona işaret eder; build klasöründen çalıştırılan bir Kamil bu kaydı kendine
-çevirmez.
+çevirmez. Kayıt, Görev Zamanlayıcı'da oturum açılınca çalışan bir görevdir (*Kamil (kullanıcı adı)*, yönetici izni istemez):
+Windows `Run` kaydındaki programları masaüstü oturana kadar bekletir, görevi bekletmez. Bu yüzden Görev Yöneticisi'nin
+*Başlangıç* listesinde görünmez; Kamil'in ayarından kapatılır. Görev oluşturulamayan bir bilgisayarda `Run` kaydı kullanılır.
 
 ### Proje yapısı
 

@@ -256,7 +256,13 @@ void NotesWidget::order() {
     if (!hwnd_) return;
     const UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
     if (place_ == Place::Top || lifted_) {
-        SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, flags);
+        std::vector<HWND> above{hwnd_};  // the launcher and the cards: they stay over it
+        EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM list) -> BOOL {
+            auto& v = *reinterpret_cast<std::vector<HWND>*>(list);
+            if (h != v.front() && IsWindowVisible(h) && (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOPMOST)) v.insert(v.begin() + 1, h);
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&above));
+        for (const HWND h : above) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, flags);  // the lowest first
     } else if (place_ == Place::Desktop) {
         SetWindowPos(hwnd_, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
         SetWindowPos(hwnd_, HWND_BOTTOM, 0, 0, 0, 0, flags);
@@ -729,7 +735,10 @@ void NotesWidget::render() {
         }
     }
     const float tx = rx + ring_r + 12.f, add_l = w - 10.f - 32.f * s;
-    const std::wstring title = today_ ? fmt(loc(L"{} for today", L"Bugün {} iş"), std::to_wstring(today_)) : open_ ? loc(L"Today is done", L"Bugünün işleri bitti") : loc(L"All done", L"Hepsi bitti");
+    const std::wstring title = today_                 ? fmt(loc(L"{} for today", L"Bugün {} iş"), std::to_wstring(today_))
+                               : !open_               ? std::wstring(loc(L"All done", L"Hepsi bitti"))
+                               : done_today_          ? std::wstring(loc(L"Today is done", L"Bugünün işleri bitti"))
+                                                      : fmt(loc(L"{} to do", L"{} iş sırada"), std::to_wstring(open_));  // nothing was meant for today
     text(title, fmt_title_.Get(), tx, hm - 8.f * s, add_l - 6.f - tx, c.text);
     text(date_label(today.day, true, today), fmt_small_.Get(), tx, hm + 9.f * s, add_l - 6.f - tx, c.second);
     if (hot_ == Part::Add) fill(D2D1::RectF(add_l, hm - 16.f * s, w - 10.f, hm + 16.f * s), 7.f, with_alpha(c.text, 0.08f));

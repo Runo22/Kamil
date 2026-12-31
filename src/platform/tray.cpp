@@ -40,7 +40,7 @@ bool Tray::create(HWND owner, HICON icon, const std::wstring& tooltip) {
     nid.uCallbackMessage = WM_KAMIL_TRAY;
     nid.hIcon = icon_;
     copy_text(nid.szTip, tooltip_);
-    added_ = Shell_NotifyIconW(NIM_ADD, &nid) != FALSE;
+    added_ = Shell_NotifyIconW(NIM_ADD, &nid) || Shell_NotifyIconW(NIM_MODIFY, &nid);  // a busy taskbar may add it and still say no
     if (added_) {
         nid.uVersion = NOTIFYICON_VERSION_4;
         Shell_NotifyIconW(NIM_SETVERSION, &nid);
@@ -55,9 +55,9 @@ void Tray::destroy() {
     added_ = false;
 }
 
-void Tray::recreate() {
+bool Tray::recreate() {
     added_ = false;
-    create(owner_, icon_, tooltip_);
+    return create(owner_, icon_, tooltip_);
 }
 
 void Tray::set_icon(HICON icon) {

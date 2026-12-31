@@ -104,7 +104,7 @@ Schema build() {
         s.add(std::move(d));
     }
     s.add(def(keys::kStartWithWindows, Kind::Bool, false, {"Start with Windows", "Windows ile başlat"},
-              {"Start Kamil in the background when you sign in", "Oturum açılınca Kamil arka planda başlasın"}));
+              {"Start Kamil in the background when you sign in, before the other programs", "Oturum açılınca Kamil arka planda, öteki programlardan önce başlasın"}));
     s.add(def(keys::kRememberQuery, Kind::Bool, false, {"Remember last search", "Son aramayı hatırla"},
               {"Show the last search (selected) when the window opens again", "Pencere yeniden açıldığında son yazılan metin seçili olarak gelsin"}));
     s.add(def(keys::kHideOnFocusLoss, Kind::Bool, true, {"Hide on focus loss", "Odak kaybolunca gizle"},

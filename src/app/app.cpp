@@ -41,6 +41,7 @@ constexpr int kNotesHotkeyId = 4;   // notes.hotkey
 constexpr UINT_PTR kTimerReloadSettings = 1;
 constexpr UINT_PTR kTimerSaveUsage = 2;
 constexpr UINT_PTR kTimerRescanApps = 3;
+constexpr UINT_PTR kTimerTray = 20;
 
 constexpr UINT kRescanIntervalMs = 30 * 60 * 1000;
 constexpr ULONGLONG kFullScanMs = 4 * 60 * 60 * 1000;  // of all searched folders, while they are watched
@@ -149,7 +150,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     const int tray_ids[2] = {IDI_KAMIL, IDI_KAMIL_LIGHT};
     for (int i = 0; i < 2; ++i)
         if (FAILED(LoadIconMetric(instance_, MAKEINTRESOURCEW(tray_ids[i]), LIM_SMALL, &tray_icons_[i]))) tray_icons_[i] = icon_;
-    tray_.create(hwnd_, tray_icon(), L"Kamil");
+    if (!tray_.create(hwnd_, tray_icon(), L"Kamil")) SetTimer(hwnd_, kTimerTray, 2000, nullptr);
     report_crashes();
 
     executor_ = std::make_unique<Executor>();
@@ -1784,7 +1785,8 @@ void App::schedule_usage_save() { SetTimer(hwnd_, kTimerSaveUsage, 3000, nullptr
 
 LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == Tray::taskbar_created_message() && msg != 0) {
-        tray_.recreate();
+        if (tray_.recreate()) KillTimer(hwnd_, kTimerTray);
+        else SetTimer(hwnd_, kTimerTray, 2000, nullptr);
         return 0;
     }
     switch (msg) {
@@ -1953,6 +1955,12 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 read_notes();
             } else if (wp == kTimerNotes) {
                 notes_tick();
+            } else if (wp == kTimerTray) {  // at sign-in there may be no taskbar yet, or one that is too busy to answer
+                if (tray_.recreate() || ++tray_tries_ >= 60) {
+                    log_line("[tray] " + std::string(tray_tries_ >= 60 ? "no taskbar takes the icon" : "the icon is there now"));
+                    tray_tries_ = 0;
+                    KillTimer(hwnd_, kTimerTray);
+                }
             } else if (wp == kTimerUsbSlow) {
                 on_usb_slow();
             } else if (wp == kTimerNotesHold) {  // a finished task leaves its place

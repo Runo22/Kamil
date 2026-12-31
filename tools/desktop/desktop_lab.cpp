@@ -454,6 +454,21 @@ void focus_steps() {
     click(sw - 2, sh - 6);
     follow(L"5 corner once more");
 
+    say(L"==== 7 the launcher stays above the widget");
+    if (HWND w = FindWindowW(L"Kamil.AppWindow", nullptr)) {
+        PostMessageW(w, WM_APP + 1, 0, 0);
+        pump(900);
+        keys({VK_LWIN, 'D'});
+        pump(900);
+        HWND l = FindWindowW(L"Kamil.Launcher", nullptr), n = FindWindowW(L"Kamil.NotesWidget", nullptr);
+        if (l && IsWindowVisible(l) && n) say(L"launcher above the widget: %s", below(l, n) ? L"yes" : L"NO");
+        shot(L"launcher");
+        keys({VK_ESCAPE});
+        pump(300);
+        keys({VK_LWIN, 'D'});
+        pump(900);
+    }
+
     ShowWindow(app, SW_MAXIMIZE);
     SetForegroundWindow(app);
     pump(700);

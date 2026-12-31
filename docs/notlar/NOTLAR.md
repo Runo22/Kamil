@@ -2,7 +2,7 @@
 
 > Durum: **uygulandı** (2026-12-28) · Kullanımı: README, *Notlar ve yapılacaklar* · Ön çalışmanın prototipi:
 > [`prototype.html`](prototype.html) (tek dosya, internetsiz). Prototipten sonra değişenler [aşağıda](#prototipten-sonra-değişenler).
-> Gerçek Windows'ta henüz denenmeyenler: Win+D, sanal masaüstleri, uykudan uyanınca hatırlatma, farklı ölçekli iki ekran.
+> Gerçek Windows'ta denendi: Win+D (2026-12-31, aşağıda). Denenmeyenler: gerçek uyku, sanal masaüstleri, farklı ölçekli iki ekran.
 
 ## Karar
 
@@ -170,7 +170,10 @@ denetimiyle denendi: içerik hiç bozulmadı.
 Saati olan iş vakti gelince mevcut bildirim kartıyla çıkar: **Bitti** ve **10 dk ertele**. Odağı almaz.
 
 - Tek zamanlayıcı en yakın işe kurulur; bekleyen iş yoksa hiç çalışmaz (H4: boştayken %0 CPU).
-- Bilgisayar uykudayken kaçan hatırlatma uyanınca gösterilir (`WM_POWERBROADCAST`, saat değişince `WM_TIMECHANGE`).
+- Bilgisayar uykudayken kaçan hatırlatma uyanınca gösterilir (`WM_POWERBROADCAST`, saat değişince `WM_TIMECHANGE`). *Modern
+  Standby* kullanan dizüstüler bunu yalnız kayıt olana söyler: `RegisterSuspendResumeNotification`.
+- Kart 3 dakika durur, ama yalnız bilgisayarın başında biri varken geçen süre sayılır (son 30 saniyede fare ya da klavye). Öğle
+  arasında ya da bilgisayar gece kendiliğinden uyandığında gelen kart dönene kadar bekler.
 - Kamil başlamadan önce vakti geçmiş işler için kart çıkmaz, yazıldığında saati geçmiş olanlar için de; uyku sonrası en çok üç kart.
 - Kart kaçırılırsa iş *Geç kaldı*'ya geçer; sayaç ve widget kırmızı gösterir.
 
@@ -187,12 +190,16 @@ yazılı açar (widget'ta ayrı yazı kutusu yok). Başlığından taşınır, y
 
 - **Win+D:** Windows bir pencereyi bundan muaf tutmaya izin vermiyor, ama Rainmeter'ın *On Desktop* konumu görünür kalmayı
   başarıyor. Yol: masaüstü normalde bütün pencerelerin altındadır. En alta konan görünmez bir pencere onun altında kalmışsa masaüstü
-  yukarı kaldırılmış demektir; widget da onunla kaldırılır, bir program öne gelince geri iner. Yalnız öndeki pencere değişince bakılır
-  (`EVENT_SYSTEM_FOREGROUND`); durum değişince `kamil.log`'a bir satır düşer.
-- **Risk:** yeni Windows sürümleri bunu bozabilir. Rainmeter forumunda Windows 11 24H2 için bir düzeltmeden söz ediliyor
-  (arama özetinden; sayfanın kendisi okunamadı, doğrulanmadı). Gerçek Windows'ta denenmeden kesinleşmiş sayılmaz; çalışmazsa *hep
-  üstte* kalır.
-- **Yük:** yalnız değişince çizilir, bekleyen zamanlayıcısı yoktur.
+  yukarı kaldırılmış demektir; widget da onunla kaldırılır, bir program öne gelince geri iner. Durum değişince `kamil.log`'a bir
+  satır düşer.
+- **Ne zaman bakılır:** öndeki pencere değişince ya da bir pencere küçülünce, animasyonlar sürebildiği için birkaç kez. Masaüstü zaten
+  öndeyken Win+D'ye basılırsa Windows 11 bunların ikisini de bildirmez (ilk sürümde widget bu yüzden kayboluyordu); yalnız
+  pencerelerin sırasının değiştiğini söyler (`EVENT_OBJECT_REORDER`). Bu olay her menüde geldiğinden yalnız masaüstü öndeyken dinlenir.
+- **Denendi:** GitHub'ın Windows makinelerindeki gerçek masaüstünde (`tools/desktop`), Windows 10 kabuğu (20348), Windows 11 24H2
+  (26100) ve 25H2 (26200): açık pencere yokken, masaüstüne tıklanmışken, art arda üç kez, görev çubuğunun ucundan, tam boy bir programın
+  üstünde, sekiz program ve animasyonlarla, duvar kâğıdını canlandıran programların böldüğü masaüstünde.
+- **Risk:** yeni Windows sürümleri bunu bozabilir. `tools/desktop` değişince aynı deneme yeniden koşar; olmazsa *hep üstte* kalır.
+- **Yük:** yalnız değişince çizilir. Zamanlayıcısı yalnız masaüstü kaldırılmışken çalışır (saniyede bir).
 
 ## Kodda yeri
 
