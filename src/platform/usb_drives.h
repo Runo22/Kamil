@@ -9,12 +9,15 @@
 
 namespace kamil {
 
+struct UsbVolume {
+    std::wstring letter;          // "E:"
+    std::wstring label;           // may be empty
+    uint64_t size = 0, free = 0;  // bytes
+};
 struct UsbDrive {
-    std::wstring id;                    // of the device that is pulled out: "USB\VID_0781&PID_5581\4C53..."
-    std::wstring name;                  // "SanDisk Ultra"
-    std::vector<std::wstring> volumes;  // "E:"; at least one
-    std::wstring label;                 // of the first volume; may be empty
-    uint64_t size = 0, free = 0;        // of all its volumes, bytes
+    std::wstring id;                 // of the device that is pulled out: "USB\VID_0781&PID_5581\4C53..."
+    std::wstring name;               // "SanDisk Ultra"
+    std::vector<UsbVolume> volumes;  // at least one
 };
 
 std::vector<UsbDrive> list_usb_drives();

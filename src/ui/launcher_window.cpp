@@ -2958,7 +2958,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
         const float kw = keys_width(keys);
         draw_keys(dc, brush.Get(), keys, right - kw, mid, false);
         right -= std::max(kw, 64.f) + 8.f;
-    } else if (const wchar_t* kind = kind_label(item.kind); *kind && fmt_kind_ && !split() && (!chips || item.kind == ItemKind::Note)) {
+    } else if (const wchar_t* kind = info.kind.empty() ? kind_label(item.kind) : info.kind.c_str(); *kind && fmt_kind_ && !split() && (!chips || item.kind == ItemKind::Note)) {
         ComPtr<IDWriteTextLayout> tl;
         dw->CreateTextLayout(kind, static_cast<UINT32>(wcslen(kind)), fmt_kind_.Get(), 300.f, row_h_, &tl);
         if (tl) {
@@ -3286,6 +3286,8 @@ void LauncherWindow::draw_footer(ID2D1DeviceContext* dc) {
                 buttons.push_back({h, {L"↵"}, true, {}, 0.f});
                 break;
             }
+        for (const auto& h : footer_.hints)
+            if (h.action == Do::Quick && h.button) buttons.push_back({h, {}, false, {}, 0.f});
         for (const auto& h : footer_.hints)
             if (h.action == Do::Actions || h.action == Do::Back) {
                 buttons.push_back({h, h.action == Do::Actions ? std::vector<std::wstring>{L"Ctrl", L"K"} : std::vector<std::wstring>{L"Esc"}, false, {}, 0.f});

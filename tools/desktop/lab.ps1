@@ -72,6 +72,14 @@ if ('usb' -in $parts) {
   }
   Say ((& C:\usb_lab.exe eject 'D:') -join "`n")
   if ($hold) { Stop-Process $hold -Force -ErrorAction SilentlyContinue }
+  # Kamil itself, for which that disk is a stick: its row, its folder, and the card when it is in use
+  Start-Kamil (Get-ChildItem lab -Recurse -Filter KamilUsb.exe | Select-Object -First 1).FullName $base $false
+  function Keys($k, $wait) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait }
+  Keys '^%k' 900; Keys 'usb' 900; Shot 'usb-list'; Keys '{ESC}' 400; Keys '{ESC}' 400
+  Keys '^%k' 900; Keys 'temp' 900; Shot 'usb-row'; Keys '{ENTER}' 3500; Shot 'usb-folder'
+  Say "folders open in Explorer: $((New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.LocationURL })"
+  Keys '^%k' 900; Keys 'usb' 900; Keys '{ENTER}' 4000; Shot 'usb-card'
+  Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[usb\]' | ForEach-Object { Say "       $($_.Line)" }
 }
 
 function Mem($label) {

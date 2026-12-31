@@ -1,5 +1,6 @@
-// "Safely remove USB drive": the only one at once, with several it asks which. What Windows shows as a small message in the
-// corner, or as a dialog that does not say who is in the way, is a card here.
+// USB drives. Each volume is a result that opens as a folder, under its name, its letter or "usb"; one that was plugged in
+// just now is there as soon as Kamil opens. "Safely remove USB drive" takes the only one at once and asks with several.
+// What Windows shows as a small message in the corner, or as a dialog that does not say who is in the way, is a card here.
 
 #include <algorithm>
 #include <cwctype>
@@ -16,7 +17,10 @@ namespace kamil {
 namespace {
 
 constexpr wchar_t kUsbAction[] = L"usb:";  // "usb:2", "usb:all"
+constexpr wchar_t kUsbRow[] = L"usb-drive:";  // the key of a volume's row: + the device, and the letter when it has several
+constexpr wchar_t kUsbCommand[] = L"kamil:usb";
 constexpr UINT kSlowLookMs = 350, kSlowEjectMs = 1500;
+constexpr ULONGLONG kNewMs = 180'000;  // as long is one "plugged in just now", unless it was opened
 
 std::wstring joined(const std::vector<std::wstring>& parts) {
     std::wstring s;
@@ -24,7 +28,17 @@ std::wstring joined(const std::vector<std::wstring>& parts) {
     return s;
 }
 
-std::wstring drive_title(const UsbDrive& d) { return d.name + L" (" + joined(d.volumes) + L")"; }
+std::wstring letters(const UsbDrive& d) {
+    std::wstring s;
+    for (const auto& v : d.volumes) s += (s.empty() ? L"" : L", ") + v.letter;
+    return s;
+}
+
+// As in Explorer: "YEDEK (E:)", and the name of the device when it has no label.
+std::wstring volume_title(const UsbDrive& d, const UsbVolume& v) { return (v.label.empty() ? d.name : v.label) + L" (" + v.letter + L")"; }
+std::wstring drive_title(const UsbDrive& d) { return d.volumes.size() == 1 ? volume_title(d, d.volumes.front()) : d.name + L" (" + letters(d) + L")"; }
+
+std::wstring volume_key(const UsbDrive& d, const UsbVolume& v) { return kUsbRow + d.id + (d.volumes.size() > 1 ? L"|" + v.letter : std::wstring()); }
 
 std::wstring gigabytes(uint64_t bytes) {  // "14,9 GB", "953 MB"
     const bool gb = bytes >= 1'000'000'000;
@@ -36,10 +50,125 @@ std::wstring gigabytes(uint64_t bytes) {  // "14,9 GB", "953 MB"
 
 bool stands_on(const std::filesystem::path& path, const UsbDrive& d) {
     const std::wstring p = path.wstring();
-    return p.size() >= 2 && std::any_of(d.volumes.begin(), d.volumes.end(), [&](const std::wstring& v) { return std::towupper(p[0]) == std::towupper(v[0]) && p[1] == L':'; });
+    return p.size() >= 2 && std::any_of(d.volumes.begin(), d.volumes.end(), [&](const UsbVolume& v) { return std::towupper(p[0]) == std::towupper(v.letter[0]) && p[1] == L':'; });
 }
 
 }  // namespace
+
+// ---------------------------------------------------------------------------------------------
+// The drives as results
+
+void App::look_for_usb(bool asked) {
+    std::thread([target = hwnd_, asked] { post_owned(target, WM_KAMIL_USB, new UsbNews{list_usb_drives(), std::nullopt, asked}); }).detach();
+}
+
+void App::on_usb_list(std::vector<UsbDrive> drives) {
+    auto same = [](const UsbDrive& a, const UsbDrive& b) {
+        return a.id == b.id && std::equal(a.volumes.begin(), a.volumes.end(), b.volumes.begin(), b.volumes.end(), [](const UsbVolume& x, const UsbVolume& y) {
+                   return x.letter == y.letter && x.label == y.label && x.size == y.size && x.free == y.free;
+               });
+    };
+    const bool changed = !std::equal(drives.begin(), drives.end(), usb_drives_.begin(), usb_drives_.end(), same);
+    for (const UsbDrive& d : drives)
+        if (usb_listed_ && std::none_of(usb_drives_.begin(), usb_drives_.end(), [&](const UsbDrive& known) { return known.id == d.id; })) usb_new_[d.id] = GetTickCount64();
+    std::erase_if(usb_new_, [&](const auto& n) { return std::none_of(drives.begin(), drives.end(), [&](const UsbDrive& d) { return d.id == n.first; }); });
+    usb_listed_ = true;
+    usb_drives_ = std::move(drives);
+    if (!changed) return;
+    log_line("[usb] " + std::to_string(usb_drives_.size()) + " drives");
+    rebuild_items();
+}
+
+bool App::usb_is_new(const UsbDrive& drive) const {
+    const auto n = usb_new_.find(drive.id);
+    return n != usb_new_.end() && GetTickCount64() - n->second < kNewMs;
+}
+
+void App::usb_opened(const Item& item) {
+    if (usb_new_.empty() || item.path.empty()) return;
+    for (const UsbDrive& d : usb_drives_)
+        if (stands_on(item.path, d)) usb_new_.erase(d.id);
+}
+
+const UsbDrive* App::usb_of(const Item& item) const {
+    if (item.key.rfind(kUsbRow, 0) != 0) return nullptr;
+    for (const UsbDrive& d : usb_drives_)
+        for (const UsbVolume& v : d.volumes)
+            if (item.key == volume_key(d, v)) return &d;
+    return nullptr;
+}
+
+void App::add_usb_items(std::vector<Item>& items) const {
+    for (const UsbDrive& d : usb_drives_)
+        for (const UsbVolume& v : d.volumes) {
+            Item it;
+            it.kind = ItemKind::Folder;
+            it.key = volume_key(d, v);
+            it.title = volume_title(d, v);
+            it.subtitle = (v.label.empty() ? std::wstring(loc(L"USB drive", L"USB sürücü")) : d.name) + (v.size ? L"  ·  " + gigabytes(v.size) : std::wstring());
+            it.path = it.target = v.letter + L"\\";
+            it.glyph = kGlyphUsb;  // not the drive's own icon: nothing is read from it for a row
+            it.completion = it.path;
+            it.keywords = L"usb bellek disk drive sürücü stick " + d.name;  // not "flash": that is for the boards
+            it.prepare();
+            items.push_back(std::move(it));
+        }
+}
+
+// The empty list starts with a drive that was plugged in just now, until it is opened: Enter opens it.
+void App::add_usb_hits(std::vector<Hit>& hits) const {
+    if (usb_drives_.empty()) std::erase_if(hits, [](const Hit& h) { return h.item->key == kUsbCommand; });  // nothing to remove
+    size_t at = 0;
+    for (const Item& it : items_) {
+        const UsbDrive* d = usb_of(it);
+        if (!d || !usb_is_new(*d)) continue;
+        std::erase_if(hits, [&](const Hit& h) { return h.item == &it; });
+        hits.insert(hits.begin() + static_cast<std::ptrdiff_t>(std::min(at++, hits.size())), Hit{&it, 900'000, {}});
+    }
+    if (hits.size() > search_options_.limit) hits.resize(search_options_.limit);
+}
+
+size_t App::usb_hits_first(const std::vector<Hit>& hits, size_t from) const {
+    size_t n = 0;
+    while (from + n < hits.size()) {
+        const UsbDrive* d = usb_of(*hits[from + n].item);
+        if (!d || !usb_is_new(*d)) break;
+        ++n;
+    }
+    return n;
+}
+
+// "usb" finds the drives and the command to remove them alike, and what was picked last time would come first: always the
+// wrong one, as they take turns. So it goes by what is next: a drive that was plugged in just now is opened, then removed.
+void App::order_usb_hits(std::vector<Hit>& hits) const {
+    std::vector<size_t> places;
+    std::vector<Hit> to_open, command, others;
+    for (size_t i = 0; i < hits.size(); ++i) {
+        const UsbDrive* d = usb_of(*hits[i].item);
+        if (!d && hits[i].item->key != kUsbCommand) continue;
+        places.push_back(i);
+        (!d ? command : usb_is_new(*d) ? to_open : others).push_back(std::move(hits[i]));
+    }
+    size_t at = 0;
+    for (auto* list : {&to_open, &command, &others}) {
+        if (!command.empty()) std::sort(list->begin(), list->end(), [](const Hit& a, const Hit& b) { return a.item->path < b.item->path; });  // "usb": E:, F:
+        for (Hit& h : *list) hits[places[at++]] = std::move(h);
+    }
+}
+
+std::vector<Item> App::usb_actions(const Item& item) const {
+    const UsbDrive* d = usb_of(item);
+    std::vector<Item> list;
+    list.push_back(make_action(L"dir-open", loc(L"Open in Explorer", L"Gezgin'de aç"), tools_.explorer, 0));
+    list.push_back(make_action(L"usb-eject", loc(L"Safely remove", L"Güvenle çıkar"), {}, kGlyphUsb, d && d->volumes.size() > 1 ? fmt(loc(L"{} together", L"{} birlikte"), letters(*d)) : std::wstring()));
+    list.push_back(make_action(L"file-terminal", loc(L"Open in terminal", L"Terminalde aç"), {}, kGlyphTerminal, item.path));
+    if (!tools_.code.empty()) list.push_back(make_action(L"dir-code", loc(L"Open in VS Code", L"VS Code'da aç"), tools_.code, 0));
+    list.push_back(make_action(L"file-copy", loc(L"Copy path", L"Yolu kopyala"), {}, kGlyphCopy, item.path));
+    return list;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Removing one
 
 void App::remove_usb() {
     if (usb_looking_ || usb_left_) {
@@ -49,7 +178,7 @@ void App::remove_usb() {
     usb_looking_ = true;
     usb_asked_here_ = launcher_.visible();
     SetTimer(hwnd_, kTimerUsbSlow, kSlowLookMs, nullptr);  // a disk that sleeps has to wake up first
-    std::thread([target = hwnd_] { post_owned(target, WM_KAMIL_USB, new UsbNews{list_usb_drives(), std::nullopt}); }).detach();
+    look_for_usb(true);
 }
 
 void App::on_usb_slow() {
@@ -62,10 +191,10 @@ void App::on_usb_slow() {
 
 void App::on_usb(std::unique_ptr<UsbNews> news) {
     if (!news->result) {
+        on_usb_list(std::move(news->drives));
+        if (!news->asked) return;
         KillTimer(hwnd_, kTimerUsbSlow);
         usb_looking_ = false;
-        usb_drives_ = std::move(news->drives);
-        log_line("[usb] " + std::to_string(usb_drives_.size()) + " drives");
         if (usb_drives_.empty()) {
             const wchar_t* none = loc(L"No USB drive is plugged in", L"Takılı USB sürücü yok");
             if (launcher_.visible()) launcher_.flash(none, false);
@@ -91,12 +220,17 @@ void App::on_usb(std::unique_ptr<UsbNews> news) {
     const std::wstring name = drive_title(drive), failed = loc(L"The USB drive could not be removed", L"USB çıkarılamadı");
     ToastSpec card;
     switch (r.status) {
-        case EjectResult::Status::Done:
+        case EjectResult::Status::Done: {
+            std::vector<UsbDrive> left = usb_drives_;  // Windows says so too, a moment later
+            std::erase_if(left, [&](const UsbDrive& d) { return d.id == drive.id; });
+            on_usb_list(std::move(left));
             card.level = ToastSpec::Level::Success;
             card.title = loc(L"You can unplug the USB drive", L"USB'yi çekebilirsin");
             card.text = name;
             break;
+        }
         case EjectResult::Status::Gone:
+            look_for_usb(false);
             card.level = ToastSpec::Level::Info;
             card.title = loc(L"The USB drive is not plugged in any more", L"USB zaten takılı değil");
             card.text = name;
@@ -119,7 +253,7 @@ void App::on_usb(std::unique_ptr<UsbNews> news) {
             card.text = fmt(loc(L"{}: try the USB icon next to the clock.", L"{}: saatin yanındaki USB simgesinden dene."), name);
             break;
     }
-    log_line(L"[usb] " + joined(drive.volumes) + (r.status == EjectResult::Status::Done ? L" removed" : L" not removed: " + r.detail));
+    log_line(L"[usb] " + letters(drive) + (r.status == EjectResult::Status::Done ? L" removed" : L" not removed: " + r.detail));
     notify(std::move(card));
 }
 
@@ -127,14 +261,18 @@ void App::ask_which_usb() {
     std::vector<Item> list;
     for (size_t i = 0; i < usb_drives_.size(); ++i) {
         const UsbDrive& d = usb_drives_[i];
-        const std::wstring space = d.size ? fmt(loc(L"{}, {} free", L"{}, {} boş"), gigabytes(d.size), gigabytes(d.free)) : std::wstring();
-        list.push_back(make_action(kUsbAction + std::to_wstring(i), drive_title(d), {}, kGlyphUsb, d.label + (d.label.empty() || space.empty() ? L"" : L"  ·  ") + space));
+        const std::wstring title = drive_title(d);
+        uint64_t size = 0, free = 0;
+        for (const UsbVolume& v : d.volumes) size += v.size, free += v.free;
+        std::wstring sub = title.rfind(d.name, 0) == 0 ? std::wstring() : d.name;
+        if (size) sub += (sub.empty() ? L"" : L"  ·  ") + fmt(loc(L"{}, {} free", L"{}, {} boş"), gigabytes(size), gigabytes(free));
+        list.push_back(make_action(kUsbAction + std::to_wstring(i), title, {}, kGlyphUsb, sub));
     }
     list.push_back(make_action(std::wstring(kUsbAction) + L"all", loc(L"Remove all of them", L"Hepsini çıkar"), {}, kGlyphUsb,
                                fmt(loc(L"{} drives", L"{} sürücü"), std::to_wstring(usb_drives_.size()))));
     Item parent;
     parent.kind = ItemKind::Command;
-    parent.key = L"kamil:usb";
+    parent.key = kUsbCommand;
     parent.target = L"usb";
     parent.title = loc(L"Safely remove USB drive", L"USB'yi güvenle çıkar");
     if (!launcher_.visible()) launcher_.show();
@@ -170,7 +308,13 @@ void App::eject_usb(std::vector<UsbDrive> drives) {
     }).detach();
 }
 
-bool App::run_usb_action(const std::wstring& action) {
+bool App::run_usb_action(const Item& parent, const std::wstring& action) {
+    if (action == L"usb-eject") {
+        const UsbDrive* d = usb_of(parent);
+        launcher_.hide();
+        if (d) eject_usb({*d});
+        return true;
+    }
     if (action.rfind(kUsbAction, 0) != 0) return false;
     launcher_.hide();
     const std::wstring which = action.substr(std::size(kUsbAction) - 1);

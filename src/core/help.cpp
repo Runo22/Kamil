@@ -46,14 +46,14 @@ appearance:
 - Words may also be folder names: `sensor main` finds `sensor\src\main.cpp`. Build outputs (`search.last_dirs`: out, build …) come last.
 - **Bookmarks** give any folder or file a name, hidden folders too (`~\.conan`); the `keyword` puts it first.
 - **Aliases**: typing the alias exactly puts that app first.
-- **Safely remove USB drive** (type `usb`): the only one at once, else it asks which. A card says when you can unplug it.)",
+- **USB drives**: plug one in and open Kamil: it is the first row, `Enter` opens it. When you are done, `usb` + `Enter` removes it safely (with several it asks which); a card says when you can unplug it.)",
      R"(Ayar yapmadan bulunur: PATH'teki programlar, projelerinin dosyaları ve kullanıcı klasörünün tamamı (AppData hariç). `search.folders` başka klasörler ekler ve öne alır. Script'ler `Enter` ile çalışır (`Alt+E` düzenler).
 - Bulunamadıysa **Bütün disklerde ara** her yere bakar. `Ctrl+P` ile **Dosyalar** seçiliyken kendiliğinden başlar ya da son satırdır.
 - Bir klasörü kalıcı eklemek için üstünde `Ctrl+K` → **İçindeki dosyaları da ara**.
 - Kelimeler klasör adı da olabilir: `sensor main`, `sensor\src\main.cpp`'yi bulur. Build çıktıları (`search.last_dirs`: out, build …) en sonda gelir.
 - **Yer imleri** herhangi bir klasöre ya da dosyaya ad verir, gizli klasörlere de (`~\.conan`); `keyword` onu en üste getirir.
 - **Takma adlar**: takma ad tam yazılınca o uygulama en üste gelir.
-- **USB'yi güvenle çıkar** (`usb` yaz): tek olanı hemen, birden fazlaysa sorarak. Ne zaman çekebileceğini bir kart söyler.)",
+- **USB sürücüler**: takıp Kamil'i aç: ilk satırda durur, `Enter` açar. İşin bitince `usb` + `Enter` güvenle çıkarır (birden fazlaysa sorar); çekebileceğini bir kart söyler.)",
      R"(search:
   folders:
     - path: 'D:\tools\scripts'

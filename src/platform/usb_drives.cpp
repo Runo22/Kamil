@@ -190,16 +190,15 @@ std::vector<UsbDrive> list_usb_drives() {
             wchar_t label[MAX_PATH + 1] = {};
             if (!GetVolumeInformationW(root.c_str(), label, MAX_PATH + 1, nullptr, nullptr, nullptr, nullptr, 0) && GetLastError() == ERROR_NOT_READY) continue;  // no card in it
             auto drive = std::find_if(drives.begin(), drives.end(), [&](const UsbDrive& d) { return d.id == id; });
-            if (drive == drives.end()) drive = drives.insert(drives.end(), {id, disk_name(set, &dev), {}, {}, 0, 0});
-            if (drive->label.empty()) drive->label = label;
-            drive->volumes.push_back(v.letter);
+            if (drive == drives.end()) drive = drives.insert(drives.end(), {id, disk_name(set, &dev), {}});
             ULARGE_INTEGER size{}, free{};
-            if (GetDiskFreeSpaceExW(root.c_str(), nullptr, &size, &free)) drive->size += size.QuadPart, drive->free += free.QuadPart;
+            GetDiskFreeSpaceExW(root.c_str(), nullptr, &size, &free);
+            drive->volumes.push_back({v.letter, label, size.QuadPart, free.QuadPart});
         }
     }
     if (set != INVALID_HANDLE_VALUE) SetupDiDestroyDeviceInfoList(set);
     SetThreadErrorMode(old_mode, nullptr);
-    std::sort(drives.begin(), drives.end(), [](const UsbDrive& a, const UsbDrive& b) { return a.volumes.front() < b.volumes.front(); });
+    std::sort(drives.begin(), drives.end(), [](const UsbDrive& a, const UsbDrive& b) { return a.volumes.front().letter < b.volumes.front().letter; });
     return drives;
 }
 

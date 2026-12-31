@@ -42,6 +42,7 @@ struct FooterHint {
     std::wstring label;  // "Build"
     Do action = Do::None;
     wchar_t letter = 0;  // Do::Quick: the Alt+letter passed to quick_action
+    bool button = false;  // Do::Quick: a button of its own as well, not only while Alt is held
     // Do::Key: a click does what this key does.
     WPARAM vk = 0;
     bool ctrl = false, shift = false, alt = false;
@@ -56,6 +57,7 @@ struct RowTag {
 };
 
 struct RowInfo {
+    std::wstring kind;  // instead of the name of the item's kind: "USB" and not "Folder"
     std::vector<RowTag> tags;
     std::wstring alias;  // search.aliases entry that opens this item, shown as a chip
 };

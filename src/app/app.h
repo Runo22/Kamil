@@ -125,6 +125,7 @@ struct NotesIo {  // WM_KAMIL_NOTES: notes.md was read or written
 struct UsbNews {  // WM_KAMIL_USB
     std::vector<UsbDrive> drives;       // those that are plugged in, or the one that was to be removed
     std::optional<EjectResult> result;  // how that went
+    bool asked = false;                 // the command waits for them
 };
 
 // Whether a remote computer answers (platform/net_probe.h), asked off the UI thread.
@@ -468,14 +469,26 @@ private:
     std::wstring job_title(const Job& job) const;
     void show_jobs();
 
-    // "Safely remove USB drive" (app_usb.cpp)
+    // USB drives (app_usb.cpp): each volume is a result that opens as a folder; "Safely remove USB drive"
+    void look_for_usb(bool asked);
+    void on_usb_list(std::vector<UsbDrive> drives);
+    void add_usb_items(std::vector<Item>& items) const;
+    void add_usb_hits(std::vector<Hit>& hits) const;    // the empty list: one that was plugged in just now comes first
+    size_t usb_hits_first(const std::vector<Hit>& hits, size_t from) const;  // how many of those there are
+    void order_usb_hits(std::vector<Hit>& hits) const;  // "usb": open it or remove it, whatever is next
+    const UsbDrive* usb_of(const Item& item) const;     // of a volume's row
+    bool usb_is_new(const UsbDrive& drive) const;
+    void usb_opened(const Item& item);  // it, or something on it: not "plugged in just now" any more
+    std::vector<Item> usb_actions(const Item& item) const;
     void remove_usb();                            // the only one at once, else it asks which
     void on_usb(std::unique_ptr<UsbNews> news);
     void on_usb_slow();                           // kTimerUsbSlow: tells what is waited for
     void ask_which_usb();
     void eject_usb(std::vector<UsbDrive> drives);
-    bool run_usb_action(const std::wstring& action);
-    std::vector<UsbDrive> usb_drives_;            // that were offered
+    bool run_usb_action(const Item& parent, const std::wstring& action);
+    std::vector<UsbDrive> usb_drives_;            // that are plugged in
+    bool usb_listed_ = false;                     // once: what was there when Kamil started is nothing new
+    std::unordered_map<std::wstring, ULONGLONG> usb_new_;  // by id: since when, until it is opened
     bool usb_looking_ = false, usb_asked_here_ = false;  // for the drives; the command was picked in the launcher
     size_t usb_left_ = 0;                         // being removed now
     bool usb_watches_off_ = false;                // Kamil let go of folders there: they are watched again afterwards
@@ -577,7 +590,7 @@ private:
     size_t index_watches_ = 0;                        // different ones, each with its own watch
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
     enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9,
-                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12, kTimerNotes = 13, kTimerUsbSlow = 14 };
+                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12, kTimerNotes = 13, kTimerUsbSlow = 14, kTimerUsbChange = 15 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics
     size_t query_next_ = 0;
     std::atomic<ULONGLONG> warm_ms_{0};  // written by the warm thread

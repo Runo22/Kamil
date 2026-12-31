@@ -1,6 +1,7 @@
 #include "app/app.h"
 
 #include <commctrl.h>
+#include <dbt.h>
 #include <shellapi.h>
 #include <windowsx.h>
 
@@ -265,6 +266,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
 
     watcher_.start(paths_.config_dir, {L"settings.yaml"}, hwnd_);
     apps_provider_.scan_async(hwnd_);
+    look_for_usb(false);
     SetTimer(hwnd_, kTimerRescanApps, kRescanIntervalMs, nullptr);
 
     if (after_install) {
@@ -775,6 +777,7 @@ void App::rebuild_items() {
     make_install_item();
     if (install_item_) items.push_back(*install_item_);  // also found by "kur", "upgrade", ...
     add_user_command_items(items);
+    add_usb_items(items);
     if (store_.current()->get_bool(keys::kKnownFolders)) add_known_folder_items(items);
     add_bookmark_items(items);
     add_conan_items(items);
@@ -891,7 +894,12 @@ void App::run_query(const std::wstring& query, bool extended) {
             plain_search = true;
             if (filter == TypeFilter::All) only_notes = add_note_hits(query, hits) == hits.size() && !hits.empty();
         }
-        if (empty_query) add_clipboard_hit(hits);
+        if (empty_query) {
+            add_usb_hits(hits);
+            add_clipboard_hit(hits);
+        } else if (plain_search) {
+            order_usb_hits(hits);
+        }
         if (plain_search) add_install_hit(hits);
         if (plain_search && looks_like_error_code(query)) add_error_hits(*parse_error_code(query), false, hits);
     }
@@ -937,6 +945,10 @@ void App::run_query(const std::wstring& query, bool extended) {
         if (hits.size() > start && clip_item_ && hits[start].item == &*clip_item_) {
             sections.push_back({start, loc(L"Copied path", L"Kopyalanan yol")});
             ++start;
+        }
+        if (const size_t usb = usb_hits_first(hits, start)) {
+            sections.push_back({start, loc(L"Plugged in", L"Takılan USB")});
+            start += usb;
         }
         const size_t split = order_recent(hits, usage_, start, 5);
         if (split > start) sections.push_back({start, loc(L"Frequently used", L"Sık kullanılanlar")});
@@ -1003,6 +1015,7 @@ void App::add_error_hits(uint32_t code, bool asked, std::vector<Hit>& hits) {
 // Actions
 
 void App::on_activate(const Item& item, LaunchMode mode) {
+    usb_opened(item);
     if (activate_note(item)) return;
     if (is_disk_row(item)) {
         if (!disk_) start_disk_search();  // else it only says how the search is going
@@ -1388,6 +1401,10 @@ std::vector<Item> App::actions_for(const Item& item) const {
             break;
         case ItemKind::File:
         case ItemKind::Folder:
+            if (usb_of(item)) {
+                actions = usb_actions(item);
+                break;
+            }
             actions = file_actions(item);
             if (item.kind == ItemKind::Folder) add_git_actions(item.path, actions);
             break;
@@ -1414,13 +1431,14 @@ std::vector<Item> App::actions_for(const Item& item) const {
 }
 
 void App::run_action(const Item& parent, const std::wstring& action) {
+    usb_opened(parent);
     if (is_disk_row(parent)) {
         launcher_.back_to_results();
         if (!disk_) start_disk_search();
         return;
     }
     if (run_note_action(parent, action)) return;
-    if (run_usb_action(action)) return;
+    if (run_usb_action(parent, action)) return;
     if (parent.kind == ItemKind::Conversion) {  // Ctrl+K on the card: copy one of the equivalents
         if (action.rfind(L"copy-value:", 0) == 0) copy_to_clipboard(hwnd_, action.substr(11));
         launcher_.hide();
@@ -1558,6 +1576,7 @@ std::wstring App::repo_context(const std::wstring& path) {
 RowInfo App::row_info(const Item& item) const {
     if (item.kind == ItemKind::Note) return note_row_info(item);
     RowInfo info;
+    if (usb_of(item)) info.kind = L"USB";
     // Only what is already known: drawing never starts git or reads presets from disk.
     if (item.kind == ItemKind::Repo) {
         std::string branch;
@@ -1681,6 +1700,11 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         case ItemKind::Folder:
             f.left = with_job(selected->subtitle);
             f.hints = {{L"Enter", loc(L"Open in Explorer", L"Gezgin'de aç"), Do::Activate}, more};
+            if (usb_of(*selected)) {
+                FooterHint out{L"Alt+X", loc(L"Remove", L"Çıkar"), Do::Quick, L'X'};
+                out.button = true;
+                f.hints.insert(f.hints.begin() + 1, std::move(out));
+            }
             break;
         default:
             f.left = with_job(selected->path);
@@ -1912,6 +1936,10 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_DEVICECHANGE:
             com_ports_stale_ = true;  // a serial adapter may have been plugged in or out
             invalidate_project({});
+            if (wp == DBT_DEVICEARRIVAL || wp == DBT_DEVICEREMOVECOMPLETE) {
+                const auto* what = reinterpret_cast<const DEV_BROADCAST_HDR*>(lp);
+                if (!what || what->dbch_devicetype == DBT_DEVTYP_VOLUME) SetTimer(hwnd_, kTimerUsbChange, 600, nullptr);  // several come at once
+            }
             return TRUE;
         case WM_KAMIL_FILE_CHANGED:
             SetTimer(hwnd_, wp == 1 ? kTimerReadNotes : kTimerReloadSettings, 200, nullptr);  // editors write in several steps
@@ -1961,6 +1989,10 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                     tray_tries_ = 0;
                     KillTimer(hwnd_, kTimerTray);
                 }
+            } else if (wp == kTimerUsbChange) {
+                if (usb_left_) return 0;  // while one is being removed nothing is opened on the others: again in a moment
+                KillTimer(hwnd_, kTimerUsbChange);
+                look_for_usb(false);
             } else if (wp == kTimerUsbSlow) {
                 on_usb_slow();
             } else if (wp == kTimerNotesHold) {  // a finished task leaves its place

@@ -27,6 +27,10 @@ jobs:
           cmake --preset x64-release -DKAMIL_BUILD_TESTS=OFF
           cmake --build --preset x64-release --target Kamil
           copy out\build\x64-release\Kamil.exe .
+          set CL=/FI"%CD%\tools\desktop\usb_lab.h"
+          del out\build\x64-release\CMakeFiles\Kamil.dir\src\platform\usb_drives.cpp.obj
+          cmake --build --preset x64-release --target Kamil
+          copy out\build\x64-release\Kamil.exe KamilUsb.exe
       - uses: actions/upload-artifact@v4
         with:
           name: lab
@@ -34,6 +38,7 @@ jobs:
             desktop_lab.exe
             usb_lab.exe
             Kamil.exe
+            KamilUsb.exe
 
   desktop:
     needs: make

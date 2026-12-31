@@ -15,6 +15,7 @@ Tasarım ve yol haritası: [`docs/TASARIM.md`](docs/TASARIM.md)
 [Özel komutlar](#özel-komutlar) ·
 [Kamil Console](#kamil-console) ·
 [Dosyalar ve script'ler](#dosyalar-ve-scriptler) ·
+[USB sürücüler](#usb-sürücüler) ·
 [Yer imleri](#yer-imleri-searchbookmarks) ·
 [Klasörde gezinme](#klasörde-gezinme-) ·
 [Dosyayı satırında aç](#dosyayı-satırında-aç-maincpp120) ·
@@ -708,7 +709,19 @@ search:
 - `scripts.editor`: `auto` (VS Code varsa o), `code`, `notepad`, `default`.
 - `scripts.keep_console_open: false` → script bitince konsol kapanır.
 
-### Yer imleri (`search.bookmarks`)
+### USB sürücüler
+
+Takılı USB sürücüler (bellek, disk, kart okuyucu) klasör gibi sonuç olur; etiketiyle (`yedek`), markasıyla (`sandisk`) ya da `usb`
+yazılınca bulunur.
+
+- **Yeni taktıysan** Kamil'i aç: ilk satırda o durur, `Enter` klasörünü açar. `\` Kamil'in içinde gezer.
+- **İşin bitince** `usb` + `Enter` güvenle çıkarır. Aynı yazı, yeni takılmış ve henüz açılmamış bir USB'de önce klasörü getirir.
+- Fareyle: satır seçiliyken alt çubuktaki **Çıkar**; sağ tıkta (ya da `Ctrl+K`) terminalde aç, VS Code'da aç, yolu kopyala.
+
+Çekilebilir olunca bir kart söyler. Üzerine hâlâ yazılıyorsa ya da bir program tutuyorsa kart onu da söyler, programın adıyla.
+Birden fazla bölümü olan bir disk bütün bölümleriyle birlikte çıkar. Kamil'in izlediği klasörler (`search.folders`) çıkarmayı engellemez.
+
+## Yer imleri (`search.bookmarks`)
 
 Dosya araması adı `.` ile başlayan klasörlere girmez (`%USERPROFILE%\.conan`, `.vscode`, `.ssh` …) ve aynı adlı
 klasörleri ayırt etmez (Conan önbelleği mi, projedeki `conan` klasörü mü?). Yer imi bir klasöre, dosyaya ya da
@@ -747,7 +760,7 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Kamil: Open settings folder / *Ayar klasörünü aç* | Ayar, öğrenme ve önbellek dosyalarının klasörü |
 | Kamil: Reload settings / *Ayarları yeniden yükle* | `settings.yaml`'ı yeniden okur (normalde kaydedince otomatik) |
 | Kamil: Rescan / *Yeniden tara* | Uygulamaları, projeleri ve dosyaları yeniden tarar |
-| Safely remove USB drive / *USB'yi güvenle çıkar* | Takılı tek USB'yi hemen çıkarır; birden fazlaysa hangisini (ya da hepsini) sorar. Çekilebilir olunca bir kart söyler; hâlâ yazılıyorsa ya da bir program tutuyorsa onu da, programın adıyla |
+| Safely remove USB drive / *USB'yi güvenle çıkar* | Takılı tek USB'yi hemen çıkarır; birden fazlaysa hangisini (ya da hepsini) sorar (bkz. [USB sürücüler](#usb-sürücüler)) |
 | Kamil: VS jobs / *VS işleri* | Çalışan ve sıradaki VS işleri; iptal |
 | Kamil: Console / *Konsol* | Kamil Console'u açar |
 | Kamil: Forget what was learned / *Öğrenilenleri sıfırla* | Sık kullanılanları ve arama tercihlerini siler |
