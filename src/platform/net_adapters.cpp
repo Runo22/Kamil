@@ -103,8 +103,16 @@ std::vector<NetAdapter> list_net_adapters() {
         a.connected = p->OperStatus == IfOperStatusUp;
         if (a.connected && p->TransmitLinkSpeed != ~0ull) a.speed = p->TransmitLinkSpeed;
         a.now.automatic = (p->Flags & IP_ADAPTER_DHCP_ENABLED) != 0;
-        for (const auto* u = p->FirstUnicastAddress; u; u = u->Next)
-            if (const uint32_t ip = ip_of(u->Address)) a.now.addresses.push_back({ip, u->OnLinkPrefixLength});
+        for (const auto* u = p->FirstUnicastAddress; u; u = u->Next) {
+            const uint32_t ip = ip_of(u->Address);
+            if (!ip) continue;
+            a.now.addresses.push_back({ip, u->OnLinkPrefixLength});
+            a.checking |= a.connected && u->DadState == IpDadStateTentative;
+            a.duplicate |= u->DadState == IpDadStateDuplicate;
+        }
+        // The one Windows took while it had none stays for a while.
+        if (std::any_of(a.now.addresses.begin(), a.now.addresses.end(), [](const auto& x) { return !is_link_local(x.ip); }))
+            std::erase_if(a.now.addresses, [](const auto& x) { return is_link_local(x.ip); });
         if (p->FirstGatewayAddress) a.now.gateway = ip_of(p->FirstGatewayAddress->Address);
         for (const auto* d = p->FirstDnsServerAddress; d; d = d->Next)
             if (const uint32_t ip = ip_of(d->Address)) a.now.dns.push_back(ip);

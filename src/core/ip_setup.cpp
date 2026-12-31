@@ -112,6 +112,8 @@ std::optional<IpSetup> read_ip_setup(std::wstring_view typed, const std::vector<
             continue;
         }
         const auto value = parse_ipv4(p);
+        const bool typing = i + 1 == parts.size() && p.find_first_not_of(L"0123456789.") == std::wstring_view::npos;
+        if (!value && typing) break;  // the beginning of a mask or a gateway: not there yet
         if (!value) return std::nullopt;
         if (*value >> 24 == 255) {
             const auto of_mask = prefix_of_mask(*value);

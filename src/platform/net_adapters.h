@@ -20,6 +20,8 @@ struct NetAdapter {
     bool hardware = true;  // else a program made it: Hyper-V, VirtualBox, a VPN
     bool wifi = false;
     bool connected = false;
+    bool checking = false;   // Windows still asks whether another computer has the address
+    bool duplicate = false;  // one has it: it cannot be used
     uint64_t speed = 0;    // bits a second; 0: not known
     IpSetup set;           // as it is set
     IpSetup now;           // what is in use: addresses, gateway, DNS servers

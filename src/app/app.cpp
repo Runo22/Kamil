@@ -90,6 +90,9 @@ constexpr BuiltinCommand kCommands[] = {
      L"Report: version, folders, index, search speed, Visual Studio, crash dumps", L"Rapor: sürüm, klasörler, indeks, arama hızı, Visual Studio, çökme dökümleri"},
     {L"log", L"Kamil: Open log", L"Kamil: Günlüğü aç", L"kamil.log: what Kamil did, especially with Visual Studio",
      L"kamil.log: Kamil'in yaptıkları, özellikle Visual Studio ile"},
+    {L"kill", L"Close a program", L"Program kapat", L"Lists what runs; or type: kill <name>", L"Çalışanları listeler; ya da yaz: kill <ad>"},
+    {L"pc", L"This computer", L"Bu bilgisayar", L"Name, Windows, memory, disks, IP address; or type: pc", L"Ad, Windows, bellek, diskler, IP adresi; kısaca yaz: pc"},
+    {L"devices", L"Plugged-in devices", L"Takılı aygıtlar", L"USB devices and COM ports with VID and PID; or type: com", L"USB aygıtları ve COM portları, VID ve PID ile; kısaca yaz: com"},
     {L"usb", L"Safely remove USB drive", L"USB'yi güvenle çıkar", L"Removes the only one at once; asks when there are several",
      L"Takılı tek USB'yi hemen çıkarır; birden fazlaysa sorar"},
     {L"spell", L"Spell check", L"Yazım denetimi", L"Checks the copied text (English + Turkish)", L"Panodaki metni denetler (English + Türkçe)"},
@@ -180,6 +183,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     };
     cb.actions_for = [this](const Item& item) { return item.kind == ItemKind::Note ? note_actions(item) : actions_for(item); };
     cb.run_action = [this](const Item& parent, const Item& action) { run_action(parent, action.target); };
+    cb.own_list = [this](const Item& item) { return own_list(item); };
     cb.footer = [this](const Item* selected, const Item* parent) { return footer_for(selected, parent); };
     cb.quick_action = [this](const Item& item, wchar_t key) { return quick_action(item, key); };
     cb.command_hotkey = [this](uint32_t mods, uint32_t vk, const Item* selected) { return run_command_hotkey(mods, vk, selected); };
@@ -267,6 +271,8 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     watcher_.start(paths_.config_dir, {L"settings.yaml"}, hwnd_);
     apps_provider_.scan_async(hwnd_);
     look_for_usb(false);
+    look_at_network();
+    look_at_environment();
     SetTimer(hwnd_, kTimerRescanApps, kRescanIntervalMs, nullptr);
 
     if (after_install) {
@@ -399,6 +405,10 @@ void App::load_ui_state() {
                 w.set = true;
                 widget_spot_ = w;
             }
+        } else if (line.compare(0, 3, "ip\t") == 0) {  // "ip<TAB>{GUID}<TAB>192.168.1.10/24 gw=192.168.1.1", newest first
+            const size_t tab = line.find('\t', 3);
+            const auto setup = tab == std::string::npos ? std::nullopt : parse_ip_setup(std::string_view(line).substr(tab + 1));
+            if (setup && !setup->automatic) ip_used_[widen(line.substr(3, tab - 3))].push_back(*setup);
         } else if (line.compare(0, 7, "remote\t") == 0) {  // "remote<TAB>host<TAB>tv|rdp|folder": the way used last
             const size_t tab = line.find('\t', 7);
             if (tab == std::string::npos) continue;
@@ -427,6 +437,8 @@ void App::write_ui_state() {
                 std::to_string(widget_spot_.rows) + '\n';
     for (const auto& [host, via] : remote_last_)
         text += "remote\t" + narrow(host) + '\t' + (via == RemoteVia::Rdp ? "rdp" : via == RemoteVia::Folder ? "folder" : "tv") + '\n';
+    for (const auto& [adapter, setups] : ip_used_)
+        for (const IpSetup& s : setups) text += "ip\t" + narrow(adapter) + '\t' + ip_setup_text(s) + '\n';
     executor_->post([text = std::move(text), file = paths_.ui_state_file()] {
         std::error_code ec;
         std::filesystem::create_directories(file.parent_path(), ec);
@@ -758,6 +770,18 @@ void App::rebuild_items() {
             it.keywords += L" tasks todo reminder yapılacaklar görev iş hatırlatma";
             it.glyph = kGlyphNotes;
         }
+        if (it.target == L"kill") {
+            it.keywords += L" kill kapat sonlandır bitir görev yöneticisi task manager end process süreç program çalışan running port";
+            it.glyph = kGlyphEnd;
+        }
+        if (it.target == L"pc") {
+            it.keywords += L" pc bilgisayar computer sistem bilgisi system info ram bellek memory disk cpu işlemci seri no";
+            it.glyph = kGlyphComputer;
+        }
+        if (it.target == L"devices") {
+            it.keywords += L" aygıt device usb com port seri serial kart board vid pid sürücü driver";
+            it.glyph = kGlyphDevice;
+        }
         if (it.target == L"usb") {
             it.keywords += L" usb çıkar kaldır sök bellek eject unplug stick";  // not "flash": that is for the boards
             it.glyph = kGlyphUsb;
@@ -778,6 +802,7 @@ void App::rebuild_items() {
     if (install_item_) items.push_back(*install_item_);  // also found by "kur", "upgrade", ...
     add_user_command_items(items);
     add_usb_items(items);
+    add_system_items(items);
     if (store_.current()->get_bool(keys::kKnownFolders)) add_known_folder_items(items);
     add_bookmark_items(items);
     add_conan_items(items);
@@ -856,7 +881,9 @@ void App::run_query(const std::wstring& query, bool extended) {
     QueryPerformanceCounter(&t0);
     search_options_.now_unix = now_unix();
     remote_listed_.clear();  // remote_query() fills it
+    system_sections_.clear();
     std::vector<Hit> hits;
+    std::vector<Hit> weak;  // found by words that are not shown: after everything else
     bool plain_search = false, only_notes = false;
     const bool empty_query = trim(std::wstring_view(query)).empty();
     if (note_query(query, hits)) {  // "not kartı yarın dene": nothing else is searched
@@ -872,7 +899,7 @@ void App::run_query(const std::wstring& query, bool extended) {
     std::optional<Conversion> card;
     // "main.cpp:120" opens a file at a line; "C:\x\" lists a folder; otherwise the normal search.
     if (!spell_query(query, hits) && !location_query(query, hits) && !browse_query(query, hits)) {
-        if (!error_query(query, hits) && !remote_query(query, hits) && !conan_query(query, hits)) {
+        if (!error_query(query, hits) && !remote_query(query, hits) && !conan_query(query, hits) && !system_query(query, hits)) {
             // "120 kt", "0x1F", "1733600000": a conversion card above the results (only under "All").
             if (filter == TypeFilter::All) {
                 ConversionOptions options;
@@ -890,6 +917,7 @@ void App::run_query(const std::wstring& query, bool extended) {
             KindCounts kinds{};
             hits = search(items_, query, usage_, options, &kinds);
             for (size_t k = 0; k < kinds.size(); ++k) counts[static_cast<size_t>(type_filter_of(static_cast<ItemKind>(k)))] += kinds[k];
+            if (!empty_query) weak = take_weak_hits(query, hits);
             add_file_hits(query, filter, card.has_value(), hits, counts);
             plain_search = true;
             if (filter == TypeFilter::All) only_notes = add_note_hits(query, hits) == hits.size() && !hits.empty();
@@ -899,6 +927,7 @@ void App::run_query(const std::wstring& query, bool extended) {
             add_clipboard_hit(hits);
         } else if (plain_search) {
             order_usb_hits(hits);
+            order_system_hits(query, hits);
         }
         if (plain_search) add_install_hit(hits);
         if (plain_search && looks_like_error_code(query)) add_error_hits(*parse_error_code(query), false, hits);
@@ -963,6 +992,8 @@ void App::run_query(const std::wstring& query, bool extended) {
             sections.push_back({first, title, std::to_wstring(shown) + (found > shown ? L" / " + std::to_wstring(found) : L"")});  // "50 / 312"
         }
     }
+    if (filter == TypeFilter::All && !system_sections_.empty()) sections = std::move(system_sections_);
+    const size_t found = hits.size();
     // After the results: what all disks have, or the offer to look there.
     const std::wstring text(trim(std::wstring_view(query)));
     if (disk_ && disk_->query != text) stop_disk_search();
@@ -970,6 +1001,11 @@ void App::run_query(const std::wstring& query, bool extended) {
         add_disk_hits(text, filter, only_notes, hits, sections);
     else KillTimer(hwnd_, kTimerDiskSearch);
     if (plain_search && filter == TypeFilter::All && text.size() >= 3 && !disk_ && hits.size() == 1 && is_disk_row(*hits.front().item)) add_note_fallback(text, hits);
+    if (!weak.empty()) {
+        hits.insert(hits.begin() + static_cast<std::ptrdiff_t>(std::min(found, hits.size())), std::make_move_iterator(weak.begin()), std::make_move_iterator(weak.end()));
+        for (ListSection& s : sections)
+            if (s.first >= found && s.first > 0) s.first += weak.size();
+    }
     launcher_.set_results(std::move(hits), std::move(sections), std::move(card), extended);
 }
 
@@ -1027,7 +1063,7 @@ void App::on_activate(const Item& item, LaunchMode mode) {
         return;
     }
     if (search_options_.learning && item.key.rfind(L"spell:", 0) != 0 && item.key.rfind(L"error:", 0) != 0 &&
-        item.key.rfind(L"hint:", 0) != 0) {  // answers are not learned
+        item.key.rfind(L"hint:", 0) != 0 && !is_passing_row(item)) {  // answers are not learned
         usage_.record(item.key, fold(trim(std::wstring_view(launcher_.query()))), now_unix());
         schedule_usage_save();
     }
@@ -1039,6 +1075,7 @@ void App::on_activate(const Item& item, LaunchMode mode) {
         connect_remote(item);
         return;
     }
+    if (activate_system(item, mode)) return;
     if (item.kind == ItemKind::Command) {
         if (item.target == L"jobs") {  // a list inside the launcher: stay open
             show_jobs();
@@ -1054,6 +1091,10 @@ void App::on_activate(const Item& item, LaunchMode mode) {
         }
         if (item.target == L"notes") {
             launcher_.show_notes(NoteTab::Tasks);
+            return;
+        }
+        if (item.target == L"kill" || item.target == L"pc" || item.target == L"devices") {  // the list, as if its word was typed
+            launcher_.type(item.target == L"kill" ? L"kill " : item.target == L"pc" ? L"pc" : loc(L"devices", L"aygıt"));
             return;
         }
         if (item.target.rfind(L"user:", 0) == 0) {  // may ask for {input} in the launcher
@@ -1102,6 +1143,7 @@ void App::on_activate(const Item& item, LaunchMode mode) {
 std::wstring App::copy_text(const Item& item) const {
     std::wstring host;
     if (remote_of(item, nullptr, &host)) return host;
+    if (const std::wstring text = system_copy_text(item); !text.empty()) return text;
     if (!item.path.empty()) return item.path;
     if (item.kind == ItemKind::Command || item.kind == ItemKind::Note) return item.title;  // its target is an internal id ("user:0")
     return item.target;
@@ -1249,9 +1291,10 @@ std::vector<ListSection> App::group_actions(std::vector<Item>& actions, const st
         if (starts(L"git-") && t != L"git-bash" && t != L"git-gui") return 2;
         if (starts(L"copy-") || t == L"file-copy") return 3;
         if (starts(L"note-")) return 5;
+        if (starts(L"prog-") || t == L"app-close") return 6;
         return 4;
     };
-    static constexpr int kGroups = 6;
+    static constexpr int kGroups = 7;
     std::vector<int> order;
     std::vector<std::vector<Item>> groups(kGroups);
     for (auto& a : actions) {
@@ -1262,8 +1305,8 @@ std::vector<ListSection> App::group_actions(std::vector<Item>& actions, const st
     actions.clear();
     std::vector<ListSection> sections;
     for (const int g : order) {
-        static const wchar_t* const en[kGroups] = {L"Jobs", L"Project", L"Git", L"Copy", L"Open", L"Notes"};
-        static const wchar_t* const tr[kGroups] = {L"VS işleri", L"Proje", L"Git", L"Kopyala", L"Aç", L"Notlar"};
+        static const wchar_t* const en[kGroups] = {L"Jobs", L"Project", L"Git", L"Copy", L"Open", L"Notes", L"Program"};
+        static const wchar_t* const tr[kGroups] = {L"VS işleri", L"Proje", L"Git", L"Kopyala", L"Aç", L"Notlar", L"Program"};
         std::wstring title = loc(en[g], tr[g]);
         if (g == 1 && !preset.empty()) title += L" · " + preset;
         sections.push_back(ListSection{actions.size(), std::move(title), {}});
@@ -1307,14 +1350,15 @@ std::vector<std::wstring> App::action_keys(const Item& parent, const Item& actio
         if (t == L"file-copy") return {L"Ctrl", L"C"};
         return {};
     }
-    if (t == L"open" || t == L"run") return {enter};
-    if (t == L"admin") return {L"Shift", enter};
+    if (t == L"open" || t == L"run" || t == L"prog-close") return {enter};
+    if (t == L"admin" || t == L"prog-end") return {L"Shift", enter};
     if (t == L"location") return {L"Ctrl", enter};
     if (t == L"copy-path") return {L"Ctrl", L"C"};
     return {};
 }
 
 std::vector<Item> App::actions_for(const Item& item) const {
+    if (auto own = system_actions(item)) return std::move(*own);
     std::vector<Item> actions;
     const std::string vs = store_.current()->get_string(keys::kDefaultVs);
     switch (item.kind) {
@@ -1419,6 +1463,7 @@ std::vector<Item> App::actions_for(const Item& item) const {
             Item open = make_action(L"open", loc(L"Open", L"Aç"), item.target, 0);
             open.key = item.key;  // reuse the item's own icon
             actions.push_back(std::move(open));
+            if (running_window(item)) actions.push_back(make_action(L"app-close", loc(L"Close", L"Kapat"), {}, kGlyphEnd, loc(L"it is running", L"çalışıyor")));
             actions.push_back(make_action(L"admin", loc(L"Run as administrator", L"Yönetici olarak çalıştır"), {}, kGlyphAdmin));
             if (!item.path.empty()) {
                 actions.push_back(make_action(L"location", loc(L"Show file location", L"Dosya konumunu göster"), {}, kGlyphFolder, item.path));
@@ -1439,6 +1484,7 @@ void App::run_action(const Item& parent, const std::wstring& action) {
     }
     if (run_note_action(parent, action)) return;
     if (run_usb_action(parent, action)) return;
+    if (run_system_action(parent, action)) return;
     if (parent.kind == ItemKind::Conversion) {  // Ctrl+K on the card: copy one of the equivalents
         if (action.rfind(L"copy-value:", 0) == 0) copy_to_clipboard(hwnd_, action.substr(11));
         launcher_.hide();
@@ -1576,6 +1622,7 @@ std::wstring App::repo_context(const std::wstring& path) {
 RowInfo App::row_info(const Item& item) const {
     if (item.kind == ItemKind::Note) return note_row_info(item);
     RowInfo info;
+    if (system_row_info(item, info)) return info;
     if (usb_of(item)) info.kind = L"USB";
     // Only what is already known: drawing never starts git or reads presets from disk.
     if (item.kind == ItemKind::Repo) {
@@ -1646,6 +1693,10 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
         return f;
     }
     if (selected->kind == ItemKind::Note) return note_footer(*selected);
+    if (system_footer(*selected, f)) {
+        f.left = with_job(f.left);
+        return f;
+    }
     switch (selected->kind) {
         case ItemKind::Repo: {
             f.left = with_job(repo_line(*selected));
@@ -1934,7 +1985,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_DEVICECHANGE:
-            com_ports_stale_ = true;  // a serial adapter may have been plugged in or out
+            com_ports_stale_ = devices_stale_ = true;  // a serial adapter may have been plugged in or out
             invalidate_project({});
             if (wp == DBT_DEVICEARRIVAL || wp == DBT_DEVICEREMOVECOMPLETE) {
                 const auto* what = reinterpret_cast<const DEV_BROADCAST_HDR*>(lp);
@@ -1947,6 +1998,11 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KAMIL_USB:
             on_usb(std::unique_ptr<UsbNews>(reinterpret_cast<UsbNews*>(lp)));
             return 0;
+        case WM_KAMIL_CALL: {
+            std::unique_ptr<std::function<void()>> call(reinterpret_cast<std::function<void()>*>(lp));
+            (*call)();
+            return 0;
+        }
         case WM_KAMIL_NOTES:
             on_notes_io(std::unique_ptr<NotesIo>(reinterpret_cast<NotesIo*>(lp)));
             return 0;
@@ -2040,7 +2096,10 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 launcher_.on_system_theme_changed();
                 update_console_theme();
             }
-            if (lp && std::wstring_view(reinterpret_cast<const wchar_t*>(lp)) == L"Environment") scan_programs();  // PATH may have changed
+            if (lp && std::wstring_view(reinterpret_cast<const wchar_t*>(lp)) == L"Environment") {  // PATH may have changed
+                look_at_environment();
+                scan_programs();
+            }
             return 0;
         case WM_DWMCOLORIZATIONCOLORCHANGED:  // accent color changed
             launcher_.on_system_theme_changed();

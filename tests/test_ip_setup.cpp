@@ -44,6 +44,11 @@ TEST(ip_setup_typed) {
     CHECK(read_ip_setup(L"192.168.1.10 192.168.1.1", {}) == by_hand(ip(192, 168, 1, 10), 24, ip(192, 168, 1, 1)));
     CHECK(read_ip_setup(L"192.168.1.10, 255.255.255.0, 192.168.1.1", {}) == by_hand(ip(192, 168, 1, 10), 24, ip(192, 168, 1, 1)));
     CHECK(read_ip_setup(L"192.168.1.10/24 192.168.1.1", {}) == by_hand(ip(192, 168, 1, 10), 24, ip(192, 168, 1, 1)));
+    // The gateway is being typed.
+    for (const wchar_t* typing : {L"192.168.1.10 1", L"192.168.1.10 192.168.1", L"192.168.1.10 192.168.1.", L"192.168.1.10/24 255.255"})
+        CHECK(read_ip_setup(typing, {}) == by_hand(ip(192, 168, 1, 10), 24));
+    CHECK(!read_ip_setup(L"192.168.1.10 x", {}));
+    CHECK(!read_ip_setup(L"192.168.1.10 1 192.168.1.1", {}));
     // Not an address a computer can have, or a gateway it could not reach.
     for (const wchar_t* bad : {L"", L"ofis", L"192.168.1.0", L"192.168.1.255", L"127.0.0.1", L"0.0.0.1", L"224.0.0.1", L"255.255.255.0", L"192.168.1", L"192.168.1.10/33",
                                L"192.168.1.10/x", L"192.168.1.10 10.0.0.1", L"192.168.1.10 192.168.1.10", L"192.168.1.10 255.0.255.0", L"192.168.1.10/24 /24",

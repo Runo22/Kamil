@@ -1060,6 +1060,8 @@ std::vector<Item> App::file_actions(const Item& item) const {
         add_solution_actions(item.path, list);
         list.push_back(make_action(L"file-terminal", loc(L"Open in terminal", L"Terminalde aç"), {}, kGlyphTerminal, item.path));
         list.push_back(make_action(L"file-copy", loc(L"Copy path", L"Yolu kopyala"), {}, kGlyphCopy, item.path));
+        if (bool user = false; !in_path(item.path, &user)) list.push_back(make_action(L"path-add", loc(L"Add to PATH", L"PATH'e ekle"), {}, kGlyphPathAdd));
+        else if (user) list.push_back(make_action(L"path-remove", loc(L"Take out of PATH", L"PATH'ten çıkar"), {}, kGlyphDelete));
         if (file_index_ && !file_index_->is_indexed_dir(item.path))  // its files are not found yet
             list.push_back(make_action(L"search-add", loc(L"Search its files too", L"İçindeki dosyaları da ara"), {}, kGlyphFind, L"search.folders"));
         return list;
@@ -1085,6 +1087,9 @@ std::vector<Item> App::file_actions(const Item& item) const {
     list.push_back(make_action(L"file-location", loc(L"Show file location", L"Dosya konumunu göster"), tools_.explorer, 0, dir));
     list.push_back(make_action(L"file-terminal", loc(L"Terminal in this folder", L"Bu klasörde terminal"), {}, kGlyphTerminal, dir));
     list.push_back(make_action(L"file-copy", loc(L"Copy path", L"Yolu kopyala"), {}, kGlyphCopy, item.path));
+    if ((ext == L".exe" || ext == L".lnk") && running_window(item)) list.push_back(make_action(L"app-close", loc(L"Close", L"Kapat"), {}, kGlyphEnd, loc(L"it is running", L"çalışıyor")));
+    list.push_back(make_action(L"who-uses", loc(L"Who is using it?", L"Kim kullanıyor?"), {}, kGlyphLock));
+    if (ext == L".exe" && !in_path(dir)) list.push_back(make_action(L"path-add", loc(L"Add its folder to PATH", L"Klasörünü PATH'e ekle"), {}, kGlyphPathAdd, dir));
     if (file_index_ && !file_index_->is_indexed_dir(dir))  // found on the disks: the others beside it are not known yet
         list.push_back(make_action(L"search-add", loc(L"Search the files of this folder too", L"Bu klasördeki dosyaları da ara"), {}, kGlyphFind, dir));
     return list;

@@ -98,7 +98,7 @@ std::vector<Device> list_devices() {
         entry[d] = out.size();
         Device& e = out.emplace_back();
         e.id = n.id;
-        e.name = !n.reported.empty() ? n.reported : n.name;
+        e.name = !n.reported.empty() ? n.reported : !n.name.empty() ? n.name : std::wstring(loc(L"Unknown USB device", L"Bilinmeyen USB aygıtı"));
         e.maker = n.maker;
         e.usb_id = n.id.substr(4, n.id.find(L'\\', 4) - 4).substr(0, 17);  // "VID_0403&PID_6001"
     }
@@ -114,7 +114,7 @@ std::vector<Device> list_devices() {
             if (!n.problem) continue;
             Device& e = out.emplace_back();
             e.id = e.trouble_id = n.id;
-            e.name = !n.name.empty() ? n.name : !n.reported.empty() ? n.reported : n.id;
+            e.name = !n.name.empty() ? n.name : !n.reported.empty() ? n.reported : std::wstring(loc(L"Unknown device", L"Bilinmeyen aygıt"));
             e.maker = n.maker;
             e.problem = n.problem;
             continue;

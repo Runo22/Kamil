@@ -171,6 +171,7 @@ Preview App::preview_for(const Item& item) {
         add_note_preview(item, pv);
         return pv;
     }
+    if (add_system_preview(item, pv)) return pv;
     switch (item.kind) {
         case ItemKind::Repo: {
             const RepoState* state = nullptr;

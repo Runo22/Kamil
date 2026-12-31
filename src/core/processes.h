@@ -39,16 +39,25 @@ struct RunningProgram {
     const ProcessInfo& main() const { return processes.front(); }
 };
 
-// Those with a window first, the one used last on top; then the others, the one started last on top.
+// Those that do not answer first; then those with a window, the one used last on top; then the others, the one started last
+// on top.
 std::vector<RunningProgram> running_programs(std::vector<ProcessInfo> processes);
 
 struct ProgramMatch {
     size_t program = 0;               // index
     std::vector<uint16_t> positions;  // in its title
 };
-// What `query` finds, best first: the name, the title of the window, the arguments ("flash.py"), a number as the port it
-// listens on or as its process number. Without a query all but what Windows runs in the background for itself.
+// What `query` finds, best first: the name, what the program calls itself in the title of its window, the arguments
+// ("flash.py"), a number as the port it listens on or as its process number. Without a query all but what Windows runs in
+// the background for itself, and its shell.
 std::vector<ProgramMatch> find_programs(const std::vector<RunningProgram>& programs, std::wstring_view query);
+
+// "Visual Studio Code" of "main.cpp - sensor - Visual Studio Code": the rest is what is open in it. An editor that has the
+// project of a program open must not be closed in place of the program.
+std::wstring_view own_name(std::wstring_view window_title);
+
+// The taskbar, the desktop and the folder windows: ending it starts it anew.
+bool is_shell_process(std::wstring_view name);
 
 // Windows does not go on without these, or not as before: they are never offered.
 bool is_vital_process(std::wstring_view name);

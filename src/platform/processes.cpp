@@ -306,6 +306,27 @@ EndResult end_processes(const std::vector<ProcessInfo>& processes, bool force, u
     return all_ended(open, GetTickCount64() + wait_ms) ? EndResult::Ended : EndResult::StillThere;
 }
 
+bool restart_shell(const std::vector<ProcessInfo>& processes) {
+    if (end_processes(processes, true, 5000) != EndResult::Ended) return false;
+    // Windows starts it again by itself, unless that was switched off.
+    for (int i = 0; i < 40; ++i) {
+        if (GetShellWindow()) return true;
+        if (i == 15) {
+            wchar_t dir[MAX_PATH];
+            const UINT n = GetWindowsDirectoryW(dir, MAX_PATH);
+            STARTUPINFOW si{};
+            si.cb = sizeof(si);
+            PROCESS_INFORMATION pi{};
+            if (CreateProcessW((std::wstring(dir, n < MAX_PATH ? n : 0) + L"\\explorer.exe").c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+        }
+        Sleep(200);
+    }
+    return false;
+}
+
 EndResult end_as_admin(const std::vector<ProcessInfo>& processes) {
     wchar_t dir[MAX_PATH];
     const UINT n = GetSystemDirectoryW(dir, MAX_PATH);

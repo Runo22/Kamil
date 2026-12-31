@@ -133,7 +133,8 @@ std::vector<PcFact> pc_facts() {
             adapter.Reset();
             const std::wstring name = one_space(d.Description);
             const bool known = std::any_of(out.begin(), out.end(), [&](const PcFact& f) { return f.what == What::Graphics && f.text == name; });
-            if (!(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) && !known) add(What::Graphics, name, d.DedicatedVideoMemory >= 512ull << 20 ? gigabytes(d.DedicatedVideoMemory) : std::wstring());
+            const bool drawn = (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || (d.VendorId == 0x1414 && d.DeviceId == 0x8C);  // "Microsoft Basic Render Driver"
+            if (!drawn && !known) add(What::Graphics, name, d.DedicatedVideoMemory >= 512ull << 20 ? gigabytes(d.DedicatedVideoMemory) : std::wstring());
         }
     }
     EnumDisplayMonitors(

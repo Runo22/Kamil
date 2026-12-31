@@ -53,6 +53,7 @@ std::vector<RunningProgram> running_programs(std::vector<ProcessInfo> processes)
         std::sort(r.ports.begin(), r.ports.end());
     }
     std::stable_sort(out.begin(), out.end(), [](const RunningProgram& a, const RunningProgram& b) {
+        if (a.hung != b.hung) return a.hung;
         if ((a.front >= 0) != (b.front >= 0)) return a.front >= 0;
         if (a.front >= 0) return a.front < b.front;
         return a.main().started > b.main().started;
@@ -65,7 +66,7 @@ std::vector<ProgramMatch> find_programs(const std::vector<RunningProgram>& progr
     const FuzzyMatcher matcher(query);
     if (matcher.empty()) {
         for (size_t i = 0; i < programs.size(); ++i)
-            if (programs[i].front >= 0 || !programs[i].main().of_windows) out.push_back({i, {}});
+            if (programs[i].hung || (programs[i].front >= 0 && !is_shell_process(programs[i].main().name)) || !programs[i].main().of_windows) out.push_back({i, {}});
         return out;
     }
     const std::wstring_view typed = trim(query);
@@ -95,7 +96,7 @@ std::vector<ProgramMatch> find_programs(const std::vector<RunningProgram>& progr
         if (port || pid) score = port ? 2'000'000 : 1'900'000;
         else if (const auto by_title = match(r.title, &m.positions)) score = 1'000'000 + *by_title;
         else if (const auto by_name = match(r.main().name, nullptr)) score = 1'000'000 + *by_name;  // "code" for Visual Studio Code
-        else if (const auto by_window = numeric ? std::nullopt : match(r.window, nullptr)) score = 500'000 + *by_window;  // "80" is not port 8080
+        else if (const auto by_window = numeric ? std::nullopt : match(std::wstring(own_name(r.window)), nullptr)) score = 500'000 + *by_window;  // "80" is not port 8080
         else if (const auto by_arguments = numeric ? std::nullopt : match(r.main().arguments, nullptr)) score = *by_arguments;
         else continue;
         found.emplace_back(score, std::move(m));
@@ -104,6 +105,15 @@ std::vector<ProgramMatch> find_programs(const std::vector<RunningProgram>& progr
     for (auto& f : found) out.push_back(std::move(f.second));
     return out;
 }
+
+std::wstring_view own_name(std::wstring_view title) {
+    size_t at = 0;
+    for (const std::wstring_view between : {std::wstring_view(L" - "), std::wstring_view(L" \u2013 "), std::wstring_view(L" \u2014 ")})
+        if (const size_t p = title.rfind(between); p != std::wstring_view::npos) at = std::max(at, p + between.size());
+    return trim(title.substr(at)).empty() ? title : trim(title.substr(at));
+}
+
+bool is_shell_process(std::wstring_view name) { return fold(name) == L"explorer.exe"; }
 
 bool is_vital_process(std::wstring_view name) {
     static constexpr std::wstring_view kVital[] = {

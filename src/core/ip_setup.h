@@ -34,7 +34,7 @@ bool is_link_local(uint32_t ip);
 // An address set by hand, as typed: "192.168.1.10", "192.168.1.10/24", "192.168.1.10 255.255.255.0 192.168.1.1" (mask and
 // gateway are optional). `known`: set-ups of this adapter, the present one first, with the gateway and the DNS servers in
 // use. They complete a short address ("10", "1.10"); in a network one of them is in, its size, gateway and DNS are taken
-// too, and any other network is a /24 without a gateway.
+// too, and any other network is a /24 without a gateway. A last part that is still being typed does not count yet.
 // nullopt: no address, or none that a computer can have there.
 std::optional<IpSetup> read_ip_setup(std::wstring_view typed, const std::vector<IpSetup>& known);
 

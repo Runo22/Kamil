@@ -209,6 +209,8 @@ public:
         // Action panel (Ctrl+K): the actions of an item, and running one of them.
         std::function<std::vector<Item>(const Item& item)> actions_for;
         std::function<void(const Item& item, const Item& action)> run_action;
+        // An item with a list of its own in place of its actions (show_list): true when App has shown it.
+        std::function<bool(const Item& item)> own_list;
         // Footer text for the selected item (nullptr when nothing is selected).
         std::function<Footer(const Item* selected, const Item* action_parent)> footer;
         // Alt+letter on a result (D = debug, B = build, R = run). Returns true if handled.
@@ -304,7 +306,8 @@ public:
     // visible at the left.
     // `typed`: turns the filter text into a row of its own, shown first ("3 gün sonra" in the list of days).
     using TypedRow = std::function<std::optional<Item>(const std::wstring& text)>;
-    void show_list(const Item& parent, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections = {}, TypedRow typed = {});
+    // `selected`: the row that Enter takes at first.
+    void show_list(const Item& parent, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections = {}, TypedRow typed = {}, size_t selected = 0);
     // Re-opens the action panel of `parent` (e.g. after a choice was made in a list).
     void reopen_actions(const Item& parent);
     // Lets the user edit one line of text; Enter calls `done`, Esc returns to the results.

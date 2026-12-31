@@ -98,6 +98,32 @@ if ('system' -in $parts) {
   $nic = Get-NetAdapter -IncludeHidden:$false | Where-Object { $_.Name -match 'nat|Default Switch|Loopback' } | Select-Object -First 1
   if (-not $nic) { try { New-VMSwitch -Name KamilLab -SwitchType Internal -ErrorAction Stop | Out-Null; Start-Sleep 5; $nic = Get-NetAdapter -Name '*KamilLab*' } catch { Say "no adapter to try it on: $_" } }
   if ($nic) { Ask set $nic.Name '10.9.8.7/16 10.9.0.1'; Ask set $nic.Name '10.9.8.7' }
+
+  # Kamil itself: the lists, and what each of them does
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $root = [Windows.Automation.AutomationElement]::RootElement; $class = [Windows.Automation.AutomationElement]::ClassNameProperty
+  function Cards { ($root.FindAll('Children', (New-Object Windows.Automation.PropertyCondition $class, 'Kamil.Toast')) | ForEach-Object { $_.Current.Name }) -join ' | ' }
+  function Windows-Open { ($root.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join ' | ' }
+  function Keys($k, $wait) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait }
+  function Type-In($text, $wait = 900) { Keys '^%k' 700; Keys $text $wait }
+  function Leave { Keys '{ESC}' 250; Keys '{ESC}' 250; Keys '{ESC}' 300 }
+  Start-Kamil $new $base $false
+  foreach ($q in 'ip', 'path', 'pc', 'com', 'kill', 'kill notepad', 'ortam') { if ($q -eq 'kill notepad') { Start-Process notepad; Start-Sleep 3 }; Type-In $q 1300; Shot "sys-$($q -replace ' ', '-')"; Leave }
+  Type-In 'aygit' 2500; Shot 'sys-aygit'; Leave
+  Type-In 'kill notepad'; Keys '{ENTER}' 2500; Say "kill notepad: left $((Get-Process notepad -ErrorAction SilentlyContinue | Measure-Object).Count), cards: $(Cards)"; Shot 'sys-killed'
+  if ($nic) {
+    Type-In 'vethernet'; Keys '{ENTER}' 500; Keys '10.9.8.7' 600; Shot 'sys-ip-list'; Keys '{ENTER}' 7000
+    Say "address: $((Get-NetIPAddress -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).IPAddress -join ', '), cards: $(Cards)"; Shot 'sys-ip-card'
+    Type-In 'vethernet'; Keys '{ENTER}' 500; Shot 'sys-ip-back'; Leave
+  }
+  Type-In 'C:\Windows\Web\' 1200; Keys '^k' 500; Keys 'path' 500; Shot 'sys-path-add'; Keys '{ENTER}' 2500
+  Say "PATH of the user ends with: $(((Get-ItemProperty HKCU:\Environment).Path -split ';')[-1]), cards: $(Cards)"
+  Type-In 'path'; Keys '{ENTER}' 3000; Shot 'sys-env'; Say "windows: $(Windows-Open)"; Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
+  Type-In 'aygit' 2500; Keys '{ENTER}' 4000; Shot 'sys-device'; Say "windows: $(Windows-Open)"; Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
+  $before = (Get-Process explorer -ErrorAction SilentlyContinue).Id -join ','
+  Type-In 'kill explorer'; Shot 'sys-shell'; Keys '{ENTER}' 9000; Say "explorer: $before -> $((Get-Process explorer -ErrorAction SilentlyContinue).Id -join ','), cards: $(Cards)"; Shot 'sys-shell-back'
+  Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[(net|kill|path|env)\]' | ForEach-Object { Say "       $($_.Line)" }
+  Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
 }
 
 function Mem($label) {

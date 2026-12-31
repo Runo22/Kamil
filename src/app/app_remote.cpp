@@ -29,7 +29,6 @@ namespace kamil {
 namespace {
 
 constexpr wchar_t kRemotePrefix[] = L"remote:";  // target: "remote:<tv|rdp|folder|auto>:<host>"; key: "remote:<host>"
-constexpr wchar_t kGlyphLock = 0xE72E;           // MDL2 Lock
 constexpr wchar_t kGlyphFiles = 0xE8B7;          // MDL2 Folder
 constexpr wchar_t kGlyphFullScreen = 0xE740;     // MDL2 FullScreen
 constexpr UINT kCheckDelayMs = 350;              // after the last key: "ip 5" on the way to "ip 50" is not asked
@@ -332,7 +331,9 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
         remote_scoped_.push_back(make_remote_item(a, a, forced, false));
         found.push_back(Hit{&remote_scoped_.back(), 500'000 - order++, {}});
     }
-    if (found.empty() && is_computer_name(*rest)) {
+    // Not "ip eth": that is this computer's own adapter.
+    const bool own = std::any_of(adapters_.begin(), adapters_.end(), [&](const NetAdapter& a) { return !forced && fold(a.name).rfind(fold(*rest), 0) == 0; });
+    if (found.empty() && is_computer_name(*rest) && !own) {
         const std::wstring name = fold(*rest);  // Windows ignores the case of computer names
         remote_scoped_.push_back(make_remote_item(name, name, forced, false));
         found.push_back(Hit{&remote_scoped_.back(), 0, {}});
@@ -364,6 +365,7 @@ bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
     }
     check_hosts_soon();
     hits = std::move(found);
+    if (const auto text = scoped_query(query, L"ip")) add_own_adapters(*text, hits);
     return true;
 }
 

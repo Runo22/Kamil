@@ -26,6 +26,9 @@ EndResult end_processes(const std::vector<ProcessInfo>& processes, bool force, u
 // The same with an administrator's rights, for which Windows asks.
 EndResult end_as_admin(const std::vector<ProcessInfo>& processes);
 
+// The taskbar, the desktop and the folder windows end and come back. False: they do not.
+bool restart_shell(const std::vector<ProcessInfo>& processes);
+
 // The program's own window, the one used last; nullptr: it has none.
 ::HWND__* window_of(const std::vector<ProcessInfo>& processes);
 

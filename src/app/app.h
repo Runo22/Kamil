@@ -30,10 +30,15 @@
 #include "core/usage.h"
 #include "platform/child_process.h"
 #include "platform/com_ports.h"
+#include "platform/devices.h"
+#include "platform/environment.h"
 #include "platform/file_watcher.h"
 #include "platform/icon_loader.h"
 #include "platform/key_hook.h"
+#include "platform/net_adapters.h"
 #include "platform/net_probe.h"
+#include "platform/pc_info.h"
+#include "platform/processes.h"
 #include "platform/tools.h"
 #include "platform/tree_watcher.h"
 #include "platform/shell.h"
@@ -468,6 +473,78 @@ private:
     std::wstring job_status() const;
     std::wstring job_title(const Job& job) const;
     void show_jobs();
+
+    // This computer (app_system.cpp): its network adapters, PATH, what it is made of, what is plugged in, Windows' settings.
+    // `work` runs on a thread of its own and must not touch App; what it returns runs on the UI thread.
+    void in_background(std::function<std::function<void()>()> work);
+    void query_again();
+    void lead_with(std::vector<Hit> rows, const std::wstring& query, std::vector<Hit>& hits);
+    void add_system_items(std::vector<Item>& items) const;
+    void order_system_hits(const std::wstring& query, std::vector<Hit>& hits);  // "ip": the adapters first
+    std::vector<Hit> take_weak_hits(const std::wstring& query, std::vector<Hit>& hits) const;
+    void add_own_adapters(const std::wstring& text, std::vector<Hit>& hits);
+    bool system_query(const std::wstring& query, std::vector<Hit>& hits);       // "path", "pc", "com", "aygıt", "kill"
+    bool path_query(const std::wstring& query, const std::wstring& text, std::vector<Hit>& hits);
+    bool pc_query(const std::wstring& query, std::vector<Hit>& hits);
+    bool device_query(const std::wstring& query, const std::wstring& text, bool ports, std::vector<Hit>& hits);
+    void look_at_network();
+    void on_network(const std::vector<NetAdapter>& adapters);
+    void look_at_environment();
+    void look_at_pc();
+    void look_at_devices();
+    const NetAdapter* adapter_of(const std::wstring& target) const;
+    bool remember_ip(const std::wstring& adapter, const IpSetup& setup);
+    bool own_list(const Item& item);  // Ctrl+K on it: a list of its own
+    void show_network(const Item& item);
+    void set_ip(const std::wstring& target, const IpSetup& to);
+    void on_ip_set(const std::wstring& target, const NetAdapter& before, const IpSetup& to, const NetAdapter& now, NetChange result, const std::wstring& error);
+    bool in_path(const std::wstring& folder, bool* user = nullptr) const;
+    void change_path(const std::wstring& folder, bool add);
+    void open_windows_page(const std::wstring& id, bool admin);
+    void open_device(const std::wstring& id);
+    static bool is_passing_row(const Item& item);  // of a list that is made anew each time: nothing is learned from it
+    bool activate_system(const Item& item, LaunchMode mode);
+    std::optional<std::vector<Item>> system_actions(const Item& item) const;
+    bool run_system_action(const Item& parent, const std::wstring& action);
+    std::wstring system_copy_text(const Item& item) const;
+    bool system_row_info(const Item& item, RowInfo& info) const;
+    bool system_footer(const Item& item, Footer& f) const;
+    bool system_quick_action(const Item& item, wchar_t key);
+    bool add_system_preview(const Item& item, Preview& pv) const;
+    std::vector<NetAdapter> adapters_;
+    ULONGLONG network_at_ = 0, pc_at_ = 0;
+    bool network_running_ = false, pc_running_ = false, devices_running_ = false;
+    bool devices_known_ = false, devices_stale_ = true;
+    std::map<std::wstring, std::vector<IpSetup>> ip_used_;  // by adapter, newest first; ui-state.tsv: "ip<TAB>{GUID}<TAB>192.168.1.10/24"
+    std::vector<PathFolder> path_folders_;
+    std::vector<PcFact> pc_;
+    std::vector<Device> devices_;
+    std::vector<ComPort> port_list_;
+    std::vector<Item> system_rows_;              // of the present list (hits point into it)
+    std::vector<ListSection> system_sections_;   // its headings
+    size_t system_top_ = 0;                      // rows above it: picked for this text before
+
+    // The programs that run (app_processes.cpp): "kill", who has a file open, the build that fails because its program runs
+    void look_at_programs();
+    void name_programs(std::vector<RunningProgram>& programs) const;
+    const RunningProgram* running_program(const Item& item) const;
+    bool process_query(const std::wstring& query, std::vector<Hit>& hits);
+    void end_program(const RunningProgram& program, bool force);
+    void on_program_ended(const RunningProgram& program, EndResult result, bool force);
+    void close_app(const Item& item);
+    void ask_who_uses(const Item& item);
+    void report_locked_build(const std::wstring& root, const std::wstring& file, VsJob::Kind kind, ToastSpec card);
+    std::wstring in_build_folder(const std::wstring& root, const std::wstring& file);
+    bool activate_process(const Item& item, LaunchMode mode);
+    std::optional<std::vector<Item>> process_actions(const Item& item) const;
+    bool run_process_action(const Item& parent, const std::wstring& action);
+    bool process_row_info(const Item& item, RowInfo& info) const;
+    bool process_footer(const Item& item, Footer& f) const;
+    bool add_process_preview(const Item& item, Preview& pv) const;
+    std::vector<RunningProgram> running_;
+    ULONGLONG programs_at_ = 0;
+    bool programs_asking_ = false;
+    std::vector<RunningProgram> users_;          // of the file that was asked about
 
     // USB drives (app_usb.cpp): each volume is a result that opens as a folder; "Safely remove USB drive"
     void look_for_usb(bool asked);

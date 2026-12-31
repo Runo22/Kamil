@@ -492,6 +492,7 @@ std::vector<Item> App::project_actions(const Item& repo) {
 }
 
 bool App::quick_action(const Item& item, wchar_t key) {
+    if (system_quick_action(item, key)) return true;
     if (item.kind == ItemKind::File || item.kind == ItemKind::Folder) {
         if (key == L'X' && usb_of(item)) return run_usb_action(item, L"usb-eject");
         if (key == L'E') {
@@ -794,6 +795,16 @@ void App::submit_vs(VsJob::Kind kind, const Item& repo) {
     update_job_timer();
 }
 
+// Ninja prints paths relative to the build folder when the compiler got them so.
+std::wstring App::in_build_folder(const std::wstring& root, const std::wstring& file) {
+    std::filesystem::path p(file);
+    if (p.is_relative()) {
+        const ProjectView* v = project_view_cached(root);
+        p = (v && v->active() ? v->active()->binary_dir : std::filesystem::path(root)) / p;
+    }
+    return p.lexically_normal().make_preferred().wstring();
+}
+
 void App::on_vs_event(const VsEvent& e) {
     if (e.kind == VsJob::Kind::GoTo) {
         auto it = pending_goto_.find(e.job);
@@ -859,14 +870,9 @@ void App::on_vs_event(const VsEvent& e) {
             std::wstring where = std::filesystem::path(widen(issue.file)).filename().wstring();
             if (issue.line > 0) where += L":" + std::to_wstring(issue.line);
             pj.first_error = where + (where.empty() ? L"" : L"  ") + widen(issue.code) + (issue.code.empty() ? L"" : L" ") + widen(issue.message);
-            // Ninja prints paths relative to the build folder when the compiler got them so.
-            std::filesystem::path file(widen(issue.file));
-            if (!file.empty() && file.is_relative()) {
-                const ProjectView* v = project_view_cached(root);
-                file = (v && v->active() ? v->active()->binary_dir : std::filesystem::path(root)) / file;
-            }
-            if (!file.empty()) {
-                pj.error_file = file.lexically_normal().wstring();
+            // Of the linker there is no place to go to: "LINK", "main.obj".
+            if (issue.line > 0 && !issue.file.empty()) {
+                pj.error_file = in_build_folder(root, widen(issue.file));
                 pj.error_line = issue.line;
             }
             break;
@@ -892,7 +898,8 @@ void App::on_vs_event(const VsEvent& e) {
             counts = title.substr(dash + 3);
             title.resize(dash);
         }
-        if (build && !e.ok && !e.cancelled && pj != project_jobs_.end()) {
+        const bool locked = !e.build.locked.empty();  // Debug builds first
+        if ((build || locked) && !e.ok && !e.cancelled && pj != project_jobs_.end()) {
             // A failed build: the first error in a box, and the two things one does next.
             ToastSpec spec;
             spec.level = ToastSpec::Level::Error;
@@ -905,7 +912,8 @@ void App::on_vs_event(const VsEvent& e) {
                 spec.buttons.push_back({loc(L"Go to error", L"İlk hataya git"), [this, file, line] { open_at_line(file, line, 0); }});
             }
             spec.buttons.push_back({loc(L"Open console", L"Konsolu aç"), [this] { show_console(true); }});
-            notify(std::move(spec));
+            if (locked) report_locked_build(root, in_build_folder(root, widen(e.build.locked)), e.kind, std::move(spec));
+            else notify(std::move(spec));
         } else if (!counts.empty()) {
             ToastSpec spec;
             spec.level = e.cancelled ? ToastSpec::Level::Warning

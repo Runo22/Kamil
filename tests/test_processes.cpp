@@ -50,17 +50,25 @@ TEST(processes_as_programs) {
     const auto all = desk();
     CHECK_EQ(all.size(), 8u);
     // The window in front first, then those without one, the newest on top.
-    CHECK((titles(all, L"") == std::vector<std::wstring>{L"SensorUI.exe/400", L"Code.exe/200", L"cmd.exe/300", L"explorer.exe/100", L"python.exe/302", L"python.exe/301", L"OneDrive.exe/600"}));
+    CHECK((titles(all, L"") == std::vector<std::wstring>{L"SensorUI.exe/400", L"Code.exe/200", L"cmd.exe/300", L"python.exe/302", L"python.exe/301", L"OneDrive.exe/600"}));
     CHECK_EQ(all[1].processes.size(), 3u);  // one editor, whatever it consists of
     CHECK_EQ(all[1].memory, 30u);
     CHECK_EQ(all[1].window, std::wstring(L"main.cpp - sensor - Visual Studio Code"));
     CHECK_EQ(all[4].processes.size(), 1u);  // two scripts of one prompt are two programs
 }
 
+TEST(processes_that_do_not_answer) {
+    std::vector<ProcessInfo> all{process(1, 0, 1, L"C:\\a.exe", L"a", 0), process(2, 0, 2, L"C:\\b.exe", L"b", 1), process(3, 0, 3, L"C:\\c.exe")};
+    all[1].hung = true;
+    CHECK((titles(running_programs(std::move(all)), L"") == std::vector<std::wstring>{L"b.exe/2", L"a.exe/1", L"c.exe/3"}));
+}
+
 TEST(processes_found) {
     auto all = desk();
+    CHECK((titles(all, L"studio") == std::vector<std::wstring>{L"Code.exe/200"}));  // what it calls itself
     all[1].title = L"Visual Studio Code";
-    CHECK((titles(all, L"sensor") == std::vector<std::wstring>{L"SensorUI.exe/400", L"Visual Studio Code/200"}));  // its name before the title of a window
+    CHECK((titles(all, L"sensor") == std::vector<std::wstring>{L"SensorUI.exe/400"}));  // not the editor that has "sensor" open
+    CHECK((titles(all, L"explorer") == std::vector<std::wstring>{L"explorer.exe/100"}));  // the shell: only when asked for
     CHECK((titles(all, L"code") == std::vector<std::wstring>{L"Visual Studio Code/200"}));
     CHECK((titles(all, L"flash") == std::vector<std::wstring>{L"cmd.exe/300", L"python.exe/301"}));  // a window, then arguments
     CHECK((titles(all, L"runtime") == std::vector<std::wstring>{L"RuntimeBroker.exe/500"}));  // of Windows: only when asked for
@@ -73,6 +81,15 @@ TEST(processes_found) {
     CHECK(titles(all, L"sxe").empty());  // letters from all over a name
     CHECK(titles(all, L"onrive").empty());
     CHECK(titles(all, L"nothing").empty());
+}
+
+TEST(processes_own_name) {
+    CHECK(own_name(L"main.cpp - sensor - Visual Studio Code") == L"Visual Studio Code");
+    CHECK(own_name(L"COM5 - Tera Term VT") == L"Tera Term VT");
+    CHECK(own_name(L"Sayfa \u2014 Mozilla Firefox") == L"Mozilla Firefox");
+    CHECK(own_name(L"Sensor 2.1") == L"Sensor 2.1");
+    CHECK(own_name(L"x - ") == L"x - ");
+    CHECK(own_name(L"").empty());
 }
 
 TEST(processes_with_a_number_used_again) {

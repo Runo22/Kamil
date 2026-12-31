@@ -25,6 +25,8 @@ std::vector<PathFolder> read_path_folders();
 
 // The user's PATH as it is written in the registry.
 std::wstring read_user_path();
+// `value` without a folder, whichever way it is written there.
+std::wstring user_path_without(const std::wstring& value, const std::wstring& folder);
 // Writes it when it still is `expected`, and tells the other programs: not for the UI thread, which is one of those that
 // are told. Returns an error text; empty: done.
 std::wstring write_user_path(const std::wstring& expected, const std::wstring& value);

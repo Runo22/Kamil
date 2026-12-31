@@ -9,6 +9,7 @@
 
 #include "core/log.h"
 #include "core/path_input.h"
+#include "core/search.h"
 #include "core/text.h"
 
 namespace kamil {
@@ -77,6 +78,14 @@ std::vector<PathFolder> read_path_folders() {
 }
 
 std::wstring read_user_path() { return read_value(HKEY_CURRENT_USER, kUserKey); }
+
+std::wstring user_path_without(const std::wstring& value, const std::wstring& folder) {
+    std::vector<size_t> places;
+    const std::vector<std::wstring> entries = path_entries(value);
+    for (size_t i = 0; i < entries.size(); ++i)
+        if (normalize_folder(path_entry_folder(expand(entries[i]))) == normalize_folder(folder)) places.push_back(i);
+    return path_without(value, places);
+}
 
 std::wstring write_user_path(const std::wstring& expected, const std::wstring& value) {
     DWORD type = REG_EXPAND_SZ;

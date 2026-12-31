@@ -730,6 +730,7 @@ void LauncherWindow::type(std::wstring text, size_t caret) {
 
 void LauncherWindow::open_actions() {
     if (mode_ != Mode::Results || selected_ >= hits_.size() || !cb_.actions_for) return;
+    if (cb_.own_list && cb_.own_list(*hits_[selected_].item)) return;
     reopen_actions(*hits_[selected_].item);
 }
 
@@ -759,7 +760,7 @@ void LauncherWindow::enter_overlay() {
     backdrop_sections_ = sections_;
 }
 
-void LauncherWindow::show_list(const Item& parent_ref, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections, TypedRow typed) {
+void LauncherWindow::show_list(const Item& parent_ref, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections, TypedRow typed, size_t selected) {
     const Item parent = parent_ref;  // may point into a list replaced below
     for (auto& a : items) a.prepare();
     if (mode_ != Mode::Actions) actions_opened_at_ = now_ms();  // a list replacing the panel does not rise again
@@ -782,6 +783,7 @@ void LauncherWindow::show_list(const Item& parent_ref, std::vector<Item> items, 
     input_done_ = nullptr;
     mode_ = Mode::Actions;
     filter_actions();
+    if (selected < ap_.hits.size()) ap_.selected = selected;
     restart_caret();
     render();
 }
