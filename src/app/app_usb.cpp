@@ -20,6 +20,8 @@ constexpr wchar_t kUsbAction[] = L"usb:";  // "usb:2", "usb:all"
 constexpr wchar_t kUsbRow[] = L"usb-drive:";  // the key of a volume's row: + the device, and the letter when it has several
 constexpr wchar_t kUsbCommand[] = L"kamil:usb";
 constexpr UINT kSlowLookMs = 350, kSlowEjectMs = 1500;
+constexpr wchar_t kWaitingCard[] = L"usb-waiting";
+constexpr int kWaitingCardSeconds = 1800;  // the result closes it; this is for a Windows that never answers
 constexpr ULONGLONG kNewMs = 180'000;  // as long is one "plugged in just now", unless it was opened
 constexpr ULONGLONG kWakingMs = 20'000;
 
@@ -173,7 +175,7 @@ std::vector<Item> App::usb_actions(const Item& item) const {
 // Removing one
 
 void App::remove_usb() {
-    if (usb_looking_ || usb_left_) {
+    if (usb_looking_ || !usb_leaving_.empty()) {
         launcher_.flash(usb_looking_ ? loc(L"Looking for USB drives…", L"USB sürücülere bakılıyor…") : loc(L"One is being removed already", L"Zaten biri çıkarılıyor"));
         return;
     }
@@ -185,10 +187,16 @@ void App::remove_usb() {
 
 void App::on_usb_slow() {
     KillTimer(hwnd_, kTimerUsbSlow);
-    if (usb_looking_)
+    if (usb_looking_) {
         launcher_.flash(loc(L"Looking for USB drives…", L"USB sürücülere bakılıyor…"));
-    else if (usb_left_)
-        notify(loc(L"Finishing what is being written…", L"Yazılanlar tamamlanıyor…"), loc(L"Do not unplug the USB drive yet.", L"USB'yi henüz çekme, bitince haber veririm."), Tray::Balloon::Info);
+    } else if (!usb_leaving_.empty()) {
+        ToastSpec card;
+        card.topic = kWaitingCard;
+        card.seconds = kWaitingCardSeconds;
+        card.title = loc(L"Finishing what is being written…", L"Yazılanlar tamamlanıyor…");
+        card.text = fmt(loc(L"{}: do not unplug it yet, Kamil tells you when.", L"{}: henüz çekme, bitince haber veririm."), drive_title(usb_leaving_.front()));
+        notify(std::move(card));
+    }
 }
 
 void App::on_usb(std::unique_ptr<UsbNews> news) {
@@ -212,7 +220,11 @@ void App::on_usb(std::unique_ptr<UsbNews> news) {
 
     const UsbDrive drive = std::move(news->drives.front());
     const EjectResult& r = *news->result;
-    if (usb_left_ && --usb_left_ == 0) {
+    toasts_.close_topic(kWaitingCard);  // this result takes its place
+    if (!usb_leaving_.empty()) usb_leaving_.erase(usb_leaving_.begin());
+    if (!usb_leaving_.empty()) {
+        SetTimer(hwnd_, kTimerUsbSlow, kSlowEjectMs, nullptr);  // the next one
+    } else {
         KillTimer(hwnd_, kTimerUsbSlow);
         if (std::exchange(usb_watches_off_, false)) {
             scan_files();
@@ -283,7 +295,7 @@ void App::ask_which_usb() {
 }
 
 void App::eject_usb(std::vector<UsbDrive> drives) {
-    if (usb_left_) return;
+    if (!usb_leaving_.empty()) return;
     // Kamil must not be what holds on to it: its own folder, the folders it watches there.
     std::erase_if(drives, [&](const UsbDrive& d) {
         if (!stands_on(paths_.exe, d)) return false;
@@ -302,7 +314,7 @@ void App::eject_usb(std::vector<UsbDrive> drives) {
         fs_watcher_.stop();
         notes_watcher_.stop();
     }
-    usb_left_ = drives.size();
+    usb_leaving_ = drives;
     SetTimer(hwnd_, kTimerUsbSlow, kSlowEjectMs, nullptr);
     std::thread([target = hwnd_, drives = std::move(drives), wait = usb_watches_off_] {
         if (wait) Sleep(400);  // the threads that watch close their folders on their own time

@@ -33,6 +33,7 @@ struct ToastSpec {
     std::vector<Button> buttons;  // the first one is the primary one
     int seconds = 0;              // how long it stays; 0: by level (5, 7 or 10)
     bool wait_for_user = false;   // only the time somebody is at the computer counts
+    std::wstring topic;           // for close_topic: a card about something that is still going on
 };
 
 class Toasts {
@@ -42,6 +43,7 @@ public:
     void set_theme(bool dark, uint32_t accent_rgb);
     void set_animations(bool on) { animations_ = on; }
     void show(ToastSpec spec);
+    void close_topic(const std::wstring& topic);
     void close_all();
 
 private:

@@ -1990,7 +1990,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                     KillTimer(hwnd_, kTimerTray);
                 }
             } else if (wp == kTimerUsbChange) {
-                if (usb_left_) return 0;  // while one is being removed nothing is opened on the others: again in a moment
+                if (!usb_leaving_.empty()) return 0;  // while one is being removed nothing is opened on the others: again in a moment
                 KillTimer(hwnd_, kTimerUsbChange);
                 look_for_usb(false);
             } else if (wp == kTimerUsbSlow) {

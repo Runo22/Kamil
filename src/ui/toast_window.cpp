@@ -200,6 +200,11 @@ void Toasts::show(ToastSpec spec) {
     SetTimer(cards_.back()->hwnd, kTimerLife, kTickMs, nullptr);
 }
 
+void Toasts::close_topic(const std::wstring& topic) {
+    for (size_t i = cards_.size(); i-- > 0;)
+        if (cards_[i]->spec.topic == topic) close(cards_[i].get());
+}
+
 void Toasts::close_all() {
     while (!cards_.empty()) destroy(cards_.front().get());
     while (!closing_.empty()) destroy(closing_.front().get());
