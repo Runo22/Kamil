@@ -2,78 +2,129 @@
 $ErrorActionPreference = 'Continue'
 $out = Join-Path (Get-Location) 'out'; New-Item -ItemType Directory -Force $out | Out-Null
 $lab = (Get-ChildItem -Recurse -Filter desktop_lab.exe | Select-Object -First 1).FullName
-$kamil = (Get-ChildItem -Recurse -Filter Kamil.exe | Select-Object -First 1).FullName
-Add-Type -AssemblyName System.Windows.Forms
+$new = (Get-ChildItem lab\new -Recurse -Filter Kamil.exe | Select-Object -First 1).FullName
+$old = (Get-ChildItem lab\old -Recurse -Filter Kamil.exe | Select-Object -First 1).FullName
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class U {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
 }
 '@
 function Say($t) { $t | Tee-Object -FilePath "$out\summary.txt" -Append }
-Say "== $((Get-CimInstance Win32_OperatingSystem).Caption) $([Environment]::OSVersion.Version), session $([Diagnostics.Process]::GetCurrentProcess().SessionId), explorer: $((Get-Process explorer -ErrorAction SilentlyContinue | Measure-Object).Count), user $env:USERNAME"
+function Shot($name) {
+  $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+  [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$out\$name.png")
+}
+$os = Get-CimInstance Win32_OperatingSystem
+$ubr = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR
+Say "== $($os.Caption) $($os.Version).$ubr, explorer: $((Get-Process explorer -ErrorAction SilentlyContinue | Measure-Object).Count)"
 Get-Process ServerManager -ErrorAction SilentlyContinue | Stop-Process -Force
+if ($os.Caption -match 'Windows 11') {  # the pages of the first sign-in cover everything
+  New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' -Force | Out-Null
+  Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1 -Type DWord
+  Say "first sign-in: $((Get-Process | Where-Object { $_.Name -match 'WWAHost|OOBE|CloudExperience' }).Name -join ', ')"
+  Get-Process | Where-Object { $_.Name -match 'WWAHost|OOBE|CloudExperience' } | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep 2; Shot 'first-sign-in-1'
+  Get-Process explorer | Stop-Process -Force; Start-Sleep 9
+  if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 6 }
+  Shot 'first-sign-in-2'
+}
 
-Say '== windows alone'
-& $lab "$out\windows" 2>&1 | Out-Null
+Say '== windows alone, animations and many programs'
+& $lab "$out\windows" -many 2>&1 | Out-Null
+Select-String -Path "$out\windows\log.txt" -Pattern 'Windows 10|seen:' | ForEach-Object { Say $_.Line.Substring(0, [Math]::Min(170, $_.Line.Length)) }
 
 # ---- Kamil, portable, with a few notes
-$dir = 'C:\KamilLab'; New-Item -ItemType Directory -Force "$dir\data" | Out-Null; Copy-Item $kamil "$dir\Kamil.exe" -Force
+$dir = 'C:\KamilLab'; New-Item -ItemType Directory -Force "$dir\data" | Out-Null
 $base = "general:`n  language: tr`n  hide_on_focus_loss: false`nsearch:`n  user_folder: false`n"
 $notes = "# Yapılacak`r`n- [ ] ! Bir`r`n- [ ] Iki`r`n- [ ] Uc`r`n"
-function Start-Kamil($settings, $withNotes) {
+function Start-Kamil($exe, $settings, $withNotes) {
   Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 600
+  Copy-Item $exe "$dir\Kamil.exe" -Force; New-Item -ItemType Directory -Force "$dir\data" | Out-Null
   Remove-Item "$dir\data\*" -Recurse -Force -ErrorAction SilentlyContinue
   Set-Content "$dir\data\settings.yaml" $settings -Encoding utf8 -NoNewline
   if ($withNotes) { Set-Content "$dir\data\notes.md" $notes -Encoding utf8 -NoNewline }
   Start-Process "$dir\Kamil.exe" -ArgumentList '--autostart'
-  Start-Sleep 6
+  Start-Sleep 5
 }
+foreach ($v in @(@('old', $old), @('new', $new))) {
+  foreach ($many in $false, $true) {
+    $name = "kamil-$($v[0])" + $(if ($many) { '-many' } else { '' })
+    Start-Kamil $v[1] $base $true
+    $a = @("$out\$name", 'Kamil.NotesWidget'); if ($many) { $a += '-many' }
+    & $lab $a 2>&1 | Out-Null
+    Copy-Item "$dir\data\cache\kamil.log" "$out\$name\kamil.log" -ErrorAction SilentlyContinue
+    Say "== $name"
+    Select-String -Path "$out\$name\log.txt" -Pattern 'seen:' | ForEach-Object { if ($_.Line -match '^\s*(\d+)\s+(.*?)\s+seen:.*Kamil\.NotesWidget (.*)$') { Say ("{0,6} {1,-28} {2}" -f $Matches[1], $Matches[2], $Matches[3]) } }
+    Get-Content "$out\$name\kamil.log" -ErrorAction SilentlyContinue | Select-String 'widget' | ForEach-Object { Say "       $($_.Line)" }
+  }
+}
+
 function Mem($label) {
   $p = Get-Process Kamil -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $p) { Say "$label : Kamil is not running"; return }
   $w = (Get-Counter '\Process(Kamil*)\Working Set - Private' -ErrorAction SilentlyContinue).CounterSamples | Select-Object -First 1
-  Say ("{0,-46} private working set {1,6:N1} MB   working set {2,6:N1}   private bytes {3,6:N1}   threads {4}   gdi/user handles {5}" -f $label, ($w.CookedValue / 1MB), ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), $p.Threads.Count, $p.HandleCount)
+  Say ("{0,-40} private working set {1,6:N1} MB   working set {2,6:N1}   private bytes {3,6:N1}   threads {4}" -f $label, ($w.CookedValue / 1MB), ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), $p.Threads.Count)
 }
 function Use-Launcher {
   [void][U]::PostMessageW([U]::FindWindowW('Kamil.AppWindow', $null), 0x8001, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
   foreach ($k in 'n', 'o', 't', 'e', 'p') { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 150 }
-  Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Start-Sleep 1; Shot 'launcher'; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
 }
 Say '== memory'
-Start-Kamil $base $false; Mem 'no notes'; Use-Launcher; Mem 'no notes, launcher used'; Start-Sleep 12; Mem 'no notes, 12 s later'
-Start-Kamil ($base + "notes:`n  widget: off`n") $true; Mem 'notes, widget off'; Use-Launcher; Start-Sleep 3; Mem 'notes, widget off, launcher used'
-Start-Kamil $base $true; Mem 'notes, widget'; Use-Launcher; Start-Sleep 3; Mem 'notes, widget, launcher used'
-
-Say '== Kamil and Win+D'
-Start-Kamil $base $true
-& $lab "$out\kamil" 'Kamil.NotesWidget' 2>&1 | Out-Null
-Copy-Item "$dir\data\cache\kamil.log" "$out\kamil\kamil.log" -ErrorAction SilentlyContinue
-Select-String -Path "$out\kamil\log.txt" -Pattern 'seen:' | ForEach-Object { Say ($_.Line -replace '.*?(\S.*?) seen:.*\| (Kamil\S+ .*)$', '$1 | $2') }
-Say '-- kamil.log'; Get-Content "$out\kamil\kamil.log" -ErrorAction SilentlyContinue | Select-String 'widget|notes' | ForEach-Object { Say $_.Line }
+Start-Kamil $new $base $false; Mem 'no notes'; Use-Launcher; Mem 'no notes, launcher used'
+Start-Kamil $new $base $true; Mem 'notes, widget'; Use-Launcher; Mem 'notes, widget, launcher used'; Start-Sleep 14; Mem 'the same, 14 s later'
+$many = "general:`n  language: tr`nsearch:`n  user_folder: true`n  folders:`n    - path: 'C:\hostedtoolcache'`n    - path: 'C:\Program Files'`n"
+Start-Kamil $new $many $true; for ($i = 0; $i -lt 25 -and -not (Select-String "$dir\data\cache\kamil.log" -Pattern '\[files\] scan:' -Quiet); $i++) { Start-Sleep 1 }
+Start-Sleep 3; Mem 'many files'; Use-Launcher; Mem 'many files, launcher used'
+Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\]' | ForEach-Object { Say "       $($_.Line)" }
 Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
 
-# ---- a task that starts at logon, made without administrator rights
-Say '== logon task'
-$me = "$env:USERDOMAIN\$env:USERNAME"
-$xml = @"
-<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>$me</UserId></LogonTrigger></Triggers>
-  <Principals><Principal id="Author"><UserId>$me</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority></Settings>
-  <Actions Context="Author"><Exec><Command>$dir\Kamil.exe</Command><Arguments>--autostart</Arguments></Exec></Actions>
-</Task>
-"@
-[IO.File]::WriteAllText("$dir\task.xml", $xml, [Text.Encoding]::Unicode)
-Set-Content "$dir\task.cmd" "whoami /groups | findstr /i Label > $dir\who.txt`r`nschtasks /create /tn KamilLab /xml $dir\task.xml /f > $dir\task.txt 2>&1`r`nschtasks /run /tn KamilLab >> $dir\task.txt 2>&1`r`n" -Encoding ascii
-runas /trustlevel:0x20000 "cmd /c $dir\task.cmd" | Out-Null
-Start-Sleep 8
-Say (Get-Content "$dir\who.txt" -ErrorAction SilentlyContinue); Say (Get-Content "$dir\task.txt" -ErrorAction SilentlyContinue)
-$p = Get-Process Kamil -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($p) { Say "started by the task: priority class $($p.PriorityClass)" } else { Say 'the task did not start it' }
-schtasks /delete /tn KamilLab /f | Out-Null
+# ---- starting with Windows: what Kamil sets up itself (not portable)
+Say '== start with Windows'
+$app = "$env:APPDATA\Kamil"; New-Item -ItemType Directory -Force $app, 'C:\KamilRun & co' | Out-Null; Copy-Item $new 'C:\KamilRun & co\Kamil.exe' -Force
+Set-Content "$app\settings.yaml" "general:`n  start_with_windows: true`n" -Encoding utf8 -NoNewline
+$task = "Kamil ($env:USERNAME)"
+Start-Process 'C:\KamilRun & co\Kamil.exe' -ArgumentList '--autostart'; Start-Sleep 5
+Say "on:  $((schtasks /query /tn $task /xml 2>&1 | Out-String) -replace '\s+', ' ')"
+Say "Run key: $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').Kamil)"
+Set-Content "$app\settings.yaml" "general:`n  start_with_windows: false`n" -Encoding utf8 -NoNewline; Start-Sleep 4
+Say "off: $((schtasks /query /tn $task 2>&1 | Out-String) -replace '\s+', ' ')"
+Get-Content "$env:LOCALAPPDATA\Kamil\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String 'autostart' | ForEach-Object { Say "       $($_.Line)" }
 Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# ---- a user without administrator rights makes the same task; then who is first at sign-in, the task or the Run key?
+try {
+  Say '== a standard user, and the race at sign-in'
+  $pw = 'Lab!' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+  net user labuser $pw /add /y | Out-Null; net localgroup 'Remote Desktop Users' labuser /add | Out-Null
+  icacls $dir /grant 'Users:(OI)(CI)M' /q | Out-Null
+  $sid = (New-Object Security.Principal.NTAccount('labuser')).Translate([Security.Principal.SecurityIdentifier]).Value
+  Set-Content "$dir\stamp.cmd" "@echo %1 %time%>>$dir\race.txt" -Encoding ascii
+  $xml = "<?xml version=`"1.0`" encoding=`"UTF-16`"?><Task version=`"1.2`" xmlns=`"http://schemas.microsoft.com/windows/2004/02/mit/task`"><Triggers><LogonTrigger><UserId>$sid</UserId></LogonTrigger></Triggers><Principals><Principal id=`"Author`"><UserId>$sid</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><Priority>4</Priority></Settings><Actions Context=`"Author`"><Exec><Command>$dir\stamp.cmd</Command><Arguments>task</Arguments></Exec></Actions></Task>"
+  [IO.File]::WriteAllText("$dir\race.xml", $xml, [Text.Encoding]::Unicode)
+  Set-Content "$dir\make.cmd" "@whoami /groups | findstr /i `"Label Admin`" > $dir\who.txt`r`n@schtasks /create /tn KamilRace /xml $dir\race.xml /f > $dir\make.txt 2>&1" -Encoding ascii
+  $cred = New-Object Management.Automation.PSCredential ".\labuser", (ConvertTo-SecureString $pw -AsPlainText -Force)
+  Start-Process cmd -ArgumentList "/c $dir\make.cmd" -Credential $cred -WorkingDirectory $dir -LoadUserProfile -Wait
+  Say "standard user: $((Get-Content "$dir\who.txt" -ErrorAction SilentlyContinue) -join ' | ' -replace '\s+', ' ') -> $((Get-Content "$dir\make.txt" -ErrorAction SilentlyContinue) -join ' ')"
+  foreach ($n in 1..3) { reg add HKLM\Software\Microsoft\Windows\CurrentVersion\Run /v "Lab$n" /d "$dir\stamp.cmd run$n" /f | Out-Null }
+  Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
+  Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' UserAuthentication 0
+  Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue; Start-Service TermService -ErrorAction SilentlyContinue
+  reg add 'HKCU\Software\Microsoft\Terminal Server Client' /v AuthenticationLevelOverride /t REG_DWORD /d 0 /f | Out-Null
+  cmdkey /generic:TERMSRV/127.0.0.2 /user:labuser /pass:$pw | Out-Null
+  foreach ($round in 1, 2) {
+    Remove-Item "$dir\race.txt" -ErrorAction SilentlyContinue
+    $t0 = Get-Date; Start-Process mstsc -ArgumentList '/v:127.0.0.2', '/w:800', '/h:600'
+    for ($i = 0; $i -lt 70 -and (Get-Content "$dir\race.txt" -ErrorAction SilentlyContinue | Measure-Object).Count -lt 4; $i++) { Start-Sleep 1 }
+    $e = Get-Process explorer -IncludeUserName -ErrorAction SilentlyContinue | Where-Object { $_.UserName -match 'labuser' } | Select-Object -First 1
+    Say "round $round, connected at $($t0.ToString('HH:mm:ss')), explorer of labuser started at $(if ($e) { $e.StartTime.ToString('HH:mm:ss.ff') } else { '-' }): $((Get-Content "$dir\race.txt" -ErrorAction SilentlyContinue) -join ', ')"
+    Shot "race-$round"
+    $s = (query session labuser 2>$null | Select-String 'labuser' | ForEach-Object { ($_.Line -split '\s+' | Where-Object { $_ -match '^\d+$' } | Select-Object -First 1) })
+    if ($s) { logoff $s; Start-Sleep 8 }
+    Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process -Force
+  }
+} catch { Say "race: $_" }
 exit 0

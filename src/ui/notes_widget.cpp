@@ -27,6 +27,10 @@ constexpr int kMinWidth = 230, kMaxWidth = 520, kMinRows = 2, kMaxRows = 24;
 constexpr float kEdge = 6.f, kMargin = 12.f;  // of the resize zones, and to the edge of the screen it snaps to
 constexpr double kStrikeMs = 240, kGlowMs = 1500, kRingMs = 400;
 
+// Win+D is over at once on one computer and takes a second of animations on another, and nothing says when it is done:
+// after something moved the widget looks that long after each look before.
+constexpr UINT kLooksMs[] = {40, 60, 100, 200, 400, 800, 1200};
+
 NotesWidget* g_widget = nullptr;  // for the event hook, which has no other way to it
 
 struct Look {
@@ -178,8 +182,8 @@ void NotesWidget::set_place(Place place) {
     if (place == place_) return;
     place_ = place;
     lifted_ = covered_ = false;
-    if (place_ != Place::Off && !hook_)  // tells when another window comes to the front: Win+D, a full-screen program
-        hook_ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, &NotesWidget::on_foreground, 0, 0, WINEVENT_OUTOFCONTEXT);
+    if (place_ != Place::Off && !hook_)  // tells when another window comes to the front or is minimized: Win+D, a full-screen program
+        hook_ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, nullptr, &NotesWidget::on_event, 0, 0, WINEVENT_OUTOFCONTEXT);
     if (place_ == Place::Off && hook_) {
         UnhookWinEvent(hook_);
         hook_ = nullptr;
@@ -248,8 +252,14 @@ void NotesWidget::order() {
     }
 }
 
-void CALLBACK NotesWidget::on_foreground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
-    if (g_widget && g_widget->hwnd_) SetTimer(g_widget->hwnd_, kTimerDesktop, 80, nullptr);  // the shell moves its windows after the event
+void CALLBACK NotesWidget::on_event(HWINEVENTHOOK, DWORD event, HWND, LONG, LONG, DWORD, DWORD) {
+    if (event != EVENT_SYSTEM_FOREGROUND && event != EVENT_SYSTEM_MINIMIZESTART && event != EVENT_SYSTEM_MINIMIZEEND) return;
+    if (g_widget && g_widget->hwnd_) g_widget->look_soon();
+}
+
+void NotesWidget::look_soon() {
+    look_ = 0;
+    SetTimer(hwnd_, kTimerDesktop, kLooksMs[0], nullptr);
 }
 
 void NotesWidget::check_desktop() {
@@ -262,11 +272,21 @@ void NotesWidget::check_desktop() {
         }
         return;
     }
-    if (place_ != Place::Desktop || !base_) return;
+    if (place_ != Place::Desktop || !base_ || dragging_) return;
+    // Newer builds of Windows 11 minimize even a window that has no button for it.
+    if (IsIconic(hwnd_)) {
+        log_line("[notes] widget: it was minimized, shown again");
+        ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+        arrange();
+        order();
+    }
     // Normally the desktop is below every window. Win+D puts it above them, the base window included.
     const HWND host = desktop_host();
     const bool lifted = host && IsWindowVisible(host) && FindWindowExW(nullptr, host, kBaseClass, nullptr) != nullptr;
-    if (lifted == lifted_) return;
+    if (lifted == lifted_) {
+        if (lifted && FindWindowExW(nullptr, host, kWidgetClass, nullptr)) order();  // lifted once more, over the widget
+        return;
+    }
     lifted_ = lifted;
     wchar_t name[32] = {};
     if (host) GetClassNameW(host, name, 32);
@@ -473,7 +493,8 @@ LRESULT NotesWidget::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 KillTimer(hwnd_, kTimerMotion);
                 InvalidateRect(hwnd_, nullptr, FALSE);
             } else if (wp == kTimerDesktop) {
-                KillTimer(hwnd_, kTimerDesktop);
+                if (++look_ < std::size(kLooksMs)) SetTimer(hwnd_, kTimerDesktop, kLooksMs[look_], nullptr);
+                else KillTimer(hwnd_, kTimerDesktop);
                 check_desktop();
             } else if (wp == kTimerDrag) {
                 if (moves(pressed_)) drag_step();
@@ -481,6 +502,9 @@ LRESULT NotesWidget::handle(UINT msg, WPARAM wp, LPARAM lp) {
             } else if (wp == kTimerLifted) {
                 check_desktop();
             }
+            return 0;
+        case WM_SIZE:
+            if (wp == SIZE_MINIMIZED && place_ != Place::Off) look_soon();
             return 0;
         case WM_DISPLAYCHANGE:
         case WM_DPICHANGED:

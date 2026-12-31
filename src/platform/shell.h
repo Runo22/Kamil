@@ -58,7 +58,6 @@ std::wstring run_program(const std::wstring& exe, const std::wstring& args, cons
 std::wstring open_in_editor(const std::filesystem::path& file);
 std::wstring open_folder(const std::filesystem::path& folder);
 
-bool set_autostart(bool enabled, const std::filesystem::path& exe);
 bool copy_to_clipboard(HWND owner, const std::wstring& text);
 std::wstring read_clipboard_text(HWND owner);
 

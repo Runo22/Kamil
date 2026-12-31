@@ -66,7 +66,7 @@ private:
     };
 
     static LRESULT CALLBACK wndproc(HWND, UINT, WPARAM, LPARAM);
-    static void CALLBACK on_foreground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
+    static void CALLBACK on_event(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
     Size size() const;
     float height(int rows) const;
@@ -74,6 +74,7 @@ private:
     int max_width(const RECT& work, float dpi) const;
     void arrange();          // shows, sizes and places the window
     void order();            // behind everything, or on top
+    void look_soon();        // something moved: check_desktop() now and a few times more
     void check_desktop();    // Win+D
     Part part_at(float x, float y, int* row) const;
     static bool moves(Part p) { return p == Part::Head || p >= Part::Left; }  // moves or resizes the window
@@ -101,6 +102,7 @@ private:
     bool any_ = false;       // there is a note at all
     size_t first_ = 0;       // scrolled
     int shown_rows_ = 6;     // that fit now
+    size_t look_ = 0;        // of the looks after something moved
     uint64_t glow_ = 0;
     double glow_at_ = 0;
     float ring_from_ = 0, ring_to_ = 0;

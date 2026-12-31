@@ -22,6 +22,7 @@
 #include "core/settings_schema.h"
 #include "core/text.h"
 #include "core/units.h"
+#include "platform/autostart.h"
 #include "platform/install.h"
 #include "platform/process.h"
 #include "platform/system_theme.h"
@@ -514,7 +515,8 @@ void App::apply_settings(const Settings& s, const std::vector<std::string>& chan
         update_key_hook();
     }
     // The installed copy when there is one: a build run from its build folder does not take over.
-    if (touched(keys::kStartWithWindows) && !paths_.portable) set_autostart(s.get_bool(keys::kStartWithWindows), autostart_exe());
+    if (touched(keys::kStartWithWindows) && !paths_.portable)
+        executor_->post([on = s.get_bool(keys::kStartWithWindows), exe = autostart_exe()] { set_autostart(on, exe); });
 
     LauncherStyle style;
     style.width = static_cast<int>(s.get_int(keys::kWidth));

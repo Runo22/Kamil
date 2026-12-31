@@ -11,24 +11,33 @@ permissions:
 
 jobs:
   make:
-    runs-on: windows-2022
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
       - run: cl /nologo /std:c++20 /EHsc /O1 /MT /W3 /utf-8 tools\desktop\desktop_lab.cpp /Fe:desktop_lab.exe
-      - name: Kamil of the last build
+      - name: Kamil as it is now
+        run: |
+          cmake --preset x64-release -DKAMIL_BUILD_TESTS=OFF
+          cmake --build --preset x64-release --target Kamil
+          mkdir new
+          copy out\build\x64-release\Kamil.exe new\
+      - name: Kamil as it was on 2026-12-28
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 52358928047 -n Kamil-x64-release -D kamil
+        run: gh run download 52358928047 -n Kamil-x64-release -D old
       - uses: actions/upload-artifact@v4
         with:
           name: lab
           path: |
             desktop_lab.exe
-            kamil/Kamil.exe
+            new/Kamil.exe
+            old/Kamil.exe
 
   desktop:
     needs: make
@@ -37,7 +46,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

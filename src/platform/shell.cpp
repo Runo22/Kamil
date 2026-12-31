@@ -131,24 +131,6 @@ std::wstring open_in_editor(const std::filesystem::path& file) {
 
 std::wstring open_folder(const std::filesystem::path& folder) { return shell_execute(folder.wstring(), L"open"); }
 
-bool set_autostart(bool enabled, const std::filesystem::path& exe) {
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_SET_VALUE | KEY_QUERY_VALUE,
-                      &key) != ERROR_SUCCESS)
-        return false;
-    LSTATUS st;
-    if (enabled) {
-        const std::wstring cmd = L"\"" + exe.wstring() + L"\" --autostart";
-        st = RegSetValueExW(key, L"Kamil", 0, REG_SZ, reinterpret_cast<const BYTE*>(cmd.c_str()),
-                            static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t)));
-    } else {
-        st = RegDeleteValueW(key, L"Kamil");
-        if (st == ERROR_FILE_NOT_FOUND) st = ERROR_SUCCESS;
-    }
-    RegCloseKey(key);
-    return st == ERROR_SUCCESS;
-}
-
 namespace {
 
 // Another program may hold the clipboard for a moment (Remote Desktop, TeamViewer and clipboard

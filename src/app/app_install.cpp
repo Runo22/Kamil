@@ -11,6 +11,7 @@
 #include "core/text.h"
 #include "core/version.h"
 #include "kamil_version.h"
+#include "platform/autostart.h"
 #include "platform/install.h"
 #include "platform/shell.h"
 

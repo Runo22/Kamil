@@ -103,6 +103,7 @@ if(WIN32)
         src/app/app_remote.cpp
         src/app/app_settings.cpp
         src/app/paths.cpp
+        src/platform/autostart.cpp
         src/platform/child_process.cpp
         src/platform/com_ports.cpp
         src/platform/crash.cpp
@@ -138,7 +139,7 @@ if(WIN32)
     )
     target_link_libraries(Kamil PRIVATE kamil_core
         d2d1 dwrite d3d11 dxgi dcomp dwmapi windowscodecs
-        setupapi shell32 shcore shlwapi ole32 oleaut32 uuid propsys comctl32 user32 gdi32 advapi32 credui userenv version iphlpapi ws2_32)
+        setupapi shell32 shcore shlwapi ole32 oleaut32 taskschd uuid propsys comctl32 user32 gdi32 advapi32 credui userenv version iphlpapi ws2_32)
     target_include_directories(Kamil PRIVATE ${CMAKE_BINARY_DIR}/generated)  # kamil_version.h, also for kamil.rc
     target_compile_definitions(Kamil PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
         _WIN32_WINNT=0x0A00 WINVER=0x0A00)

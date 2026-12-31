@@ -1,6 +1,7 @@
 // What Windows really does with windows on the desktop when Win+D is pressed. Runs on a machine with a desktop (GitHub's
 // Windows runners have one): opens small windows that are fixed to the desktop in different ways, presses Win+D, and
-// writes down which of them can still be seen. desktop_lab.exe OUTDIR [class of another window to watch]
+// writes down which of them can still be seen. desktop_lab.exe OUTDIR [class of another window to watch] [-many]
+// -many: with the animations of a normal computer and eight programs open.
 #ifndef UNICODE
 #define UNICODE
 #define _UNICODE
@@ -37,6 +38,7 @@ namespace {
 
 std::wstring g_out;
 std::wstring g_watch;
+bool g_many = false;
 ULONGLONG g_t0 = 0;
 std::mutex g_log;
 FILE* g_file = nullptr;
@@ -163,6 +165,7 @@ void make_tries() {
     const int sw = GetSystemMetrics(SM_CXSCREEN);
     for (size_t i = 0; i < g_tries.size(); ++i) {
         Try& t = g_tries[i];
+        if (!g_watch.empty() && t.fix != Fix::Base) continue;  // they would cover the window that is watched
         t.color = colors[i];
         t.x = sw - 460 + static_cast<int>(i % 3) * 145;
         t.y = 30 + static_cast<int>(i / 3) * 100;
@@ -301,7 +304,7 @@ void CALLBACK on_event(HWINEVENTHOOK, DWORD e, HWND h, LONG object, LONG child, 
     if (!n || object != OBJID_WINDOW || child != CHILDID_SELF) return;
     const std::wstring c = cls(h);
     const bool desk = c == L"Progman" || c == L"WorkerW" || c == L"SHELLDLL_DefView" || c.rfind(L"Lab.", 0) == 0 || c.rfind(L"Kamil", 0) == 0 || h == GetDesktopWindow();
-    if (e == EVENT_SYSTEM_FOREGROUND || desk) say(L"   event %-13s %p %s", n, h, c.c_str());
+    if (e == EVENT_SYSTEM_FOREGROUND || desk) say(L"   event %-13s %p %s (%s)", n, h, c.c_str(), exe_of(h).c_str());
 }
 
 // ---- doing
@@ -360,8 +363,12 @@ void about() {
     wchar_t station[64] = {}, desk[64] = {};
     GetUserObjectInformationW(GetProcessWindowStation(), UOI_NAME, station, sizeof(station), nullptr);
     GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), UOI_NAME, desk, sizeof(desk), nullptr);
-    say(L"Windows %lu.%lu.%lu, session %lu, %s\\%s, screen %dx%d, shell window %p (%s)", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber, session, station, desk, GetSystemMetrics(SM_CXSCREEN),
-        GetSystemMetrics(SM_CYSCREEN), progman(), cls(progman()).c_str());
+    DWORD ubr = 0, size = sizeof(ubr);
+    RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", L"UBR", RRF_RT_REG_DWORD, nullptr, &ubr, &size);
+    ANIMATIONINFO ai{sizeof(ai)};
+    SystemParametersInfoW(SPI_GETANIMATION, sizeof(ai), &ai, 0);
+    say(L"Windows %lu.%lu.%lu.%lu, session %lu, %s\\%s, screen %dx%d, minimize animation %d, shell window %p (%s)", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber, ubr, session, station, desk,
+        GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), ai.iMinAnimate, progman(), cls(progman()).c_str());
 }
 
 }  // namespace
@@ -370,7 +377,10 @@ int wmain(int argc, wchar_t** argv) {
     g_t0 = GetTickCount64();
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     g_out = argc > 1 ? argv[1] : L".";
-    if (argc > 2) g_watch = argv[2];
+    for (int i = 2; i < argc; ++i) {
+        if (!wcscmp(argv[i], L"-many")) g_many = true;
+        else g_watch = argv[i];
+    }
     CreateDirectoryW(g_out.c_str(), nullptr);
     _wfopen_s(&g_file, (g_out + L"\\log.txt").c_str(), L"wb");
     (void)CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -388,6 +398,14 @@ int wmain(int argc, wchar_t** argv) {
     SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, nullptr, &on_event, 0, 0, WINEVENT_OUTOFCONTEXT);
     SetWinEventHook(EVENT_OBJECT_CREATE, 0x8018, nullptr, &on_event, 0, 0, WINEVENT_OUTOFCONTEXT);
     shot(L"before");
+    if (g_many) {
+        ANIMATIONINFO ai{sizeof(ai), TRUE};
+        SystemParametersInfoW(SPI_SETANIMATION, sizeof(ai), &ai, SPIF_SENDCHANGE);
+        SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, reinterpret_cast<void*>(TRUE), SPIF_SENDCHANGE);
+        SystemParametersInfoW(SPI_SETUIEFFECTS, 0, reinterpret_cast<void*>(TRUE), SPIF_SENDCHANGE);
+        for (int i = 0; i < 7; ++i) app_window(L"one of many", 20 + 35 * i, 60 + 30 * i);
+        about();
+    }
     HWND app = app_window(L"a program", 60, 120);
     SetForegroundWindow(app);
     pump(600);
