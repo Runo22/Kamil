@@ -508,8 +508,9 @@ void LauncherWindow::show() {
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
     if (const HWND front = GetForegroundWindow(); front != hwnd_) {  // Windows kept another one in front: what is typed would go there
-        force_foreground(hwnd_);
-        log_line(L"[ui] the window did not come to the front of " + window_exe_name(front) + (GetForegroundWindow() == hwnd_ ? L" at once" : L""));
+        const std::wstring name = window_exe_name(front);
+        const wchar_t* how = force_foreground(hwnd_);
+        log_line(L"[ui] in front was " + (name.empty() ? L"nothing" : name) + L"; Kamil came there " + (how ? how : L"NOT"));
     }
     SetFocus(hwnd_);
     renderer_.animate_in(style_.animations);

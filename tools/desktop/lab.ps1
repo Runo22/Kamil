@@ -85,6 +85,22 @@ if ('usb' -in $parts) {
   Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[usb\]' | ForEach-Object { Say "       $($_.Line)" }
 }
 
+# ---- does Kamil get the keyboard while something of Windows is in front?
+if ('front' -in $parts) {
+  Say '== in front of the Start menu and the search'
+  Start-Kamil $new $base $false
+  foreach ($open in @('nothing', ''), @('Start', '^{ESC}'), @('Start, typed', '^{ESC}'), @('Notepad', '')) {
+    if ($open[0] -eq 'Notepad') { Start-Process notepad; Start-Sleep 3 }
+    if ($open[1]) { [Windows.Forms.SendKeys]::SendWait($open[1]); Start-Sleep 2 }
+    if ($open[0] -match 'typed') { [Windows.Forms.SendKeys]::SendWait('calc'); Start-Sleep 2 }
+    $n = $open[0] -replace '[^a-zA-Z]', ''; Shot "front-$n-before"
+    [Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('ip'); Start-Sleep 1; Shot "front-$n"
+    foreach ($i in 1..3) { [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 300 }
+  }
+  Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+  Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[ui\]' | ForEach-Object { Say "       $($_.Line)" }
+}
+
 # ---- what Kamil asks Windows about this computer, and what it changes (system_lab.cpp)
 if ('system' -in $parts) {
   Say '== system'
