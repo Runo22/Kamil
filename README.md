@@ -721,7 +721,7 @@ yazılınca bulunur.
 Çekilebilir olunca bir kart söyler. Üzerine hâlâ yazılıyorsa ya da bir program tutuyorsa kart onu da söyler, programın adıyla.
 Birden fazla bölümü olan bir disk bütün bölümleriyle birlikte çıkar. Kamil'in izlediği klasörler (`search.folders`) çıkarmayı engellemez.
 
-## Yer imleri (`search.bookmarks`)
+### Yer imleri (`search.bookmarks`)
 
 Dosya araması adı `.` ile başlayan klasörlere girmez (`%USERPROFILE%\.conan`, `.vscode`, `.ssh` …) ve aynı adlı
 klasörleri ayırt etmez (Conan önbelleği mi, projedeki `conan` klasörü mü?). Yer imi bir klasöre, dosyaya ya da
