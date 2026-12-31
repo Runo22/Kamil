@@ -20,10 +20,14 @@ HWND find_program_window(std::wstring_view exe_name);
 bool bring_window_here(HWND hwnd, std::wstring* note);
 
 // SetForegroundWindow, and when Windows refuses it (Kamil does not own the last input) once more
-// after a synthetic Alt press, which gives Kamil that right; for a window of its own then in the ways that
-// also work while the Start menu or the search of Windows is in front. Returns what helped, for the log;
-// nullptr: nothing did.
-const wchar_t* force_foreground(HWND hwnd);
+// after a synthetic Alt press, which gives Kamil that right.
+void force_foreground(HWND hwnd);
+
+// The Start menu, the search, the notifications: while one of them is open Windows gives the keyboard to no other window,
+// whoever asks and however. Escape closes them, sometimes only the second one (the first empties the search).
+bool is_windows_flyout(HWND hwnd);
+
+void press_key(WORD vk);
 
 // The exe file name of the program that owns `hwnd`, lower case ("windowsterminal.exe").
 std::wstring window_exe_name(HWND hwnd);

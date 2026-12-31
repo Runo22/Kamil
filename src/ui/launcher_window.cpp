@@ -507,17 +507,45 @@ void LauncherWindow::show() {
     render();
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
-    if (const HWND front = GetForegroundWindow(); front != hwnd_) {  // Windows kept another one in front: what is typed would go there
-        const std::wstring name = window_exe_name(front);
-        const wchar_t* how = force_foreground(hwnd_);
-        log_line(L"[ui] in front was " + (name.empty() ? L"nothing" : name) + L"; Kamil came there " + (how ? how : L"NOT"));
-    }
     SetFocus(hwnd_);
+    take_keyboard();
     renderer_.animate_in(style_.animations);
 
     GetCursorPos(&last_mouse_);
     hover_armed_ = false;
     restart_caret();
+}
+
+// When Windows keeps another window in front, what is typed goes there although this window is open.
+void LauncherWindow::take_keyboard() {
+    KillTimer(hwnd_, kFrontTimer);
+    front_ticks_ = front_closing_ = 0;
+    const HWND front = GetForegroundWindow();
+    if (front == hwnd_) return;
+    if (is_windows_flyout(front)) {
+        log_line(L"[ui] " + window_exe_name(front) + L" has the keyboard: closing it");
+        SetTimer(hwnd_, kFrontTimer, kFrontMs, nullptr);
+        return;
+    }
+    force_foreground(hwnd_);
+    log_line(L"[ui] " + window_exe_name(front) + L" stayed in front" + (GetForegroundWindow() == hwnd_ ? L" at first" : L""));
+}
+
+void LauncherWindow::wait_for_keyboard() {
+    HWND front = GetForegroundWindow();
+    if (front != hwnd_ && is_windows_flyout(front)) {
+        // The keys of the hotkey first: with Ctrl still held Escape would open the Start menu.
+        auto held = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+        if (!held(VK_CONTROL) && !held(VK_MENU) && !held(VK_SHIFT) && !held(VK_LWIN) && !held(VK_RWIN) && front_closing_++ % 8 == 0) press_key(VK_ESCAPE);
+    } else if (front != hwnd_) {
+        SetForegroundWindow(hwnd_);
+        front = GetForegroundWindow();
+    }
+    const bool there = front == hwnd_;
+    if (!there && ++front_ticks_ < 80 && front_closing_ < 40) return;
+    KillTimer(hwnd_, kFrontTimer);
+    if (there) SetFocus(hwnd_);
+    log_line(L"[ui] " + (there ? L"has the keyboard after " + std::to_wstring(front_ticks_ * kFrontMs) + L" ms" : window_exe_name(front) + L" kept it"));
 }
 
 void LauncherWindow::hide() {
@@ -544,6 +572,7 @@ void LauncherWindow::hide() {
     KillTimer(hwnd_, kAltTimer);
     KillTimer(hwnd_, kMotionTimer);
     KillTimer(hwnd_, kFlashTimer);
+    KillTimer(hwnd_, kFrontTimer);
     flash_.clear();
     wheel_ = 0;
     if (IsWindowVisible(hwnd_)) hidden_at_ = GetTickCount64();
@@ -1285,6 +1314,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 render();  // sets it again while something still moves
             }
             if (wp == kSettingsSendTimer) settings_flush();
+            if (wp == kFrontTimer) wait_for_keyboard();
             if (wp == kFlashTimer) {
                 KillTimer(hwnd_, kFlashTimer);
                 flash_.clear();

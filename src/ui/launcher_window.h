@@ -580,6 +580,10 @@ private:
     POINT last_mouse_{};
     std::vector<std::pair<D2D1_RECT_F, FooterHint>> clickables_;  // DIPs: footer buttons and Alt+letter keys as drawn
     bool alt_held_ = false;
+    void take_keyboard();  // after show()
+    void wait_for_keyboard();
+    int front_ticks_ = 0;  // of kFrontTimer, and those of them after which Escape could be sent
+    int front_closing_ = 0;
     bool key_repeat_ = false;    // the key is held down: it finishes or deletes one note, not one after the other
     int wheel_ = 0;              // wheel movement not yet worth a row (touchpads send small steps)
     std::wstring flash_;         // shown at the left of the footer for a moment

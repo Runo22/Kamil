@@ -10,109 +10,75 @@ namespace kamil {
 
 namespace {
 
-constexpr const wchar_t* kWays[] = {L"plain", L"alt", L"empty mouse event", L"attach", L"switch", L"minimize", L"no lock timeout", L"escape", L"click", L"again and again"};
-int g_way = -1, g_chars = 0, g_ticks = 0;
+// Of ten ways only Escape worked (2026-12-31, Windows 10 and 11): asking again and again, Alt, an empty mouse event, the
+// input of the other thread, SwitchToThisWindow, minimizing, no foreground lock, even a click did not.
+constexpr const wchar_t* kWays[] = {L"plain", L"escape", L"escape, focus", L"escape by timer"};
+int g_way = -1, g_ticks = 0, g_tries = 0;
 ULONGLONG g_since = 0;
+std::wstring g_log;
 
-void keys(WORD vk) {
-    INPUT in[2]{};
-    in[0].type = in[1].type = INPUT_KEYBOARD;
-    in[0].ki.wVk = in[1].ki.wVk = vk;
-    in[1].ki.dwFlags = KEYEVENTF_KEYUP;
-    SendInput(2, in, sizeof(INPUT));
+void note(const std::wstring& s) { g_log += L" " + s + L"@" + std::to_wstring(GetTickCount64() - g_since); }
+
+std::wstring who(HWND hwnd) {
+    wchar_t cls[80] = {};
+    if (hwnd) GetClassNameW(hwnd, cls, 80);
+    return window_exe_name(hwnd) + L"/" + cls;
 }
 
 void go(HWND hwnd) {
     const HWND front = GetForegroundWindow();
-    switch (g_way) {
-        case 0: SetForegroundWindow(hwnd); break;
-        case 1:
-            keys(VK_MENU);
-            SetForegroundWindow(hwnd);
-            break;
-        case 2: {
-            INPUT in{};
-            in.type = INPUT_MOUSE;
-            SendInput(1, &in, sizeof(INPUT));
-            SetForegroundWindow(hwnd);
-            break;
-        }
-        case 3: {
-            const DWORD other = GetWindowThreadProcessId(front, nullptr), own = GetCurrentThreadId();
-            const BOOL ok = AttachThreadInput(own, other, TRUE);
-            BringWindowToTop(hwnd);
-            SetForegroundWindow(hwnd);
-            SetFocus(hwnd);
-            if (ok) AttachThreadInput(own, other, FALSE);
-            break;
-        }
-        case 4: SwitchToThisWindow(hwnd, TRUE); break;
-        case 5:
-            ShowWindow(hwnd, SW_MINIMIZE);
-            ShowWindow(hwnd, SW_RESTORE);
-            SetForegroundWindow(hwnd);
-            break;
-        case 6: {
-            DWORD was = 0;
-            SystemParametersInfoW(SPI_GETFOREGROUNDLOCKTIMEOUT, 0, &was, 0);
-            const BOOL ok = SystemParametersInfoW(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, nullptr, SPIF_SENDCHANGE);
-            wprintf(L"  (timeout was %lu, set: %d)", was, ok);
-            SetForegroundWindow(hwnd);
-            if (ok) SystemParametersInfoW(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, reinterpret_cast<void*>(static_cast<ULONG_PTR>(was)), SPIF_SENDCHANGE);
-            break;
-        }
-        case 7:
-            for (int i = 0; i < 40 && GetForegroundWindow() != hwnd; ++i) {
-                if (i % 10 == 0 && GetForegroundWindow() == front) keys(VK_ESCAPE);
-                Sleep(20);
-                SetForegroundWindow(hwnd);
-            }
-            break;
-        case 8: {
-            RECT r{};
-            GetWindowRect(hwnd, &r);
-            POINT at{};
-            GetCursorPos(&at);
-            SetCursorPos((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-            INPUT in[2]{};
-            in[0].type = in[1].type = INPUT_MOUSE;
-            in[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
-            in[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
-            SendInput(2, in, sizeof(INPUT));
-            SetCursorPos(at.x, at.y);
-            break;
-        }
-        case 9:
-            for (int i = 0; i < 40 && GetForegroundWindow() != hwnd; ++i) {
-                SetForegroundWindow(hwnd);
-                Sleep(20);
-            }
-            break;
+    SetForegroundWindow(hwnd);
+    if (g_way == 0 || GetForegroundWindow() == hwnd) return;
+    if (g_way == 3) {
+        g_tries = 0;
+        SetTimer(hwnd, 2, 25, nullptr);
+        return;
     }
+    for (int i = 0; i < 40 && GetForegroundWindow() != hwnd; ++i) {
+        if (i % 10 == 0 && GetForegroundWindow() == front) press_key(VK_ESCAPE);
+        Sleep(20);
+        SetForegroundWindow(hwnd);
+    }
+    if (g_way == 2) SetFocus(hwnd);
 }
 
 LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+        case WM_ACTIVATE: note(LOWORD(wp) ? L"ACTIVE" : L"inactive(" + who(reinterpret_cast<HWND>(lp)) + L")"); break;
+        case WM_SETFOCUS: note(L"FOCUS"); break;
+        case WM_KILLFOCUS: note(L"nofocus"); break;
+        case WM_KEYDOWN: note(L"key" + std::to_wstring(wp)); break;
+        case WM_SYSKEYDOWN: note(L"syskey" + std::to_wstring(wp)); break;
         case WM_HOTKEY: {
             KillTimer(hwnd, 1);
+            KillTimer(hwnd, 2);
             g_way = (g_way + 1) % static_cast<int>(std::size(kWays));
-            g_chars = g_ticks = 0;
-            wprintf(L"  %-18ls in front %-28ls", kWays[g_way], window_exe_name(GetForegroundWindow()).c_str());
-            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            g_ticks = 0;
+            g_log.clear();
             g_since = GetTickCount64();
+            const std::wstring front = who(GetForegroundWindow());
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
             go(hwnd);
+            wprintf(L"  %-16ls in front %ls", kWays[g_way], front.c_str());
             wprintf(L" -> %ls (%llu ms)", GetForegroundWindow() == hwnd ? L"THERE" : L"no", GetTickCount64() - g_since);
             SetTimer(hwnd, 1, 500, nullptr);
             return 0;
         }
-        case WM_CHAR:
-            if (wp > 32) ++g_chars;
-            return 0;
+        case WM_CHAR: note(std::wstring(L"CHAR ") + static_cast<wchar_t>(wp > 32 ? wp : L'?')); return 0;
         case WM_TIMER:
-            if (++g_ticks == 1) wprintf(L", after 500 ms %ls", GetForegroundWindow() == hwnd ? L"THERE" : (L"no: " + window_exe_name(GetForegroundWindow())).c_str());
-            if (g_ticks < 3) return 0;
+            if (wp == 2) {
+                if (GetForegroundWindow() != hwnd && is_windows_flyout(GetForegroundWindow())) {
+                    if (g_tries++ % 8 == 0) press_key(VK_ESCAPE), note(L"esc");
+                } else {
+                    SetForegroundWindow(hwnd);
+                }
+                if (GetForegroundWindow() == hwnd || g_tries > 40) KillTimer(hwnd, 2), SetFocus(hwnd), note(L"done");
+                return 0;
+            }
+            if (++g_ticks == 1) wprintf(L", after 500 ms %ls", GetForegroundWindow() == hwnd ? L"THERE" : (L"no: " + who(GetForegroundWindow())).c_str());
+            if (g_ticks < 4) return 0;
             KillTimer(hwnd, 1);
-            wprintf(L", typed here: %d\n", g_chars);
+            wprintf(L"\n     %ls\n", g_log.c_str());
             fflush(stdout);
             ShowWindow(hwnd, SW_HIDE);
             return 0;

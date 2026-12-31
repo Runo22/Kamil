@@ -24,6 +24,7 @@ if ($os.Caption -match 'Windows 11') {  # the pages of the first sign-in cover e
   Get-Process explorer | Stop-Process -Force; Start-Sleep 9
   if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 6 }
   foreach ($i in 1..3) { [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1 }  # the Start menu opens by itself the first time
+  Get-Process SearchHost, StartMenuExperienceHost -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3  # one of them may keep the keyboard for good
   Shot 'first-sign-in-2'
 }
 $parts = (Get-Content (Join-Path $PSScriptRoot 'parts.txt')) -split '\s+' | Where-Object { $_ }
@@ -86,17 +87,22 @@ if ('usb' -in $parts) {
   Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[usb\]' | ForEach-Object { Say "       $($_.Line)" }
 }
 
+function Open-Of-Windows($state) {
+  if ($state -in 'start', 'search') { [Windows.Forms.SendKeys]::SendWait('^{ESC}'); Start-Sleep -Milliseconds 1300 }
+  if ($state -eq 'search') { [Windows.Forms.SendKeys]::SendWait('calc'); Start-Sleep -Milliseconds 1000 }
+  if ($state -eq 'notifications') { Start-Process 'ms-actioncenter:'; Start-Sleep -Milliseconds 1800 }
+}
+
 # ---- which way gives a window the keyboard then? (front_ways.h)
 if ('front-ways' -in $parts) {
   Say '== ways to the front'
   $sys = (Get-ChildItem lab -Recurse -Filter system_lab.exe | Select-Object -First 1).FullName
-  foreach ($state in 'nothing', 'start', 'search') {
+  foreach ($state in 'nothing', 'start', 'search', 'notifications') {
     $p = Start-Process $sys -ArgumentList 'front' -RedirectStandardOutput "$out\front-ways-$state.txt" -PassThru -WindowStyle Hidden; Start-Sleep 1
-    foreach ($i in 0..9) {
-      if ($state -ne 'nothing') { [Windows.Forms.SendKeys]::SendWait('^{ESC}'); Start-Sleep -Milliseconds 1200 }
-      if ($state -eq 'search') { [Windows.Forms.SendKeys]::SendWait('calc'); Start-Sleep -Milliseconds 1000 }
-      [Windows.Forms.SendKeys]::SendWait('^%j'); Start-Sleep -Milliseconds 1100; [Windows.Forms.SendKeys]::SendWait('xy'); Start-Sleep -Milliseconds 400
-      if ($i -in 0, 7) { Shot "ways-$state-$i" }; Start-Sleep -Milliseconds 1100
+    foreach ($i in 0..3) {
+      Open-Of-Windows $state
+      [Windows.Forms.SendKeys]::SendWait('^%j'); Start-Sleep -Milliseconds 1200; [Windows.Forms.SendKeys]::SendWait('xy'); Start-Sleep -Milliseconds 400
+      Shot "ways-$state-$i"; Start-Sleep -Milliseconds 1300
       foreach ($k in 1..3) { [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 120 }
     }
     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500
@@ -108,12 +114,10 @@ if ('front-ways' -in $parts) {
 if ('front' -in $parts) {
   Say '== in front of the Start menu and the search'
   Start-Kamil $new $base $false
-  foreach ($open in @('nothing', ''), @('Start', '^{ESC}'), @('Start, typed', '^{ESC}'), @('Notepad', '')) {
-    if ($open[0] -eq 'Notepad') { Start-Process notepad; Start-Sleep 3 }
-    if ($open[1]) { [Windows.Forms.SendKeys]::SendWait($open[1]); Start-Sleep 2 }
-    if ($open[0] -match 'typed') { [Windows.Forms.SendKeys]::SendWait('calc'); Start-Sleep 2 }
-    $n = $open[0] -replace '[^a-zA-Z]', ''; Shot "front-$n-before"
-    [Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('ip'); Start-Sleep 1; Shot "front-$n"
+  foreach ($state in 'nothing', 'start', 'search', 'notifications', 'notepad') {
+    if ($state -eq 'notepad') { Start-Process notepad; Start-Sleep 3 }
+    Open-Of-Windows $state; Shot "front-$state-before"
+    [Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep -Milliseconds 1200; [Windows.Forms.SendKeys]::SendWait('ip'); Start-Sleep 1; Shot "front-$state"
     foreach ($i in 1..3) { [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 300 }
   }
   # a window that is open already, from the list of programs
