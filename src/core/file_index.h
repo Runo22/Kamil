@@ -82,6 +82,7 @@ public:
     static FileIndex from_paths(const std::vector<std::wstring>& paths, const IndexRoot& root, const IndexOptions& options = {});
 
     size_t size() const { return entries_.size() - removed_; }  // live entries
+    size_t memory() const;                                      // bytes
     bool truncated() const { return truncated_; }               // max_entries was reached before the last folder
     const std::vector<IndexRoot>& roots() const { return roots_; }
 

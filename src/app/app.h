@@ -255,6 +255,7 @@ private:
     // Diagnostics (app_diagnostics.cpp)
     void report_crashes();
     void write_diagnostics();
+    void write_memory(const std::function<void(std::wstring_view, const std::wstring&)>& line) const;
     void record_query_time(double ms);
     // probe: look whether a folder is a CMake project (false for network paths: never touched on the UI thread).
     Item make_file_item(const std::wstring& path, bool is_dir, bool probe = true) const;

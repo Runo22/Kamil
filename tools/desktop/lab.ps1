@@ -77,10 +77,7 @@ if ('usb' -in $parts) {
   foreach ($d in 'C:', 'D:') { if (Test-Path "$d\") { Say ((& $usb chain $d) -join "`n") } }
   if (Test-Path 'D:\') {
     $hold = Start-Process powershell -ArgumentList '-NoProfile', '-Command', "`$f = [IO.File]::Open('D:\open.txt', 'OpenOrCreate'); Start-Sleep 60" -PassThru -WindowStyle Hidden -WorkingDirectory C:\
-    Start-Sleep 3; Say "a program ($($hold.Id)) has a file open there:"; Say ((& $usb who 'D:') -join "`n")
-    $t = Get-Date; Say ((& $usb eject 'D:') -join "`n"); Start-Sleep 1
-    Get-WinEvent -FilterHashtable @{ LogName = 'System'; StartTime = $t } -ErrorAction SilentlyContinue | Where-Object ProviderName -match 'PnP' | Select-Object -First 6 | ForEach-Object { Say "  event $($_.Id) $($_.TimeCreated.ToString('HH:mm:ss.fff')): $($_.Message -replace '\s+', ' ')"; $last = $_ }
-    if ($last) { Say "  $(($last.ToXml()) -replace '\s+', ' ')" }
+    Start-Sleep 3; Say 'a program has a file open there:'; Copy-Item $usb C:\usb_lab.exe; Say ((& C:\usb_lab.exe eject 'D:') -join "`n")
     Stop-Process $hold -Force -ErrorAction SilentlyContinue
   }
 }
@@ -98,12 +95,18 @@ function Use-Launcher {
 }
 if ('memory' -in $parts) {
 Say '== memory'
-Start-Kamil $new $base $false; Mem 'no notes'; Use-Launcher; Mem 'no notes, launcher used'
-Start-Kamil $new $base $true; Mem 'notes, widget'; Use-Launcher; Mem 'notes, widget, launcher used'; Start-Sleep 14; Mem 'the same, 14 s later'
+Start-Kamil $new $base $false; Mem 'no notes'
+Start-Kamil $new $base $true; Mem 'notes, widget'; Use-Launcher; Mem 'notes, widget, launcher used'
 $many = "general:`n  language: tr`nsearch:`n  user_folder: true`n  folders:`n    - path: 'C:\hostedtoolcache'`n    - path: 'C:\Program Files'`n"
-Start-Kamil $new $many $true; for ($i = 0; $i -lt 25 -and -not (Select-String "$dir\data\cache\kamil.log" -Pattern '\[files\] scan:' -Quiet); $i++) { Start-Sleep 1 }
-Start-Sleep 3; Mem 'many files'; Use-Launcher; Mem 'many files, launcher used'
-Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\]' | ForEach-Object { Say "       $($_.Line)" }
+foreach ($v in @(@('old', $old), @('new', $new))) {
+  Start-Kamil $v[1] $many $true; for ($i = 0; $i -lt 40 -and -not (Select-String "$dir\data\cache\kamil.log" -Pattern '\[files\] scan:' -Quiet); $i++) { Start-Sleep 1 }
+  Start-Sleep 3; Mem "many files, $($v[0])"
+  Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\] scan' | ForEach-Object { Say "       $($_.Line)" }
+}
+[void][U]::PostMessageW([U]::FindWindowW('Kamil.AppWindow', $null), 0x8001, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
+[Windows.Forms.SendKeys]::SendWait('diagnostics'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
+Get-Content "$dir\data\cache\diagnostics.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-String 'Memory|file index|graphics' | ForEach-Object { Say "       $($_.Line)" }
+Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
 }
 

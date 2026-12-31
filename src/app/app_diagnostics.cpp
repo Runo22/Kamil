@@ -13,6 +13,10 @@
 #include "core/text.h"
 #include "platform/crash.h"
 #include "platform/install.h"
+#include "platform/win.h"
+
+#include <dxgi.h>
+#include <psapi.h>
 
 
 namespace kamil {
@@ -66,6 +70,40 @@ void App::report_crashes() {
            Tray::Balloon::Warning);
 }
 
+// Where it goes: most of it is the file index and what the graphics driver keeps for each program.
+void App::write_memory(const std::function<void(std::wstring_view, const std::wstring&)>& line) const {
+    auto mb = [](uint64_t bytes) {
+        wchar_t b[32];
+        swprintf(b, 32, L"%.1f MB", static_cast<double>(bytes) / 1048576.0);
+        return std::wstring(b);
+    };
+    struct Counters {  // PROCESS_MEMORY_COUNTERS_EX2, Windows 10 22H2 and later
+        PROCESS_MEMORY_COUNTERS_EX ex;
+        SIZE_T private_working_set;
+        ULONG64 shared_commit;
+    } c{};
+    c.ex.cb = sizeof(c);
+    if (!K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&c), sizeof(c))) {
+        c = {};
+        c.ex.cb = sizeof(c.ex);
+        K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&c), sizeof(c.ex));
+    }
+    line(L"Memory", (c.private_working_set ? mb(c.private_working_set) + L" (as the Task Manager shows it), " : std::wstring()) + mb(c.ex.PrivateUsage) + L" reserved");
+    if (file_index_) line(L"  file index", mb(file_index_->memory()) + L" for " + std::to_wstring(file_index_->size()) + L" files and folders");
+    ComPtr<IDXGIFactory1> factory;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return;
+    ComPtr<IDXGIAdapter1> adapter;
+    for (UINT i = 0; SUCCEEDED(factory->EnumAdapters1(i, &adapter)); ++i) {
+        DXGI_ADAPTER_DESC1 d{};
+        adapter->GetDesc1(&d);
+        LARGE_INTEGER v{};
+        adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &v);  // the version of its driver
+        line(L"  graphics", std::wstring(d.Description) + L", driver " + std::to_wstring(HIWORD(v.HighPart)) + L"." + std::to_wstring(LOWORD(v.HighPart)) + L"." +
+                                std::to_wstring(HIWORD(v.LowPart)) + L"." + std::to_wstring(LOWORD(v.LowPart)));
+        adapter.Reset();
+    }
+}
+
 void App::write_diagnostics() {
     std::wostringstream out;
     auto line = [&](std::wstring_view key, const std::wstring& value) { out << L"  " << key << L": " << value << L"\n"; };
@@ -98,6 +136,7 @@ void App::write_diagnostics() {
     line(L"Settings", paths_.settings_file().wstring());
     line(L"Cache", paths_.cache_dir.wstring());
     line(L"Log", log_file().wstring());
+    write_memory(line);
     out << L"\n";
 
     out << L"[Settings problems]\n";

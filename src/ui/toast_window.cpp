@@ -355,6 +355,7 @@ void Toasts::render(Card& c) {
         RECT rc{};
         GetClientRect(c.hwnd, &rc);
         D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties();
+        props.type = D2D1_RENDER_TARGET_TYPE_SOFTWARE;  // drawn once or twice: not worth the memory of a graphics device
         props.dpiX = props.dpiY = dpi_;
         if (FAILED(factory_->CreateHwndRenderTarget(props, D2D1::HwndRenderTargetProperties(c.hwnd, D2D1::SizeU(rc.right - rc.left, rc.bottom - rc.top)),
                                                     c.target.GetAddressOf())))

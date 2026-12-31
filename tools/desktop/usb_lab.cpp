@@ -1,9 +1,8 @@
 // Tries src/platform/usb_drives.cpp on a real Windows. The runners have no USB, but a temporary disk that can be pulled
-// out as well: usb_lab.exe [list | chain D: | who D: | eject D:]
+// out as well: usb_lab.exe [list | chain D: | eject D:]
 #include "../../src/platform/usb_drives.cpp"
 
 #include <cstdio>
-#include <memory>
 
 using namespace kamil;
 
@@ -53,39 +52,6 @@ UsbDrive disk_of(const std::wstring& volume, bool talk) {
     return d;
 }
 
-void who(const std::wstring& volume) {
-    struct Way {
-        std::wstring path;
-        DWORD access;
-        const wchar_t* name;
-    };
-    const Way ways[] = {{L"\\\\.\\" + volume, FILE_READ_ATTRIBUTES, L"volume, attributes"}, {L"\\\\.\\" + volume, GENERIC_READ, L"volume, read"},
-                        {volume + L"\\", FILE_READ_ATTRIBUTES, L"root folder, attributes"}, {volume + L"\\", FILE_LIST_DIRECTORY, L"root folder, list"}};
-    struct Ids {
-        ULONG count;
-        ULONG_PTR ids[1023];
-    };
-    using Query = NTSTATUS(NTAPI*)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, int);
-    const auto query = reinterpret_cast<Query>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationFile")));
-    for (const Way& w : ways) {
-        const File f(w.path, w.access);
-        const DWORD error = f ? 0 : GetLastError();
-        auto ids = std::make_unique<Ids>();
-        IO_STATUS_BLOCK io{};
-        const NTSTATUS status = f ? query(f.get(), &io, ids.get(), sizeof(Ids), 47) : 0;
-        std::wstring s = std::wstring(L"  ") + w.name + L": open error " + std::to_wstring(error) + L", status " + std::to_wstring(status) + L", " + std::to_wstring(ids->count) + L" processes";
-        for (ULONG i = 0; i < std::min<ULONG>(ids->count, 14); ++i) {
-            const HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(ids->ids[i]));
-            wchar_t file[MAX_PATH] = {};
-            DWORD n = MAX_PATH;
-            if (p && QueryFullProcessImageNameW(p, 0, file, &n)) s += L" [" + program_name(file) + L"]";
-            else s += L" [" + std::to_wstring(ids->ids[i]) + L"]";
-            if (p) CloseHandle(p);
-        }
-        print(s);
-    }
-}
-
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -97,8 +63,6 @@ int wmain(int argc, wchar_t** argv) {
         for (const auto& d : drives) print(L"  " + d.name + L" " + d.volumes.front() + L" " + d.id);
     } else if (what == L"chain") {
         print(L"  pulled out: " + disk_of(volume, true).id);
-    } else if (what == L"who") {
-        who(volume);
     } else if (what == L"eject") {
         const UsbDrive d = disk_of(volume, false);
         if (d.id.empty()) {

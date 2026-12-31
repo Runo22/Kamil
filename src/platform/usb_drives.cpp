@@ -4,8 +4,8 @@
 
 #include <cfgmgr32.h>
 #include <setupapi.h>
+#include <winevt.h>
 #include <winioctl.h>
-#include <winternl.h>
 
 #include <algorithm>
 #include <cwctype>
@@ -104,36 +104,44 @@ std::wstring program_name(const std::wstring& exe) {
     return name;
 }
 
-// The processes that have a file open on this volume, as far as Windows tells.
-std::vector<std::wstring> programs_on(const std::wstring& volume) {
-    struct ProcessIds {  // FILE_PROCESS_IDS_USING_FILE_INFORMATION
-        ULONG count;
-        ULONG_PTR ids[255];
-    };
-    using Query = NTSTATUS(NTAPI*)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, int);
-    std::vector<std::wstring> names;
-    const auto query = reinterpret_cast<Query>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationFile")));
-    if (!query) return names;
-    for (const std::wstring& path : {L"\\\\.\\" + volume, volume + L"\\"}) {
-        const File f(path, FILE_READ_ATTRIBUTES);
-        ProcessIds ids{};
-        IO_STATUS_BLOCK io{};
-        if (!f || query(f.get(), &io, &ids, sizeof(ids), 47 /* FileProcessIdsUsingFileInformation */) < 0) continue;
-        for (ULONG i = 0; i < std::min<ULONG>(ids.count, 255); ++i) {
-            const DWORD pid = static_cast<DWORD>(ids.ids[i]);
-            if (pid <= 4 || pid == GetCurrentProcessId()) continue;
-            const HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-            if (!p) continue;
-            wchar_t file[MAX_PATH] = {};
-            DWORD n = MAX_PATH;
-            if (QueryFullProcessImageNameW(p, 0, file, &n)) {
-                const std::wstring name = program_name(std::wstring(file, n));
-                if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
-            }
-            CloseHandle(p);
-        }
+// Which programs refused to let the device go: Windows writes that down in the System log, one event 225 of Kernel-PnP
+// for each program and attempt. Only those of this session when there are any: nobody can close a service.
+std::vector<std::wstring> programs_that_refused(const std::wstring& device) {
+    std::vector<std::wstring> mine, others;
+    const HMODULE dll = LoadLibraryExW(L"wevtapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);  // needed here only
+    if (!dll) return mine;
+    const auto load = [dll]<typename F>(F*& f, const char* name) { return (f = reinterpret_cast<F*>(reinterpret_cast<void*>(GetProcAddress(dll, name)))) != nullptr; };
+    decltype(EvtQuery)* query = nullptr;
+    decltype(EvtNext)* next = nullptr;
+    decltype(EvtRender)* render = nullptr;
+    decltype(EvtCreateRenderContext)* create = nullptr;
+    decltype(EvtClose)* close = nullptr;
+    if (!load(query, "EvtQuery") || !load(next, "EvtNext") || !load(render, "EvtRender") || !load(create, "EvtCreateRenderContext") || !load(close, "EvtClose")) return mine;
+    LPCWSTR values[] = {L"Event/EventData/Data[@Name='ProcessId']", L"Event/EventData/Data[@Name='ProcessName']", L"Event/EventData/Data[@Name='DeviceInstance']"};
+    const EVT_HANDLE context = create(3, values, EvtRenderContextValues);
+    const EVT_HANDLE found = query(nullptr, L"System", L"*[System[Provider[@Name='Microsoft-Windows-Kernel-PnP'] and EventID=225 and TimeCreated[timediff(@SystemTime) <= 5000]]]",
+                                   EvtQueryChannelPath | EvtQueryReverseDirection);
+    DWORD session = 0;
+    ProcessIdToSessionId(GetCurrentProcessId(), &session);
+    EVT_HANDLE event = nullptr;
+    DWORD n = 0;
+    for (int i = 0; context && found && i < 200 && next(found, 1, &event, 500, 0, &n) && n; ++i) {
+        std::vector<EVT_VARIANT> v(256);  // the texts are behind the three values
+        DWORD used = 0, count = 0;
+        const bool ok = render(context, event, EvtRenderEventValues, static_cast<DWORD>(v.size() * sizeof(EVT_VARIANT)), v.data(), &used, &count) && count == 3 &&
+                        v[0].Type == EvtVarTypeUInt32 && v[1].Type == EvtVarTypeString && v[2].Type == EvtVarTypeString;
+        close(event);
+        const DWORD pid = ok ? v[0].UInt32Val : 0;
+        if (pid <= 4 || _wcsicmp(v[2].StringVal, device.c_str()) != 0) continue;
+        std::wstring name = program_name(L"\\\\?\\GLOBALROOT" + std::wstring(v[1].StringVal));  // "\Device\HarddiskVolume3\Windows\..."
+        DWORD of = 0;
+        auto& list = ProcessIdToSessionId(pid, &of) && of == session ? mine : others;
+        if (std::find(list.begin(), list.end(), name) == list.end()) list.push_back(std::move(name));
     }
-    return names;
+    if (found) close(found);
+    if (context) close(context);
+    FreeLibrary(dll);
+    return mine.empty() ? others : mine;
 }
 
 }  // namespace
@@ -221,16 +229,22 @@ EjectResult eject_usb_drive(const UsbDrive& drive) {
             r.status = EjectResult::Status::Done;
             return r;
         }
-        if (veto == PNP_VetoInsufficientRights || cr == CR_ACCESS_DENIED) break;
+        if (veto == PNP_VetoInsufficientRights || veto == PNP_VetoIllegalDeviceRequest || cr == CR_ACCESS_DENIED) break;
     }
     r.detail = L"CONFIGRET " + std::to_wstring(cr) + L", veto " + std::to_wstring(static_cast<int>(veto)) + L" " + who;
-    if (veto == PNP_VetoInsufficientRights || cr == CR_ACCESS_DENIED) {
-        r.status = EjectResult::Status::Denied;
-    } else if (cr == CR_REMOVE_VETOED || veto != PNP_VetoTypeUnknown) {
-        r.status = EjectResult::Status::InUse;
-        for (const std::wstring& v : drive.volumes)
-            for (std::wstring& p : programs_on(v))
-                if (std::find(r.programs.begin(), r.programs.end(), p) == r.programs.end()) r.programs.push_back(std::move(p));
+    switch (veto) {
+        case PNP_VetoInsufficientRights: r.status = EjectResult::Status::Denied; break;
+        case PNP_VetoAlreadyRemoved: r.status = EjectResult::Status::Gone; break;
+        case PNP_VetoTypeUnknown: r.status = cr == CR_ACCESS_DENIED ? EjectResult::Status::Denied : EjectResult::Status::Failed; break;
+        case PNP_VetoIllegalDeviceRequest:
+        case PNP_VetoInsufficientPower:
+        case PNP_VetoNonDisableable: break;  // it cannot be removed at all
+        default:
+            r.status = EjectResult::Status::InUse;
+            for (int wait = 0; wait < 4 && r.programs.empty(); ++wait) {  // it takes a moment until they are in the log
+                Sleep(100);
+                r.programs = programs_that_refused(drive.id);
+            }
     }
     return r;
 }

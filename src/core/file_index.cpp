@@ -327,6 +327,11 @@ std::optional<bool> FileIndex::enters(std::wstring_view folded, bool below_last)
     return below_last;
 }
 
+size_t FileIndex::memory() const {
+    return (names_.capacity() + folded_.capacity() + dir_paths_.capacity() + dir_keys_.capacity()) * sizeof(wchar_t) + entries_.capacity() * sizeof(Entry) +
+           dirs_.capacity() * sizeof(Dir) + dir_slots_.capacity() * sizeof(uint32_t);
+}
+
 std::wstring_view FileIndex::name(uint32_t e) const { return {names_.data() + entries_[e].name_off, entries_[e].name_len}; }
 
 std::wstring_view FileIndex::folded_name(uint32_t e) const {
