@@ -28,8 +28,8 @@ Kullanıcı eledi: Bluetooth ve indirilenler (PC internetsiz), kilitle ve uyut (
 | 8 | **Koddaki TODO'lar** | Projelerdeki `TODO` / `FIXME` satırları notların yanında bir liste ([Notlar belgesinden](notlar/NOTLAR.md#sonra-eklenebilecekler)) | Bizim fikrimiz | O |
 | 9 | **Açık pencereye geç** | Program adını yazınca açık penceresi de sonuçtur | PowerToys ve Fluent Search'te var. `kill` listesinde *Penceresini öne getir* şimdiden var | K |
 
-**Neden bu sıra:** 1-3 kart ve seri portla çalışanın her gün yaşadığı şeyler ve hiçbiri taranan başlatıcılarda yok. 4 herkese yarar. 5 ve 8
-VS Code'da da yapılabiliyor. Küçükler: pencereyi üstte tut (PowerToys *Always On Top*), ekrandan renk al (Raycast'te ikinci sırada, 726 bin;
+**Neden bu sıra:** 1-3 kart ve seri portla çalışanın sık yaşadığı şeyler; taranan listelerde bunlara rastlanmadı. 4 her programda yarar.
+5 ve 8 VS Code'da da yapılabiliyor. Küçükler: pencereyi üstte tut (PowerToys *Always On Top*), ekrandan renk al (Raycast'te ikinci sırada, 726 bin;
 işin arayüz çizimi değilse az lazım olur).
 
 ## Bakıldı, olmasın
