@@ -61,10 +61,10 @@ std::wstring dir_key(std::wstring_view path) {
     return out;
 }
 
-// The index lives as long as Kamil: it grows by an eighth and not by half, so that little of it is empty.
+// The index lives as long as Kamil: once it is large it grows by an eighth and not by half, so that little of it is empty.
 template <typename T>
 void make_room(std::vector<T>& v, size_t more) {
-    if (v.capacity() - v.size() < more) v.reserve(v.size() + more + v.size() / 8 + 64);
+    if (v.capacity() - v.size() < more) v.reserve(v.size() + more + (v.size() * sizeof(T) < 500'000 ? v.size() : v.size() / 8) + 64);
 }
 
 bool is_below(std::wstring_view key, std::wstring_view root) {  // or the root itself; both as dir_key()

@@ -92,7 +92,7 @@ Start-Kamil $new $base $false; Mem 'no notes'
 Start-Kamil $new $base $true; Mem 'notes, widget'; Use-Launcher; Mem 'notes, widget, launcher used'; Start-Sleep 12; Mem 'the same, 12 s later'
 $many = "general:`n  language: tr`n  hotkey: Ctrl+Alt+K`nsearch:`n  user_folder: true`n  folders:`n    - path: 'C:\hostedtoolcache'`n    - path: 'C:\Program Files'`n"
 Start-Kamil $new $many $true; for ($i = 0; $i -lt 40 -and -not (Select-String "$dir\data\cache\kamil.log" -Pattern '\[files\] scan:' -Quiet); $i++) { Start-Sleep 1 }
-Start-Sleep 3; Mem 'many files'
+Start-Sleep 3; Mem 'many files'; Start-Sleep 8; Mem 'many files, when the index is saved'
 Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\] scan' | ForEach-Object { Say "       $($_.Line)" }
 [Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep 1
 [Windows.Forms.SendKeys]::SendWait('diagnostics'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3

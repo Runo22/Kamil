@@ -258,7 +258,7 @@ void App::save_index_cache() {
     if (!file_index_) return;
     auto blob = std::make_shared<std::string>(file_index_->serialize(index_hash_));
     const auto file = paths_.cache_dir / "files.bin";
-    executor_->post([blob, file] {
+    executor_->post([blob = std::move(blob), file]() mutable {
         std::error_code ec;
         std::filesystem::create_directories(file.parent_path(), ec);
         auto tmp = file;
@@ -269,6 +269,12 @@ void App::save_index_cache() {
             if (!out) return;
         }
         std::filesystem::rename(tmp, file, ec);  // atomic replace: a crash never leaves half a cache
+        blob.reset();
+        // The scan went through hundreds of thousands of small blocks: the heap keeps their room unless it is asked.
+        struct {
+            DWORD version = 1, flags = 0;
+        } optimize;  // HEAP_OPTIMIZE_RESOURCES_INFORMATION
+        HeapSetInformation(nullptr, static_cast<HEAP_INFORMATION_CLASS>(3 /* HeapOptimizeResources */), &optimize, sizeof(optimize));
     });
 }
 
