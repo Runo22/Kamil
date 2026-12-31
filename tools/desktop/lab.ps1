@@ -95,7 +95,7 @@ Start-Kamil $new $many $true; for ($i = 0; $i -lt 40 -and -not (Select-String "$
 Start-Sleep 3; Mem 'many files'; Start-Sleep 8; Mem 'many files, when the index is saved'
 Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\] scan' | ForEach-Object { Say "       $($_.Line)" }
 [Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep 1
-[Windows.Forms.SendKeys]::SendWait('diagnostics'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
+[Windows.Forms.SendKeys]::SendWait('kamil diagnostics'); Start-Sleep 1; Shot 'diagnostics'; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
 Get-Content "$dir\data\cache\diagnostics.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-String 'Memory|file index|graphics' | ForEach-Object { Say "       $($_.Line)" }
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force

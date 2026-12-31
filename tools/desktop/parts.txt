@@ -1,1 +1,1 @@
-win-d usb memory start early
+focus win-d usb memory start early
