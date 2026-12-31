@@ -123,6 +123,8 @@ std::vector<ProgramWindow> program_windows() {
             GetClassNameW(hwnd, cls, 32);
             if (cloaked && std::wstring_view(cls) == L"ApplicationFrameWindow") return TRUE;
             if (std::wstring_view(cls) == L"Progman") return TRUE;  // the desktop
+            // The keyboard of the screen, the Start menu ...: "visible", but nobody sees it. A Store app has an ApplicationFrameWindow.
+            if (std::wstring_view(cls) == L"Windows.UI.Core.CoreWindow") return TRUE;
             reinterpret_cast<std::vector<ProgramWindow>*>(lp)->push_back({hwnd, process_of(hwnd)});
             return TRUE;
         },
