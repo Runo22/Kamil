@@ -2,6 +2,7 @@
 // settings. Everything Windows is asked for is read on a thread of its own; the rows show what is known.
 
 #include <algorithm>
+#include <set>
 #include <thread>
 
 #include "app/action_item.h"
@@ -110,9 +111,11 @@ void App::in_background(std::function<std::function<void()>()> work) {
     }).detach();
 }
 
-// After something that is asked in the background has come: the list for the same text again, the selection stays.
-void App::query_again() {
+// After something that was asked in the background has come: the list again, if it is about one of these words. The
+// selection stays.
+void App::query_again_for(std::initializer_list<const wchar_t*> words) {
     if (!launcher_.visible() || launcher_.in_action_panel()) return;
+    if (std::none_of(words.begin(), words.end(), [&](const wchar_t* w) { return scoped_query(launcher_.query(), w).has_value(); })) return;
     const std::wstring keep = launcher_.moved_key();
     run_query(launcher_.query());
     launcher_.select_key(keep);
@@ -156,7 +159,7 @@ void App::on_network(const std::vector<NetAdapter>& adapters) {
     adapters_ = adapters;
     bool kept = false;
     for (const NetAdapter& a : adapters_)
-        if (!a.set.automatic) kept |= remember_ip(a.id, a.set);  // the way back from "Automatic"
+        if (!a.set.automatic && a.hardware) kept |= remember_ip(a.id, a.set);  // the way back from "Automatic"
     if (kept) write_ui_state();
     rebuild_items();
 }
@@ -226,7 +229,7 @@ std::vector<Hit> App::take_weak_hits(const std::wstring& query, std::vector<Hit>
     std::erase_if(hits, [&](Hit& h) {
         const std::wstring& key = h.item->key;
         const bool own = starts(key, kNet) || starts(key, kPage) || key == L"kamil:kill" || key == L"kamil:pc" || key == L"kamil:devices";
-        if (!own || !h.positions.empty() || h.score >= 100'000 || usage_.affinity(typed, key, search_options_.now_unix) > 0) return false;
+        if (!own || !(h.positions.empty() || h.scattered) || h.score >= 100'000 || usage_.affinity(typed, key, search_options_.now_unix) > 0) return false;
         weak.push_back(std::move(h));
         return true;
     });
@@ -235,22 +238,31 @@ std::vector<Hit> App::take_weak_hits(const std::wstring& query, std::vector<Hit>
 
 // The adapters in their own order, the one in use first; and for "ip" or "ethernet" on top, whatever else has these letters.
 void App::order_system_hits(const std::wstring& query, std::vector<Hit>& hits) {
-    std::vector<size_t> places;
-    std::vector<Hit> nets;
-    for (size_t i = 0; i < hits.size(); ++i)
-        if (starts(hits[i].item->key, kNet)) {
-            places.push_back(i);
-            nets.push_back(std::move(hits[i]));
-        }
-    std::sort(nets.begin(), nets.end(), [](const Hit& a, const Hit& b) { return a.item < b.item; });  // as in items_
-    for (size_t i = 0; i < places.size(); ++i) hits[places[i]] = std::move(nets[i]);
+    auto in_their_order = [&] {
+        std::vector<size_t> places;
+        std::vector<Hit> nets;
+        for (size_t i = 0; i < hits.size(); ++i)
+            if (starts(hits[i].item->key, kNet)) {
+                places.push_back(i);
+                nets.push_back(std::move(hits[i]));
+            }
+        std::sort(nets.begin(), nets.end(), [](const Hit& a, const Hit& b) { return a.item < b.item; });  // as in items_
+        for (size_t i = 0; i < places.size(); ++i) hits[places[i]] = std::move(nets[i]);
+    };
+    in_their_order();
     const std::wstring typed = fold(trim(std::wstring_view(query)));
     if (!is_net_word(typed)) return;
     if (GetTickCount64() - network_at_ > 3000) look_at_network();
+    // Among hundreds of programs with an "i" and a "p" they may not have made it into the list.
+    for (const Item& it : items_)
+        if ((starts(it.key, kNet) || it.key == L"win:network" || it.key == L"win:ethernet") && std::none_of(hits.begin(), hits.end(), [&](const Hit& h) { return h.item == &it; }))
+            hits.push_back(Hit{&it, 0, {}});
     auto place = [&](const Hit& h) {
         const std::wstring& key = h.item->key;
-        return h.score >= 100'000 || usage_.affinity(typed, key, search_options_.now_unix) > 0 ? 0 : starts(key, kNet) ? 1 : key == L"win:network" || key == L"win:ethernet" ? 2 : 3;
+        if (starts(key, kNet)) return 1;  // not by what was picked: the one with the cable
+        return h.score >= 100'000 || usage_.affinity(typed, key, search_options_.now_unix) > 0 ? 0 : key == L"win:network" || key == L"win:ethernet" ? 2 : 3;
     };
+    in_their_order();
     std::stable_sort(hits.begin(), hits.end(), [&](const Hit& a, const Hit& b) { return place(a) < place(b); });
 }
 
@@ -389,7 +401,10 @@ void App::look_at_environment() {
         follow_environment();  // what Kamil starts from now on has it
         return [this, folders = read_path_folders()] {
             path_folders_ = folders;
-            if (scoped_query(launcher_.query(), L"path")) query_again();
+            path_twice_.clear();
+            std::set<std::wstring> seen;
+            for (const PathFolder& f : path_folders_) path_twice_.push_back(!seen.insert(normalize_folder(f.folder)).second);
+            query_again_for({L"path"});
         };
     });
 }
@@ -497,6 +512,13 @@ bool App::path_query(const std::wstring& query, const std::wstring& text, std::v
     return true;
 }
 
+// The window opens: what "com" and "pc" show is asked for now, so that it is there when they are typed.
+void App::look_ahead() {
+    if (GetTickCount64() - network_at_ > 2000) look_at_network();
+    if (devices_stale_) look_at_devices();
+    if (pc_.empty()) look_at_pc();
+}
+
 void App::look_at_pc() {
     if (pc_running_) return;
     pc_running_ = true;
@@ -505,7 +527,7 @@ void App::look_at_pc() {
             pc_running_ = false;
             pc_at_ = GetTickCount64();
             pc_ = facts;
-            query_again();
+            query_again_for({L"pc", L"bu bilgisayar", L"this computer"});
         };
     });
 }
@@ -573,7 +595,7 @@ void App::look_at_devices() {
             devices_known_ = true;
             devices_ = list;
             port_list_ = ports;
-            query_again();
+            query_again_for({L"com", L"aygit", L"aygitlar", L"device", L"devices"});
         };
     });
 }
@@ -612,6 +634,7 @@ bool App::device_query(const std::wstring& query, const std::wstring& text, bool
         it.key = it.target = kDeviceRow + d.id;
         it.title = d.name;
         it.subtitle = joined({joined(d.ports, L", "), d.usb_id, d.maker}, L"  ·  ");
+        if (d.usb_id.empty() && d.maker.empty()) it.subtitle = d.id.substr(0, d.id.rfind(L'\\'));  // what one looks for to find its driver
         it.glyph = kGlyphDevice;
         add(std::move(it));
     }
@@ -763,10 +786,8 @@ bool App::system_row_info(const Item& item, RowInfo& info) const {
         const size_t i = std::wcstoul(item.key.c_str() + std::size(kPathRow) - 1, nullptr, 10);
         if (i >= path_folders_.size()) return true;
         info.kind = path_folders_[i].user ? loc(L"User", L"Kullanıcı") : loc(L"System", L"Sistem");
-        const std::wstring folder = normalize_folder(path_folders_[i].folder);
         if (!path_folders_[i].exists) info.tags.push_back({loc(L"no such folder", L"klasör yok"), RowTag::Tone::Orange});
-        else if (std::any_of(path_folders_.begin(), path_folders_.begin() + static_cast<std::ptrdiff_t>(i), [&](const PathFolder& f) { return normalize_folder(f.folder) == folder; }))
-            info.tags.push_back({loc(L"twice", L"iki kez")});
+        else if (path_twice_[i]) info.tags.push_back({loc(L"twice", L"iki kez")});
         return true;
     }
     if (starts(item.key, kPcRow)) {

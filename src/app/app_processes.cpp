@@ -43,7 +43,7 @@ void App::look_at_programs() {
             programs_at_ = GetTickCount64();
             running_ = list;
             name_programs(running_);
-            query_again();
+            query_again_for({L"kill", L"kapat", L"port"});
         };
     });
 }
@@ -106,6 +106,7 @@ bool App::process_query(const std::wstring& query, std::vector<Hit>& hits) {
         windows += r.front >= 0;
     }
     if (rows.empty() && text->empty()) return false;
+    if (rows.empty()) system_hint_ = by_port ? loc(L"No program listens on that port", L"O portu dinleyen program yok") : loc(L"No program that runs is called so", L"Çalışan programlarda böyle biri yok");
     const size_t shown = rows.size();
     lead_with(std::move(rows), query, hits);
     if (text->empty() && !by_port) {
@@ -172,15 +173,21 @@ void App::on_program_ended(const RunningProgram& program, EndResult result, bool
     notify(std::move(card));
 }
 
-// All that runs from the file of a search result.
+// All that runs from the file of a search result. Another program may have a file of the same name (python.exe of another
+// project): then the list asks which one.
 void App::close_app(const Item& item) {
-    const std::wstring exe = fold(std::filesystem::path(exe_of(item)).filename().wstring());
-    if (exe.empty()) return;
+    const std::wstring path = fold(exe_of(item)), name = path.substr(path.rfind(L'\\') + 1);
+    if (name.empty()) return;
     launcher_.hide();
-    in_background([this, exe, title = item.title]() -> std::function<void()> {
-        RunningProgram all;  // several copies of it are closed together
+    in_background([this, path, name, title = item.title]() -> std::function<void()> {
+        RunningProgram all, others;  // several copies of it are closed together
         for (ProcessInfo& p : list_processes())
-            if (fold(p.name) == exe) all.processes.push_back(std::move(p));
+            if (fold(p.name) == name) (fold(p.path) == path ? all : others).processes.push_back(std::move(p));
+        if (all.processes.empty() && !others.processes.empty())
+            return [this, name] {
+                show_launcher();
+                launcher_.type(L"kill " + name.substr(0, name.rfind(L'.')));
+            };
         if (all.processes.empty()) return [this, title] { notify(title, loc(L"It is not running any more.", L"Artık çalışmıyor."), Tray::Balloon::Info); };
         all.title = title;
         return [this, all, r = end_processes(all.processes, false, 4000)] { on_program_ended(all, r, false); };
@@ -267,8 +274,8 @@ void App::report_locked_build(const std::wstring& root, const std::wstring& file
 bool App::activate_process(const Item& item, LaunchMode mode) {
     const RunningProgram* r = running_program(item);
     if (!r) return false;
-    if (mode == LaunchMode::OpenLocation) return false;
-    end_program(*r, mode == LaunchMode::Admin);
+    if (mode == LaunchMode::OpenLocation) return run_process_action(item, L"location");
+    end_program(RunningProgram(*r), mode == LaunchMode::Admin);
     return true;
 }
 

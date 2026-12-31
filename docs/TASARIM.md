@@ -285,10 +285,15 @@ meta ile başlık, kısayol, çalışma modu, Python yorumlayıcısı belirlenir
 ör. `Ctrl+Alt+F5` = aktif projenin aktif planıyla Debug). Çakışmalar Ayarlar'da uyarılır.
 
 ### 5.6 Süreç yönetimi
-- `kill <ad>`: ikon, PID, RAM, CPU; `Enter` sonlandır, `Shift+Enter` aynı adlı tümü, `Ctrl+Enter` ağaç.
-  Yükseltilmiş süreçler KamilIndexer üzerinden (kuruluysa) sonlandırılır.
-- `lock <dosya>`: dosyayı kim kilitliyor (Restart Manager) — LNK1168 hatasının ilacı.
-- `port 8080`: portu dinleyen süreç. `win <başlık>`: pencereler arası geçiş.
+> Yapıldı (2026-12-31): `src/core/processes.h`, `src/platform/processes.h`, `src/app/app_processes.cpp`.
+
+- `kill <ad>`, `kill 8080`, `port`: programlar, süreçler değil: aynı dosyadan başlayan alt süreçler tek satır, ayrı başlatılmış iki
+  script iki satır. Yanıt vermeyen en üstte. `Enter` pencereye `WM_CLOSE` gönderir (program kaydetmeyi sorabilir), kapanmazsa kart *Zorla
+  kapat* der; `Shift+Enter` beklemeden sonlandırır. Yetkisi yüksek olanı `taskkill` kapatır, izni Windows sorar.
+- Yazılan, programın adında ya da pencere başlığının son parçasında (*Visual Studio Code*) aranır: başlıkta proje adı geçen editör,
+  projenin programı sanılıp kapatılmaz. Dağınık harflerle eşleşme yok. Windows'un onsuz çalışmadığı süreçler hiç görünmez.
+- *Kim kullanıyor?* dosyada: Restart Manager. Build `LNK1168` ile düşünce kart *Kapat ve yeniden derle* der.
+- Sonraya: `win <başlık>` pencereler arası geçiş; COM portunu ve klasörü kim tutuyor ([FIKIRLER.md](FIKIRLER.md)).
 
 ### 5.7 Geliştirici araçları
 `= 0x1F << 3` (hex/bin hesap), `err 0x80070005` (HRESULT/Win32/NTSTATUS), `env PATH`, `which cl`,
@@ -296,7 +301,15 @@ meta ile başlık, kısayol, çalışma modu, Python yorumlayıcısı belirlenir
 `py` (yorumlayıcılar/venv'ler), `guid`, `ts`, `b64`, `snip`.
 
 ### 5.8 Sistem
-Kilitle, uyku, yeniden başlat, kapat (onaylı), geri dönüşüm kutusu, aygıt yöneticisi, hizmetler, olay görüntüleyici.
+> Yapıldı (2026-12-31): `src/app/app_system.cpp`. Kilitle ve uyku istenmedi (`Win+L`).
+
+- `ip`: bağdaştırıcılar ve adresleri. Değiştirmek Windows'un `netsh`'iyle, izni Windows sorar; Kamil yönetici olarak çalışmaz.
+  Kullanılan sabit adresler `ui-state.tsv`'de (`ip<TAB>{GUID}<TAB>192.168.1.10/24 gw=…`).
+- `path`: yalnız kullanıcının PATH'i yazılır (`HKCU\Environment`), girdiler yazıldıkları gibi kalır. `WM_SETTINGCHANGE` gelince Kamil kendi
+  ortamını da günceller: başlattığı programlar eskiden Kamil'in açıldığı günkü PATH'i alıyordu.
+- `pc`, `com`, `aygıt`: arka planda okunur, sürekli izlenen bir şey yok (H4).
+- Windows ayar sayfaları: `ms-settings:` adresleri ve denetim masası öğeleri, elle seçilmiş 19 tane. Görünmeyen anahtar kelimeleriyle
+  bulunduklarında her şeyin arkasına geçerler; disk araması ve "not olarak ekle" gibi "az şey bulundu" kararları onları saymaz.
 
 ### 5.9 Özel komutlar
 
@@ -852,7 +865,7 @@ Benzer araçlar taranarak çıkarılan yeni öneriler (karar bekliyor): [FIKIRLE
 | Saat/sıra tabanlı tahmin ("muhtemelen şimdi") | Mevcut öğrenme yetersiz kalırsa |
 | Windows 11 Acrylic | Windows 11'e geçilirse |
 | Ayarlar penceresi (şemadan üretilen form, §9.3) | **Ertelendi**: kullanıcı tekrar isteyince |
-| Süreç araçları: `kill`, `lock <dosya>` (LNK1168), `port 8080` | **Ertelendi**: kullanıcı tekrar isteyince |
+| ~~Süreç araçları: `kill`, `lock <dosya>` (LNK1168), `port 8080`~~ | Yapıldı (2026-12-31), §5.6 |
 
 ### 11.3 Bilinçli olarak yapılmayacaklar
 

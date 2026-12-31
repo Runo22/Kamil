@@ -140,7 +140,7 @@ void App::before_show() {
     // conan install / remove while the window was closed: a quick rescan (folders only).
     if (store_.current()->get_bool(keys::kConan) && GetTickCount64() - conan_scanned_at_ > 60'000) scan_conan();
     check_hosts_soon();  // the last search may be shown again (general.remember_query)
-    if (GetTickCount64() - network_at_ > 2000) look_at_network();
+    look_ahead();
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -477,7 +477,8 @@ private:
     // This computer (app_system.cpp): its network adapters, PATH, what it is made of, what is plugged in, Windows' settings.
     // `work` runs on a thread of its own and must not touch App; what it returns runs on the UI thread.
     void in_background(std::function<std::function<void()>()> work);
-    void query_again();
+    void query_again_for(std::initializer_list<const wchar_t*> words);
+    void look_ahead();
     void lead_with(std::vector<Hit> rows, const std::wstring& query, std::vector<Hit>& hits);
     void add_system_items(std::vector<Item>& items) const;
     void order_system_hits(const std::wstring& query, std::vector<Hit>& hits);  // "ip": the adapters first
@@ -517,12 +518,14 @@ private:
     bool devices_known_ = false, devices_stale_ = true;
     std::map<std::wstring, std::vector<IpSetup>> ip_used_;  // by adapter, newest first; ui-state.tsv: "ip<TAB>{GUID}<TAB>192.168.1.10/24"
     std::vector<PathFolder> path_folders_;
+    std::vector<bool> path_twice_;               // that folder is in it before already
     std::vector<PcFact> pc_;
     std::vector<Device> devices_;
     std::vector<ComPort> port_list_;
     std::vector<Item> system_rows_;              // of the present list (hits point into it)
     std::vector<ListSection> system_sections_;   // its headings
     size_t system_top_ = 0;                      // rows above it: picked for this text before
+    std::wstring system_hint_;                   // under "No results"
 
     // The programs that run (app_processes.cpp): "kill", who has a file open, the build that fails because its program runs
     void look_at_programs();

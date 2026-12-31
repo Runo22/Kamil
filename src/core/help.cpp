@@ -141,6 +141,20 @@ appearance:
   conan: true
   conan_home: ''             # empty: %CONAN_USER_HOME%\.conan, else %USERPROFILE%\.conan
 )"},
+    {"computer", "This computer: IP address, PATH, closing programs, devices", "Bu bilgisayar: IP, PATH, program kapatma, aygıtlar",
+     R"(- `ip`: the network adapters and their addresses. `Enter`, then pick one used before or type a new one: `10` is enough in a network you are in, `10.0.0.5/16 10.0.0.1` says all. Windows asks for permission; the card can undo it. `ip` `Enter` `Enter` goes back and forth between automatic (DHCP) and the last address set by hand.
+- `path`: the environment variables and the folders of PATH. On any folder `Ctrl+K` → **Add to PATH**.
+- `kill`: what runs. `Enter` closes a program as its X does, `Shift+Enter` ends it at once. `kill 8080` finds the one that listens on a port, `kill explorer` restarts the taskbar.
+- A file that cannot be deleted or written: `Ctrl+K` on it → **Who is using it?** A build that fails because its program runs (`LNK1168`) offers to close it and build again.
+- `pc`: name, Windows, memory, disks, serial number. `com`: the COM ports, `Enter` copies one. `devices`: what is plugged in, a board without its driver on top.
+- Pages of Windows' settings are found by their name: network connections, hosts file, firewall, disk management …)",
+     R"(- `ip`: ağ bağdaştırıcıları ve adresleri. `Enter`, sonra önce kullandığın bir adresi seç ya da yenisini yaz: bulunduğun ağda `10` yeter, `10.0.0.5/16 10.0.0.1` hepsini söyler. Windows izin sorar; karttan geri alınır. `ip` `Enter` `Enter` otomatik (DHCP) ile son sabit adres arasında gidip gelir.
+- `path`: ortam değişkenleri ve PATH'teki klasörler. Herhangi bir klasörde `Ctrl+K` → **PATH'e ekle**.
+- `kill`: çalışan programlar. `Enter` X'ine basmış gibi kapatır, `Shift+Enter` zorla. `kill 8080` o portu dinleyeni bulur, `kill explorer` görev çubuğunu yeniden başlatır.
+- Silinemeyen ya da yazılamayan dosya: üstünde `Ctrl+K` → **Kim kullanıyor?** Programı açık olduğu için düşen build (`LNK1168`) kapatıp yeniden derlemeyi önerir.
+- `pc`: ad, Windows, bellek, diskler, seri no. `com`: COM portları, `Enter` kopyalar. `aygıt`: takılı olanlar, sürücüsü eksik kart en üstte.
+- Windows ayar sayfaları adıyla bulunur: ağ bağlantıları, hosts dosyası, güvenlik duvarı, disk yönetimi …)",
+     nullptr},
     {"remote", "Remote connections: TeamViewer, Remote Desktop, shared folders", "Uzak bağlantılar: TeamViewer, Uzak Masaüstü, paylaşılan klasörler",
      R"(Computers in your LAN by IP address or name, offline. `ip` lists them, `ip office` filters, a whole IP address or the name alone finds them too.
 - `Enter` opens the way you used last for that address: TeamViewer, Remote Desktop or the shared folders (`\\192.168.1.50` in Explorer). `Ctrl+K` lists all three, plus full screen, file transfer, copy the address and the TeamViewer password.

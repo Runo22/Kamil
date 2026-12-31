@@ -122,7 +122,7 @@ if ('system' -in $parts) {
   Type-In 'aygit' 2500; Keys '{ENTER}' 4000; Shot 'sys-device'; Say "windows: $(Windows-Open)"; Get-Process rundll32 -ErrorAction SilentlyContinue | Stop-Process -Force
   $before = (Get-Process explorer -ErrorAction SilentlyContinue).Id -join ','
   Type-In 'kill explorer'; Shot 'sys-shell'; Keys '{ENTER}' 9000; Say "explorer: $before -> $((Get-Process explorer -ErrorAction SilentlyContinue).Id -join ','), cards: $(Cards)"; Shot 'sys-shell-back'
-  Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[(net|kill|path|env)\]' | ForEach-Object { Say "       $($_.Line)" }
+  Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[(net|kill|path|env|ui)\]' | ForEach-Object { Say "       $($_.Line)" }
   Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
 }
 

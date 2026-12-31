@@ -882,6 +882,7 @@ void App::run_query(const std::wstring& query, bool extended) {
     search_options_.now_unix = now_unix();
     remote_listed_.clear();  // remote_query() fills it
     system_sections_.clear();
+    system_hint_.clear();
     std::vector<Hit> hits;
     std::vector<Hit> weak;  // found by words that are not shown: after everything else
     bool plain_search = false, only_notes = false;
@@ -943,7 +944,7 @@ void App::run_query(const std::wstring& query, bool extended) {
     if (filter != TypeFilter::All) std::erase_if(hits, [&](const Hit& h) { return type_filter_of(h.item->kind) != filter; });
     counts[0] = std::accumulate(counts.begin() + 1, counts.end(), size_t{0});
     launcher_.set_type_counts(counts);
-    launcher_.set_empty_hint(plain_search && !empty_query && (filter == TypeFilter::File || filter == TypeFilter::Folder) ? searched_places() : std::wstring());
+    launcher_.set_empty_hint(plain_search && !empty_query && (filter == TypeFilter::File || filter == TypeFilter::Folder) ? searched_places() : system_hint_);
 
     if (card) {
         Item it;
@@ -1490,7 +1491,7 @@ void App::run_action(const Item& parent, const std::wstring& action) {
         launcher_.hide();
         return;
     }
-    if (search_options_.learning && !parent.key.empty()) {  // no key: a file's folder, the file itself was recorded
+    if (search_options_.learning && !parent.key.empty() && !is_passing_row(parent)) {  // no key: a file's folder, the file itself was recorded
         usage_.record(parent.key, {}, now_unix());
         schedule_usage_save();
     }

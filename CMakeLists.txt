@@ -45,6 +45,7 @@ add_library(kamil_core STATIC
     src/core/conan.cpp
     src/core/console_buffer.cpp
     src/core/copy_gesture.cpp
+    src/core/devices.cpp
     src/core/disk_search.cpp
     src/core/environment.cpp
     src/core/error_code.cpp
@@ -180,7 +181,7 @@ endif()
 
 if(KAMIL_BUILD_TESTS)
     enable_testing()
-    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_calc.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_copy_gesture.cpp tests/test_core.cpp tests/test_disk_search.cpp tests/test_environment.cpp tests/test_error_code.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_ip_setup.cpp tests/test_notes.cpp tests/test_path_input.cpp tests/test_processes.cpp tests/test_programs.cpp tests/test_settings.cpp tests/test_settings_writer.cpp tests/test_smbios.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_when.cpp tests/test_workspaces.cpp tests/test_remote.cpp)
+    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_calc.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_copy_gesture.cpp tests/test_core.cpp tests/test_devices.cpp tests/test_disk_search.cpp tests/test_environment.cpp tests/test_error_code.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_ip_setup.cpp tests/test_notes.cpp tests/test_path_input.cpp tests/test_processes.cpp tests/test_programs.cpp tests/test_settings.cpp tests/test_settings_writer.cpp tests/test_smbios.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_when.cpp tests/test_workspaces.cpp tests/test_remote.cpp)
     target_link_libraries(kamil_tests PRIVATE kamil_core)
     target_compile_options(kamil_tests PRIVATE ${KAMIL_WARNINGS})
     if(MINGW)

@@ -19,6 +19,7 @@ Tasarım ve yol haritası: [`docs/TASARIM.md`](docs/TASARIM.md)
 [Yer imleri](#yer-imleri-searchbookmarks) ·
 [Klasörde gezinme](#klasörde-gezinme-) ·
 [Dosyayı satırında aç](#dosyayı-satırında-aç-maincpp120) ·
+[Bu bilgisayar: IP, PATH, program kapatma, aygıtlar](#bu-bilgisayar-ip-path-kill-pc-com) ·
 [Çalışma alanları](#çalışma-alanları-workspaces) ·
 [Conan paketleri](#conan-paketleri) ·
 [Notlar ve yapılacaklar](#notlar-ve-yapılacaklar-ctrln) ·
@@ -401,6 +402,55 @@ workspaces:
 - `Ctrl+K`: *Hepsini aç* ve girdiler tek tek, her deponun şu anki dalıyla (beklenenden farklıysa ⚠).
 - Bulunamayan yollar ve adlar atlanır, bildirimde listelenir. Ağ yollarının dalı okunmaz (pencere donmasın diye).
 
+## Bu bilgisayar (`ip`, `path`, `kill`, `pc`, `com`)
+
+| Yaz | Gelen | `Enter` |
+|---|---|---|
+| `ip`, `ethernet` | Ağ bağdaştırıcıları, adresleri ve durumları | IP'yi ayarla |
+| `path` | Ortam değişkenleri ve PATH'teki klasörler | Windows'un penceresini / klasörü açar |
+| `kill`, `kill sensor`, `kill 8080` | Çalışan programlar; ada, komut satırına ya da dinlediği porta göre | Kapatır |
+| `pc` | Ad, Windows, işlemci, bellek, diskler, IP, model ve seri no, ekranlar, açık kalma süresi | Kopyalar (diski açar) |
+| `com` | COM portları, VID/PID ile; sürücüsü eksik kartlar | `COM7`'yi kopyalar |
+| `aygıt` | Takılı USB aygıtları, portları, sorunlu olanlar en üstte | Özelliklerini açar |
+
+Bir yazışta daha önce seçtiğin sonuç varsa o yine en üstte kalır; bunlar altına gelir.
+
+### IP adresini değiştirmek
+
+`ip` → `Enter`: *Otomatik (DHCP)*, daha önce kullandığın sabit adresler, ya da yenisini yaz ve `Enter`. Windows izin sorar (değişikliği
+kendi `netsh`'i yapar), sonucu bir kart söyler; karttaki *Geri al* öncekine döner.
+
+- `ip` `Enter` `Enter` otomatik ile son kullandığın sabit adres arasında gidip gelir.
+- `10` yazmak yeter: `192.168.1.` bulunduğun ağdan gelir, ağ geçidi ve DNS de. Uzunu: `10.0.0.5/16 10.0.0.1` (maske ve ağ geçidi isteğe
+  bağlı; bilinmeyen bir ağda `/24`, ağ geçidi yok).
+- Kart adres çakışmasını (başka bir cihazda var), kablonun takılı olmadığını ve ağın adres vermediğini söyler.
+- `Ctrl+C` ya da alt çubuktaki **Kopyala** adresi kopyalar; `Ctrl+I` MAC, DNS, ağ geçidi ve hızı gösterir.
+- `remote.devices` varsa `ip` önce onları listeler, bu bilgisayar altta durur (bkz. aşağısı).
+
+### PATH
+
+- Herhangi bir klasörde `Ctrl+K` → **PATH'e ekle** / **PATH'ten çıkar**; `.exe` dosyasında *Klasörünü PATH'e ekle*. Yönetici gerekmez
+  (kullanıcının PATH'i değişir), kartta *Geri al* vardır.
+- `path` listesinde artık olmayan klasörler *klasör yok* diye işaretlidir; `path cmake` süzer. İlk satır Windows'un penceresini açar,
+  `Shift+Enter` yönetici olarak (sistem değişkenleri için).
+- Kamil değişikliği kendisi de izler: Kamil'den açılan terminal ve programlar yeni PATH'i görür.
+
+### Program kapatmak (`kill`)
+
+- Yanıt vermeyenler en üstte, sonra açık pencereler (son kullandığın önce), sonra arka plandakiler. Bir programın süreçleri tek satırdır.
+- `Enter` pencerenin X'ine basmak gibidir: program kaydetmeyi sorabilir. Kapanmazsa kart *Zorla kapat* der. `Shift+Enter`, `Alt+X` ya da
+  alt çubuktaki **Zorla kapat** beklemeden sonlandırır. Daha yetkili çalışan program için Windows izin sorar.
+- `kill explorer` görev çubuğunu ve masaüstünü yeniden başlatır.
+- `kapat sensor` da olur. `port` ağda dinleyen programları listeler.
+- **Bir dosyayı kim tutuyor?** Dosyada `Ctrl+K` → *Kim kullanıyor?*: kullanan programlar listelenir, seçilen kapatılır.
+- **Build, program açık olduğu için düşerse** (`LNK1168`) kart *Kapat ve yeniden derle* düğmesiyle gelir.
+
+### Windows ayarları
+
+Adıyla bulunur: Ağ bağlantıları, Ethernet, hosts dosyası (yönetici olarak açılır), Güvenlik duvarı, Güç seçenekleri, Program kaldır,
+Windows özellikleri, Başlangıç uygulamaları, Tarih ve saat, Disk yönetimi, Aygıt yöneticisi, Ekran, Ses, Fare, Dil ve klavye, Yazıcılar,
+Uzak Masaüstü, Bu bilgisayar hakkında. Bilgisayarın adını değiştirmek gibi işler de o sayfalardadır.
+
 ## Uzak bağlantılar: TeamViewer, Uzak Masaüstü, paylaşılan klasörler (`ip`)
 
 Yerel ağdaki bilgisayarları IP adresi ya da bilgisayar adıyla, **internetsiz** açarsın: TeamViewer ile, Windows Uzak
@@ -760,6 +810,9 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Kamil: Open settings folder / *Ayar klasörünü aç* | Ayar, öğrenme ve önbellek dosyalarının klasörü |
 | Kamil: Reload settings / *Ayarları yeniden yükle* | `settings.yaml`'ı yeniden okur (normalde kaydedince otomatik) |
 | Kamil: Rescan / *Yeniden tara* | Uygulamaları, projeleri ve dosyaları yeniden tarar |
+| Close a program / *Program kapat* | Çalışan programları listeler; kısaca `kill` (bkz. [Program kapatmak](#program-kapatmak-kill)) |
+| This computer / *Bu bilgisayar* | Bilgisayarın özeti; kısaca `pc` |
+| Plugged-in devices / *Takılı aygıtlar* | USB aygıtları ve COM portları; kısaca `aygıt`, `com` |
 | Safely remove USB drive / *USB'yi güvenle çıkar* | Takılı tek USB'yi hemen çıkarır; birden fazlaysa hangisini (ya da hepsini) sorar (bkz. [USB sürücüler](#usb-sürücüler)) |
 | Kamil: VS jobs / *VS işleri* | Çalışan ve sıradaki VS işleri; iptal |
 | Kamil: Console / *Konsol* | Kamil Console'u açar |

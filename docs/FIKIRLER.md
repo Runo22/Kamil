@@ -2,33 +2,35 @@
 
 > 2026-12-31'de benzer başlatıcılar ve araçlar tarandı: Raycast mağazası (kurulum sayılarıyla), Flow Launcher'ın yaklaşık 236 eklentisi,
 > PowerToys ile Command Palette'in 122 eklentisi, Listary, DevToys, Alfred, Fluent Search, Ditto, espanso. Kamil'de olanlar ve
-> [bilinçli olarak yapılmayacaklar](TASARIM.md#113-bilinçli-olarak-yapılmayacaklar) elendi. Hiçbiri henüz kararlaştırılmadı.
+> [bilinçli olarak yapılmayacaklar](TASARIM.md#113-bilinçli-olarak-yapılmayacaklar) elendi.
 
-**Ölçüt:** internetsiz çalışır, C++/CMake ve COM portlu günlük işte her gün işe yarar, yazmadan ya da bir iki kelimeyle biter, tek
-exe'yi ve boştaki sıfır yükü bozmaz. Büyüklük: K küçük, O orta.
+**Ölçüt:** internetsiz çalışır, C++/CMake ve kartlarla geçen günde işe yarar, yazmadan ya da bir iki kelimeyle biter, tek exe'yi ve
+boştaki sıfır yükü bozmaz. Büyüklük: K küçük, O orta.
 
-## Önerilenler, sırayla
+## Yapıldı (2026-12-31)
 
-| # | Ne | Kamil'de nasıl olur | Kim kullanıyor | İş |
+USB sürücüler; `kill`, dosyayı kim kullanıyor, `LNK1168` kartı, `port`; `ip` ile IP değiştirme; `path`; `pc`, `com`, `aygıt`; Windows ayar
+sayfaları. Anlatımı: [README](../README.md#bu-bilgisayar-ip-path-kill-pc-com).
+
+Kullanıcı eledi: Bluetooth ve indirilenler (PC internetsiz), kilitle ve uyut (`Win+L` var).
+
+## Sırada, bu sırayla
+
+| # | Ne | Kamil'de nasıl olur | Neden | İş |
 |---|---|---|---|---|
-| 1 | **Takılanı kapat, kilitleyeni bul** | `kapat debugger` programı kapatır. Dosyada `Ctrl+K` → *Kim kullanıyor?*. Build `LNK1168` ile düşünce kartta: *Uygulama.exe açık → Kapat ve yeniden derle*. `port 8080` portu tutanı gösterir | *Kill Process* Raycast'in en çok kurulan eklentisi (yaklaşık 895 bin); Flow'da yerleşik; PowerToys'ta *File Locksmith*. Microsoft `LNK1168` için ayrı bir araç (Handle, Process Explorer) öneriyor | K-O |
-| 2 | **COM port takılınca haber** | Kart: *COM7 takıldı, USB Serial (CP210x)*, düğmeleri *Kopyala* ve *Terminalde aç*. `com` yazınca hangi port hangi cihaz | Yalnız bunun için yazılmış birkaç ayrı araç var (Serial Port Notifier, PopCom, poe_folk). Flow ve Command Palette listelerinde karşılığına rastlamadık | K |
-| 3 | **Windows ayarları ve sistem komutları** | `aygıt yöneticisi`, `bluetooth`, `ses`, `ortam değişkenleri` o sayfayı açar; `kilitle`, `uyut`, `yeniden başlat` (onaylı), geri dönüşümü boşalt | Flow ve PowerToys'ta yerleşik | K |
-| 4 | **Aç / Kaydet penceresinde Kamil** | Bir programda *Aç* ya da *Farklı kaydet* açıkken Kamil'den proje ya da klasör seçince o pencere oraya gider | Listary'nin öne çıkardığı özellik; QuickSwitch (AutoHotkey) ve Flow'un *DirQuickJump*'ı aynı işi yapıyor | O |
-| 5 | **Yeni indirilen ilk satırda** | İndirme bitince Kamil'i aç: *Yeni indirilen: firmware_v2.zip*, `Enter` açar. Kopyalanan yol ve takılan USB ile aynı yer | Raycast *Downloads Manager* 94 bin; Command Palette *Downloads* | K |
-| 6 | **Açık pencereye geç** | `sensor` yazınca açık Visual Studio penceresi de sonuçtur; `Enter` onu öne getirir | PowerToys ve Fluent Search'te var; Flow'da *Window Walker* | O |
-| 7 | **Kopyalanana göre öneri** | JSON kopyalandıysa *biçimlendir*, base64 ise *çöz*, `01 02 FF` ise C dizisi, CRC ve toplam; dosyada SHA-256 | DevToys'un *Smart Detection*'ı; Raycast *Format JSON* 113 bin | O |
-| 8 | **Uyanık tut** | Uzun test ya da flash sürerken bilgisayar uyumaz: *1 saat*, *build bitene kadar*, *kapatana kadar* | Raycast *Coffee* 176 bin; PowerToys *Awake*; Flow *Caffeine* | K |
-| 9 | **Projede metin ara** | Projede `Ctrl+K` → *İçinde ara*; sonuç `dosya:satır`, `Enter` satırı açar. VS Code kuruluysa onun `rg.exe`'siyle | Flow *GrepFlow* | O |
-| 10 | **Koddaki TODO'lar** | Projelerdeki `TODO` / `FIXME` satırları notların yanında bir liste ([Notlar belgesinden](notlar/NOTLAR.md#sonra-eklenebilecekler)) | Bizim fikrimiz | O |
+| 1 | **COM port takılınca kart** | *COM7 takıldı, CP2102N*, düğmesi *Kopyala*. Yeni takılan kart Kamil açılınca ilk satır | Yalnız bunun için yazılmış ayrı araçlar var (PopCom, poe_folk). Kart ve port listesi artık hazır | K |
+| 2 | **COM7'yi kim tutuyor?** | `com` satırında `Ctrl+K` → *Kim kullanıyor?* → kapat. Aynı yol *bu klasörü kim tutuyor?* için de çalışır | *Access denied*'ın ilacı; bugün ayrı araç (Process Explorer) öneriliyor. Yolu belgelenmemiş bir Windows arayüzü, ayrı bir süreçte çalıştırılıp denenmeli | O |
+| 3 | **Kartın IP'sini bul** | `ip tara`: bu ağda yanıt verenler, MAC adresi ve üreticisiyle; `Enter` kopyalar | IP'si bilinmeyen kart için; Angry IP Scanner'ın yaptığı işin küçüğü. Yalnız kendi ağında ve istenince | K-O |
+| 4 | **Aç / Kaydet penceresinde Kamil** | Bir programda *Aç* ya da *Farklı kaydet* açıkken Kamil'den klasör seçince o pencere oraya gider | En çok fare tıklamasını kısaltan iş. Listary'nin öne çıkan özelliği; özel pencere kullanan programlarda çalışmaz | O |
+| 5 | **Projede metin ara** | Projede `Ctrl+K` → *İçinde ara*; sonuç `dosya:satır`, `Enter` satırı açar | Flow *GrepFlow*. VS Code kuruluysa onun `rg.exe`'siyle | O |
+| 6 | **Uyanık tut** | Uzun test ya da flash sürerken bilgisayar uyumaz: *build bitene kadar*, *kapatana kadar* | Raycast *Coffee* 176 bin; PowerToys *Awake* | K |
+| 7 | **Kopyalanan baytlar** | `01 02 FF` kopyalıysa C dizisi, CRC-16/32, toplam; JSON ise biçimlendir | DevToys *Smart Detection*; Raycast *Format JSON* 113 bin | O |
+| 8 | **Koddaki TODO'lar** | Projelerdeki `TODO` / `FIXME` satırları notların yanında bir liste ([Notlar belgesinden](notlar/NOTLAR.md#sonra-eklenebilecekler)) | Bizim fikrimiz | O |
+| 9 | **Açık pencereye geç** | Program adını yazınca açık penceresi de sonuçtur | PowerToys ve Fluent Search'te var. `kill` listesinde *Penceresini öne getir* şimdiden var | K |
 
-**Neden bu sıra:** 1, 2 ve 3 belgelenmiş Windows arayüzleriyle küçük işler ve Kamil'de zaten olan parçalara oturuyor (VS build
-çıktısı, COM port listesi, kartlar). 4 en çok fare tıklamasını kısaltan iş, ama özel pencere kullanan programlarda çalışmaz. 9'da
-`rg.exe`'nin yeri VS Code sürümüne göre değişiyor.
-
-**Sonraya:** *COM7'yi hangi program tutuyor* çok işe yarardı, ama bulduğumuz tek yol belgelenmemiş bir Windows arayüzü ve
-çoğu durumda yönetici izni istiyor. Küçükler: pencereyi üstte tut (PowerToys *Always On Top*), ekrandan renk al
-(Raycast'te ikinci sırada, 726 bin; işin arayüz çizimi değilse az lazım olur).
+**Neden bu sıra:** 1-3 kart ve seri portla çalışanın her gün yaşadığı şeyler ve hiçbiri taranan başlatıcılarda yok. 4 herkese yarar. 5 ve 8
+VS Code'da da yapılabiliyor. Küçükler: pencereyi üstte tut (PowerToys *Always On Top*), ekrandan renk al (Raycast'te ikinci sırada, 726 bin;
+işin arayüz çizimi değilse az lazım olur).
 
 ## Bakıldı, olmasın
 
@@ -48,5 +50,8 @@ exe'yi ve boştaki sıfır yükü bozmaz. Büyüklük: K küçük, O orta.
 - Listary: <https://www.listary.com/>, *Quick Save & Open*: <https://www.listary.com/feature/quick-save-and-open>, QuickSwitch: <https://github.com/gepruts/QuickSwitch>
 - DevToys: <https://devtoys.app/>, Fluent Search: <https://fluentsearch.net/>, Ditto: <https://github.com/sabrogden/Ditto>, espanso: <https://espanso.org/>
 - COM port habercileri: <https://www.tomshardware.com/how-to/detect-com-port-windows-serial-port-notifier>, <https://github.com/avishorp/PopCom>, <https://github.com/lime45/poe_folk>
+- COM portu kim tutuyor: <https://industry.panasonic.com/global/en/products/motor/fa-motor/ac-servo/panaterm-v7/note>, <https://aggsoft.com/serial-port-monitor/com-port-errors.htm>
+- Ağ taraması: <https://github.com/angryip/ipscan>
 - `LNK1168`: <https://learn.microsoft.com/en-us/cpp/error-messages/tool-errors/linker-tools-error-lnk1168>; bir dosyayı kimin tuttuğunu bulmak: <https://devblogs.microsoft.com/oldnewthing/20120217-00/?p=8283>
+- netsh ve ayar sayfaları: <https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-interface>, <https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings>
 - OCR sınırı: <https://learn.microsoft.com/uwp/api/windows.media.ocr>

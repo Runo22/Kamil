@@ -14,9 +14,11 @@
 #include "core/help.h"
 #include "core/hotkey.h"
 #include "core/i18n.h"
+#include "core/log.h"
 #include "core/text.h"
 #include "platform/local_time.h"
 #include "platform/system_theme.h"
+#include "platform/window_focus.h"
 #include "ui/fluent_geometry.h"
 #include "ui/launcher_common.h"
 
@@ -505,6 +507,10 @@ void LauncherWindow::show() {
     render();
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
+    if (const HWND front = GetForegroundWindow(); front != hwnd_) {  // Windows kept another one in front: what is typed would go there
+        force_foreground(hwnd_);
+        log_line(L"[ui] the window did not come to the front of " + window_exe_name(front) + (GetForegroundWindow() == hwnd_ ? L" at once" : L""));
+    }
     SetFocus(hwnd_);
     renderer_.animate_in(style_.animations);
 
