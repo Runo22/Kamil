@@ -3,8 +3,8 @@
 // Compact in-memory index of files and folders under the configured search folders.
 //
 // Items for apps and repos are full `Item` objects, but there can be hundreds of thousands of
-// files, so they live here as small fixed records plus shared string pools (~30 bytes + name
-// per entry). Searching returns entry ids; only the few visible results become Items.
+// files, so they live here as small fixed records plus shared string pools (24 bytes + name, and
+// 60 bytes + path for each folder). Searching returns entry ids; only the few visible results become Items.
 
 #include <atomic>
 #include <cstdint>
@@ -68,7 +68,7 @@ public:
     FileIndex() = default;
     FileIndex(FileIndex&&) = default;
     FileIndex& operator=(FileIndex&&) = default;
-    FileIndex(const FileIndex&) = delete;  // dir_keys_ points into dir_ids_
+    FileIndex(const FileIndex&) = delete;  // tens of megabytes: never by accident
     FileIndex& operator=(const FileIndex&) = delete;
 
     // Walks the roots of a kind level by level, all of them at the same time: when max_entries cuts it short, the
@@ -140,7 +140,7 @@ public:
 
     std::wstring_view name(uint32_t e) const;
     std::wstring_view folded_name(uint32_t e) const;
-    const std::wstring& dir(uint32_t e) const { return dirs_[entries_[e].dir]; }
+    std::wstring_view dir(uint32_t e) const { return dir_path(entries_[e].dir); }
     std::wstring path(uint32_t e) const;
     bool is_dir(uint32_t e) const { return entries_[e].flags & kDir; }
     bool is_script(uint32_t e) const { return entries_[e].flags & kScript; }
@@ -148,20 +148,22 @@ public:
     int bonus(uint32_t e) const { return entries_[e].bonus; }
 
 private:
-    enum : uint8_t { kDir = 1, kScript = 2, kRemoved = 4, kLast = 8 };
+    enum : uint8_t { kDir = 1, kScript = 2, kRemoved = 4, kLast = 8, kPlain = 16 /* not in the cache file */ };
     struct Entry {
         uint32_t name_off;
+        uint32_t folded_off;  // kPlain: the name has no capital letters and is its own folded form
+        uint32_t dir;
         uint16_t name_len;
         uint8_t flags;
         int8_t bonus;
-        uint32_t dir;
         uint64_t mask;
     };
     struct Words;  // the query's words, and which of them each folder has
 
     void add(uint32_t dir, std::wstring_view name, bool is_dir, int bonus, bool last);
+    std::wstring_view fold_name(Entry& e);
     void attach(const Entry& e);
-    uint32_t add_dir(std::wstring path, uint16_t root, bool last, size_t left);
+    uint32_t add_dir(std::wstring_view path, uint16_t root, bool last, size_t left);
     std::optional<uint32_t> find_entry(std::wstring_view path) const;
     std::optional<uint32_t> dir_id(std::wstring_view path) const;
     template <typename F>
@@ -175,20 +177,25 @@ private:
     bool left_out(uint32_t dir, std::wstring_view folded_name) const;  // IndexRoot::skip
     void drop(uint32_t e);                                             // a live entry
 
-    std::wstring names_;   // original names, back to back
-    std::wstring folded_;  // folded names at the same offsets
-    std::vector<std::wstring> dirs_;
+    std::vector<wchar_t> names_;   // original names, back to back
+    std::vector<wchar_t> folded_;  // folded names, of those that differ
     std::vector<Entry> entries_;
     struct Dir {
+        uint32_t text = 0;              // its path in dir_paths_, its key (dir_key) at the same place in dir_keys_
+        uint32_t len = 0, key_len = 0;
+        uint32_t first = 0, count = 0;  // its entries that lie together (a scan adds a folder at a time)
         uint16_t root = 0;
         bool last = false;
-        bool gone = false;                  // removed since the scan
-        uint8_t left = 0;                   // how many levels below it belong to the index
-        uint32_t first = 0, count = 0;      // its entries that lie together (a scan adds a folder at a time)
-        const std::wstring* key = nullptr;  // folded path, owned by dir_ids_
+        bool gone = false;              // removed since the scan
+        uint8_t left = 0;               // how many levels below it belong to the index
     };
-    std::vector<Dir> dir_info_;
-    std::unordered_map<std::wstring, uint32_t> dir_ids_;            // normalized folded dir -> id
+    std::vector<Dir> dirs_;
+    std::vector<wchar_t> dir_paths_, dir_keys_;
+    std::vector<uint32_t> dir_slots_;  // a hash table of the keys: id + 1, 0: free; its size is a power of two
+    std::wstring_view dir_path(uint32_t d) const { return {dir_paths_.data() + dirs_[d].text, dirs_[d].len}; }
+    std::wstring_view key(uint32_t d) const { return {dir_keys_.data() + dirs_[d].text, dirs_[d].key_len}; }
+    size_t slot_of(std::wstring_view key) const;  // where it is, or the free place for it
+    void set_path(Dir& d, std::wstring_view path, std::wstring_view key);
     std::unordered_map<uint32_t, std::vector<uint32_t>> extra_;     // entries of a folder that were added later
     std::vector<IndexRoot> roots_;
     std::vector<std::wstring> exclude_dirs_, last_dirs_;

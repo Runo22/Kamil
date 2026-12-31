@@ -43,7 +43,7 @@ UsbDrive disk_of(const std::wstring& volume, bool talk) {
             wchar_t hex[16];
             swprintf(hex, 16, L"%03lx", c);
             if (talk) print(std::wstring(L"  ") + hex + (c & CM_DEVCAP_REMOVABLE ? L" removable " : L"           ") + (c & CM_DEVCAP_EJECTSUPPORTED ? L"eject " : L"      ") + device_id(at));
-            if (d.id.empty() && (c & (CM_DEVCAP_REMOVABLE | CM_DEVCAP_EJECTSUPPORTED))) d = {device_id(at), disk_name(set, &dev), {volume}, L"", 0, 0};
+            if (d.id.empty() && (c & CM_DEVCAP_REMOVABLE)) d = {device_id(at), disk_name(set, &dev), {volume}, L"", 0, 0};
             DEVINST up = 0;
             if (CM_Get_Parent(&up, at, 0) != CR_SUCCESS) break;
             at = up;
