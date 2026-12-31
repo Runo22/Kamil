@@ -68,20 +68,21 @@ foreach ($v in @(@('old', $old), @('new', $new))) {
   }
 }
 
-# ---- "Safely remove USB drive": a virtual disk stands for the stick
+# ---- "Safely remove USB drive": the runners have no USB, but a temporary disk that can be pulled out as well
 if ('usb' -in $parts) {
   Say '== removing a drive'
   $usb = (Get-ChildItem lab -Recurse -Filter usb_lab.exe | Select-Object -First 1).FullName
-  $stick = 'C:\stick.vhd'
-  $attach = "create vdisk file=$stick maximum=300 type=expandable`nselect vdisk file=$stick`nattach vdisk`ncreate partition primary`nformat fs=fat32 label=YEDEK quick`nassign letter=U"
-  Set-Content "$env:TEMP\d.txt" $attach -Encoding ascii; Say "$((diskpart /s "$env:TEMP\d.txt" | Select-String 'success|error|hata') -join ' | ')"
-  Start-Sleep 2; Say ((& $usb) -join "`n")
-  $hold = Start-Process powershell -ArgumentList '-NoProfile', '-Command', "`$f = [IO.File]::Open('U:\open.txt', 'OpenOrCreate'); Start-Sleep 90" -PassThru -WindowStyle Hidden
-  Start-Sleep 4; Say 'a program has a file open:'; Say ((& $usb 'U:') -join "`n")
-  Stop-Process $hold -Force; Start-Sleep 1
-  $f = [IO.File]::OpenWrite('U:\big.bin'); $b = New-Object byte[] 1048576; foreach ($i in 1..150) { $f.Write($b, 0, $b.Length) }; $f.Close()
-  Say 'nothing open, 150 MB just written:'; Say ((& $usb 'U:') -join "`n")
-  Say 'once more:'; Say ((& $usb 'U:') -join "`n")
+  Say ((& $usb list) -join "`n")
+  Get-Volume | Where-Object DriveLetter | ForEach-Object { Say "$($_.DriveLetter): $($_.FileSystemLabel) $($_.DriveType) $([int]($_.Size / 1GB)) GB" }
+  foreach ($d in 'C:', 'D:') { if (Test-Path "$d\") { Say ((& $usb chain $d) -join "`n") } }
+  if (Test-Path 'D:\') {
+    $hold = Start-Process powershell -ArgumentList '-NoProfile', '-Command', "`$f = [IO.File]::Open('D:\open.txt', 'OpenOrCreate'); Start-Sleep 60" -PassThru -WindowStyle Hidden -WorkingDirectory C:\
+    Start-Sleep 3; Say "a program ($($hold.Id)) has a file open there:"; Say ((& $usb who 'D:') -join "`n")
+    $t = Get-Date; Say ((& $usb eject 'D:') -join "`n"); Start-Sleep 1
+    Get-WinEvent -FilterHashtable @{ LogName = 'System'; StartTime = $t } -ErrorAction SilentlyContinue | Where-Object ProviderName -match 'PnP' | Select-Object -First 6 | ForEach-Object { Say "  event $($_.Id) $($_.TimeCreated.ToString('HH:mm:ss.fff')): $($_.Message -replace '\s+', ' ')"; $last = $_ }
+    if ($last) { Say "  $(($last.ToXml()) -replace '\s+', ' ')" }
+    Stop-Process $hold -Force -ErrorAction SilentlyContinue
+  }
 }
 
 function Mem($label) {
