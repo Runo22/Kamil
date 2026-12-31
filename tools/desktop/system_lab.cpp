@@ -1,6 +1,6 @@
 // Tries what Kamil asks Windows about the computer (src/platform) on a real one. system_lab.exe
 //   net                        the adapters
-//   set <adapter> <address>    gives it an address set by hand, says what came of it, and puts back what was there;
+//   set <adapter> <address> .. gives it one address after the other, says what came of each, and puts back what was there;
 //                              "=10.0.0.5/24 dns=1.1.1.1,8.8.8.8", "=auto": as in ui-state.tsv
 //   path                       the folders of PATH
 //   follow                     a variable is changed meanwhile: does this process take it over?
@@ -65,9 +65,15 @@ int wmain(int argc, wchar_t** argv) {
     } else if (what == L"set") {
         for (const NetAdapter& a : list_net_adapters()) {
             if (a.name != arg) continue;
-            const auto wanted = arg2.starts_with(L"=") ? parse_ip_setup(narrow(arg2.substr(1))) : read_ip_setup(arg2, {a.now, a.set});
-            if (!wanted) return print(L"  not understood"), 1;
-            for (const IpSetup& s : {*wanted, a.set}) {
+            std::vector<IpSetup> steps;
+            for (int i = 3; i < argc; ++i) {
+                const std::wstring text = argv[i];
+                const auto wanted = text.starts_with(L"=") ? parse_ip_setup(narrow(text.substr(1))) : read_ip_setup(text, {a.now, a.set});
+                if (!wanted) return print(L"  not understood"), 1;
+                steps.push_back(*wanted);
+            }
+            steps.push_back(a.set);
+            for (const IpSetup& s : steps) {
                 NetAdapter before = a;
                 for (const NetAdapter& b : list_net_adapters())
                     if (b.id == a.id) before = b;

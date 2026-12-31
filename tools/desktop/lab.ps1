@@ -97,7 +97,14 @@ if ('front' -in $parts) {
     [Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('ip'); Start-Sleep 1; Shot "front-$n"
     foreach ($i in 1..3) { [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 300 }
   }
-  Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+  # a window that is open already, from the list of programs
+  Add-Type -Name Front -Namespace Lab -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr w, out uint pid);'
+  function In-Front { $p = 0; [Lab.Front]::GetWindowThreadProcessId([Lab.Front]::GetForegroundWindow(), [ref]$p) | Out-Null; (Get-Process -Id $p -ErrorAction SilentlyContinue).Name }
+  Start-Process charmap; Start-Sleep 3; $was = In-Front
+  [Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('kill notepad'); Start-Sleep 2; $own = In-Front
+  [Windows.Forms.SendKeys]::SendWait('^k'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('getir'); Start-Sleep 1; Shot 'front-bring'
+  [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2; Shot 'front-brought'; Say "in front: $was, then $own, then $(In-Front)"
+  Get-Process notepad, charmap -ErrorAction SilentlyContinue | Stop-Process -Force
   Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[ui\]' | ForEach-Object { Say "       $($_.Line)" }
 }
 
@@ -113,7 +120,7 @@ if ('system' -in $parts) {
   Ask end 'held file'; Ask end held.exe; Ask end notepad; Start-Sleep 1; Ask ps held; Ask ps notepad
   $nic = Get-NetAdapter -IncludeHidden:$false | Where-Object { $_.Name -match 'nat|Default Switch|Loopback' } | Select-Object -First 1
   if (-not $nic) { try { New-VMSwitch -Name KamilLab -SwitchType Internal -ErrorAction Stop | Out-Null; Start-Sleep 5; $nic = Get-NetAdapter -Name '*KamilLab*' } catch { Say "no adapter to try it on: $_" } }
-  if ($nic) { Ask set $nic.Name '10.9.8.7/16 10.9.0.1'; Ask set $nic.Name '10.9.8.7'; Ask set $nic.Name '=10.9.8.7/24,10.9.9.7/24 gw=10.9.8.1 dns=10.9.8.1,10.9.8.2'; Ask set $nic.Name '=auto dns=10.9.8.1' }
+  if ($nic) { Ask set $nic.Name '10.9.8.7/16 10.9.0.1'; Ask set $nic.Name '10.9.8.7'; Ask set $nic.Name '=10.9.8.7/24,10.9.9.7/24 gw=10.9.8.1 dns=10.9.8.1,10.9.8.2'; Ask set $nic.Name '=10.9.8.7/24 dns=10.9.8.1' '=auto' '=auto dns=10.9.8.1' }
 
   # Kamil itself: the lists, and what each of them does
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes

@@ -20,8 +20,9 @@ HWND find_program_window(std::wstring_view exe_name);
 bool bring_window_here(HWND hwnd, std::wstring* note);
 
 // SetForegroundWindow, and when Windows refuses it (Kamil does not own the last input) once more
-// after a synthetic Alt press, which gives Kamil that right; then in the ways that also work while the
-// Start menu or the search of Windows is in front. Returns what helped, for the log; nullptr: nothing did.
+// after a synthetic Alt press, which gives Kamil that right; for a window of its own then in the ways that
+// also work while the Start menu or the search of Windows is in front. Returns what helped, for the log;
+// nullptr: nothing did.
 const wchar_t* force_foreground(HWND hwnd);
 
 // The exe file name of the program that owns `hwnd`, lower case ("windowsterminal.exe").

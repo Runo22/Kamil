@@ -109,20 +109,25 @@ BOOL CALLBACK check_window(HWND hwnd, LPARAM lp) {
 }  // namespace
 
 const wchar_t* force_foreground(HWND hwnd) {
-    auto there = [hwnd] { return GetForegroundWindow() == hwnd; };
-    if (SetForegroundWindow(hwnd) && there()) return L"at once";
+    // Another program puts its window in front when it gets to it: there only the answer of Windows counts. For a window of
+    // this thread it can be seen at once whether the answer was true.
+    const DWORD own = GetCurrentThreadId();
+    const bool mine = GetWindowThreadProcessId(hwnd, nullptr) == own;
+    auto there = [&] { return GetForegroundWindow() == hwnd; };
+    if (SetForegroundWindow(hwnd) && (!mine || there())) return L"at once";
     INPUT in[2]{};
     in[0].type = in[1].type = INPUT_KEYBOARD;
     in[0].ki.wVk = in[1].ki.wVk = VK_MENU;
     in[1].ki.dwFlags = KEYEVENTF_KEYUP;
     SendInput(2, in, sizeof(INPUT));
-    SetForegroundWindow(hwnd);
+    const bool said = SetForegroundWindow(hwnd) != FALSE;
+    if (!mine) return said ? L"after Alt" : nullptr;
     if (there()) return L"after Alt";
     SwitchToThisWindow(hwnd, TRUE);  // what Alt+Tab does
     if (there()) return L"by switching";
     // As a part of the program in front, which may put another window of its own there. Not of one that hangs: Kamil would too.
     const HWND front = GetForegroundWindow();
-    const DWORD other = front && !IsHungAppWindow(front) ? GetWindowThreadProcessId(front, nullptr) : 0, own = GetCurrentThreadId();
+    const DWORD other = front && !IsHungAppWindow(front) ? GetWindowThreadProcessId(front, nullptr) : 0;
     if (other && other != own && AttachThreadInput(own, other, TRUE)) {
         BringWindowToTop(hwnd);
         SetForegroundWindow(hwnd);
