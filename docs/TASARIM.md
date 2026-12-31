@@ -50,10 +50,11 @@ build/debug planlarını tek kısayoldan (`Alt+Space`) yöneten, sürekli arka p
 | H8 | Öğrenen sıralama | Sık/son seçilenler ve "bu sorguda bunu seçerim" bilgisi üstte |
 | H9 | Build → debug akışı tek adım | `proje → plan → Debug` ≤ 3 tuş; son plan hatırlanır |
 
-**H4, ölçülen** (2026-12-31, ekran kartsız Windows Server 2022 ve 2025; Görev Yöneticisi'nin *Bellek* sütunu): notsuz 13 MB,
-masaüstü widget'ıyla 15 MB, arama penceresi bir kez açıldıktan sonra 24 MB. Dosya indeksi buna dosya başına yaklaşık 100 bayt ekler:
-100 bin dosyada 10 MB, sınır olan 300 bin dosyada (`search.max_files`) 29 MB. Hedef yaklaşık 150 bin dosyaya kadar tutar; ekran kartı sürücüsünün her program
-için ayırdığı yer ayrıca eklenir. Bir bilgisayardaki dağılım *Kamil: Tanılama* raporunun **Memory** satırlarındadır.
+**H4, ölçülen** (2026-12-31, ekran kartsız Windows Server 2022 ve 2025; Görev Yöneticisi'nin *Bellek* sütunu): notsuz 12 MB,
+masaüstü widget'ıyla 15 MB, arama penceresi bir kez açıldıktan sonra 24 MB. Dosya indeksi buna, adların uzunluğuna göre, dosya
+başına 100-135 bayt ekler: 100 bin dosyada 10-13 MB, sınır olan 300 bin dosyada (`search.max_files`) 29-39 MB. Hedef yaklaşık
+120 bin dosyaya kadar tutar; ekran kartı sürücüsünün her program için ayırdığı yer ayrıca eklenir. Bir bilgisayardaki dağılım
+*Kamil: Tanılama* raporunun **Memory** satırlarındadır.
 
 **Hedef dışı:** müzik kontrolü, web araması/çevrimiçi servisler, bulut senkronu, telemetri, otomatik güncelleme.
 
