@@ -507,8 +507,8 @@ void LauncherWindow::show() {
     render();
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
-    SetFocus(hwnd_);
     take_keyboard();
+    SetFocus(hwnd_);  // without it the keys of a window in front come as Alt+key
     renderer_.animate_in(style_.animations);
 
     GetCursorPos(&last_mouse_);
