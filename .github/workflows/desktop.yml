@@ -1,0 +1,55 @@
+# Tries Kamil on real Windows desktops: Windows 10's shell (Server 2022), Windows 11 24H2's (Server 2025, 11 on ARM).
+name: desktop
+
+on:
+  push:
+    paths: ['tools/desktop/**', '.github/workflows/desktop.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  make:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - run: cl /nologo /std:c++20 /EHsc /O1 /MT /W3 /utf-8 tools\desktop\desktop_lab.cpp /Fe:desktop_lab.exe
+      - name: Kamil of the last build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 52358928047 -n Kamil-x64-release -D kamil
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab
+          path: |
+            desktop_lab.exe
+            kamil/Kamil.exe
+
+  desktop:
+    needs: make
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lab
+          path: lab
+      - name: Look at the desktop
+        shell: pwsh
+        continue-on-error: true
+        run: tools/desktop/lab.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}
+          path: out
