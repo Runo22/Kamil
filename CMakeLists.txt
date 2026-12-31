@@ -90,6 +90,7 @@ if(WIN32)
         src/app/app.cpp
         src/app/app_files.cpp
         src/app/app_preview.cpp
+        src/app/app_usb.cpp
         src/app/app_git.cpp
         src/app/app_projects.cpp
         src/app/app_spell.cpp
@@ -119,6 +120,7 @@ if(WIN32)
         src/platform/system_theme.cpp
         src/platform/tools.cpp
         src/platform/tree_watcher.cpp
+        src/platform/usb_drives.cpp
         src/platform/tray.cpp
         src/platform/vs_bridge.cpp
         src/platform/window_focus.cpp

@@ -68,6 +68,22 @@ foreach ($v in @(@('old', $old), @('new', $new))) {
   }
 }
 
+# ---- "Safely remove USB drive": a virtual disk stands for the stick
+if ('usb' -in $parts) {
+  Say '== removing a drive'
+  $usb = (Get-ChildItem lab -Recurse -Filter usb_lab.exe | Select-Object -First 1).FullName
+  $stick = 'C:\stick.vhd'
+  $attach = "create vdisk file=$stick maximum=300 type=expandable`nselect vdisk file=$stick`nattach vdisk`ncreate partition primary`nformat fs=fat32 label=YEDEK quick`nassign letter=U"
+  Set-Content "$env:TEMP\d.txt" $attach -Encoding ascii; Say "$((diskpart /s "$env:TEMP\d.txt" | Select-String 'success|error|hata') -join ' | ')"
+  Start-Sleep 2; Say ((& $usb) -join "`n")
+  $hold = Start-Process powershell -ArgumentList '-NoProfile', '-Command', "`$f = [IO.File]::Open('U:\open.txt', 'OpenOrCreate'); Start-Sleep 90" -PassThru -WindowStyle Hidden
+  Start-Sleep 4; Say 'a program has a file open:'; Say ((& $usb 'U:') -join "`n")
+  Stop-Process $hold -Force; Start-Sleep 1
+  $f = [IO.File]::OpenWrite('U:\big.bin'); $b = New-Object byte[] 1048576; foreach ($i in 1..150) { $f.Write($b, 0, $b.Length) }; $f.Close()
+  Say 'nothing open, 150 MB just written:'; Say ((& $usb 'U:') -join "`n")
+  Say 'once more:'; Say ((& $usb 'U:') -join "`n")
+}
+
 function Mem($label) {
   $p = Get-Process Kamil -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $p) { Say "$label : Kamil is not running"; return }

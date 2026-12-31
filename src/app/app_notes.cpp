@@ -830,6 +830,7 @@ void App::remind(const Note& note) {
     if (late > 1) card.text += late < 60 ? fmt(loc(L", {} minutes ago", L", {} dakika önceydi"), std::to_wstring(late)) : L", " + date_label(note.due, true, now);
     if (!note.tag.empty()) card.text += L"  ·  " + note.tag;
     card.seconds = 180;
+    card.wait_for_user = true;  // it may come due at lunch, or while the computer wakes up by itself at night
     card.buttons.push_back({loc(L"Done", L"Bitti"), [this, id = note.id] {
                                 const Note* n = notes_.find(id);
                                 if (n && n->state != NoteState::Done) finish_note(id);

@@ -32,6 +32,7 @@ struct ToastSpec {
     };
     std::vector<Button> buttons;  // the first one is the primary one
     int seconds = 0;              // how long it stays; 0: by level (5, 7 or 10)
+    bool wait_for_user = false;   // only the time somebody is at the computer counts
 };
 
 class Toasts {
@@ -55,7 +56,7 @@ private:
         float height = 60.f, text_h = 0.f, code_h = 0.f;
         std::vector<float> button_w;
         int left_ms = 5000;
-        bool hover = false;
+        bool hover = false, nobody = false;  // nobody: is at the computer (wait_for_user)
         int hot = -2;  // hit under the mouse: -2 none, -1 close, n button
         std::vector<Hit> hits;
         // Motion: the window slides from `from` to `to` and fades from a_from to a_to.

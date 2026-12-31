@@ -36,6 +36,7 @@ enum : UINT {
     WM_KAMIL_PROGRAMS_READY = WM_APP + 21, // lParam: std::vector<Item>*, the programs of PATH (ownership transferred)
     WM_KAMIL_DISK_HITS = WM_APP + 22,     // lParam: DiskBatch* (ownership transferred)
     WM_KAMIL_NOTES = WM_APP + 23,         // lParam: NotesIo*, notes.md was read or written (ownership transferred)
+    WM_KAMIL_USB = WM_APP + 24,           // lParam: UsbNews*, the USB drives, or how removing one went (ownership transferred)
 };
 
 inline constexpr wchar_t kAppWindowClass[] = L"Kamil.AppWindow";

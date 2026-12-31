@@ -41,6 +41,7 @@ inline constexpr wchar_t kGlyphNoDate = 0xE8BF;
 inline constexpr wchar_t kGlyphTag = 0xE8EC;
 inline constexpr wchar_t kGlyphDelete = 0xE74D;
 inline constexpr wchar_t kGlyphAdd = 0xE710;
+inline constexpr wchar_t kGlyphUsb = 0xE88E;
 inline constexpr wchar_t kGlyphBranch = 0x2387;    // ⎇ (Segoe UI Symbol)
 inline constexpr wchar_t kGlyphTarget = 0x25CE;    // ◎ (Segoe UI Symbol)
 inline constexpr wchar_t kGlyphSerial = 0x21C4;    // ⇄ (Segoe UI Symbol)

@@ -15,7 +15,7 @@ namespace {
 
 constexpr wchar_t kToastClass[] = L"Kamil.Toast";
 constexpr UINT_PTR kTimerLife = 1;
-constexpr UINT kTickMs = 200;
+constexpr UINT kTickMs = 200, kNobodyTickMs = 2000, kNobodyAfterMs = 30'000;
 constexpr UINT_PTR kTimerMotion = 2;
 constexpr UINT kFrameMs = 10;  // rounded up to the system timer (~15 ms)
 // Motion, in ms: a new card slides in 24 DIP from the right, a closing one fades out and drifts
@@ -29,6 +29,11 @@ double now_ms() {
 }
 double ease_out(double t) { return 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t); }
 constexpr size_t kMaxCards = 4;
+
+bool somebody_here() {
+    LASTINPUTINFO last{sizeof(last), 0};
+    return !GetLastInputInfo(&last) || GetTickCount() - last.dwTime < kNobodyAfterMs;
+}
 
 // ARSS (the Gitea feed notifier) keeps its card at the same corner until it is read. The cards
 // stack above it instead of under it; the property on each card tells ARSS that it does not have
@@ -475,7 +480,11 @@ LRESULT Toasts::handle(Card& c, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == kTimerLife) {
                 // The ARSS card came, moved or went: make room or take the room back.
                 if (!same_rects(arss_cards(), arss_)) restack();
-                if (!c.hover) {
+                if (c.spec.wait_for_user && c.nobody == somebody_here()) {
+                    c.nobody = !c.nobody;
+                    SetTimer(c.hwnd, kTimerLife, c.nobody ? kNobodyTickMs : kTickMs, nullptr);
+                }
+                if (!c.hover && !c.nobody) {
                     c.left_ms -= static_cast<int>(kTickMs);
                     if (c.left_ms <= 0) {
                         close(&c);  // destroys the window: nothing after this

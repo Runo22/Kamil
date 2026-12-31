@@ -74,8 +74,9 @@ private:
     int max_width(const RECT& work, float dpi) const;
     void arrange();          // shows, sizes and places the window
     void order();            // behind everything, or on top
-    void look_soon();        // something moved: check_desktop() now and a few times more
+    void look_soon();        // something moved: check_desktop() a few times from now on
     void check_desktop();    // Win+D
+    void follow_order(bool on);
     Part part_at(float x, float y, int* row) const;
     static bool moves(Part p) { return p == Part::Head || p >= Part::Left; }  // moves or resizes the window
     void drag_step();
@@ -88,7 +89,9 @@ private:
     HINSTANCE instance_ = nullptr;
     HWND hwnd_ = nullptr;
     HWND base_ = nullptr;  // never shown, at the bottom: the desktop is above it only while Win+D lifts it
-    HWINEVENTHOOK hook_ = nullptr;
+    HWINEVENTHOOK hook_ = nullptr;        // another window comes to the front, or one is minimized
+    HWINEVENTHOOK order_hook_ = nullptr;  // the order of the windows changes; only while the desktop is in front
+    ULONGLONG raised_at_ = 0;             // over the desktop that was lifted once more
     Callbacks cb_;
     Place place_ = Place::Off;
     WidgetSpot spot_;

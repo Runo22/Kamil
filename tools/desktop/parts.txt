@@ -1,1 +1,1 @@
-focus
+focus win-d usb

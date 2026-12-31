@@ -88,6 +88,8 @@ constexpr BuiltinCommand kCommands[] = {
      L"Report: version, folders, index, search speed, Visual Studio, crash dumps", L"Rapor: sürüm, klasörler, indeks, arama hızı, Visual Studio, çökme dökümleri"},
     {L"log", L"Kamil: Open log", L"Kamil: Günlüğü aç", L"kamil.log: what Kamil did, especially with Visual Studio",
      L"kamil.log: Kamil'in yaptıkları, özellikle Visual Studio ile"},
+    {L"usb", L"Safely remove USB drive", L"USB'yi güvenle çıkar", L"Removes the only one at once; asks when there are several",
+     L"Takılı tek USB'yi hemen çıkarır; birden fazlaysa sorar"},
     {L"spell", L"Spell check", L"Yazım denetimi", L"Checks the copied text (English + Turkish)", L"Panodaki metni denetler (English + Türkçe)"},
     {L"help", L"Kamil: Help", L"Kamil: Yardım", L"A short page per feature, with settings.yaml examples to copy",
      L"Her özellik için kısa bir sayfa, kopyalanacak settings.yaml örnekleriyle"},
@@ -325,8 +327,11 @@ bool App::create_window() {
     // A hidden top-level window (not message-only) so that it receives TaskbarCreated and
     // WM_SETTINGCHANGE broadcasts.
     hwnd_ = CreateWindowExW(0, kAppWindowClass, L"Kamil", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr, instance_, this);
-    if (hwnd_) AddClipboardFormatListener(hwnd_);  // WM_CLIPBOARDUPDATE: when a path was copied
-    return hwnd_ != nullptr;
+    if (!hwnd_) return false;
+    AddClipboardFormatListener(hwnd_);  // WM_CLIPBOARDUPDATE: when a path was copied
+    // A laptop with "modern standby" says only to those who ask that it has woken up.
+    resume_notice_ = RegisterSuspendResumeNotification(hwnd_, DEVICE_NOTIFY_WINDOW_HANDLE);
+    return true;
 }
 
 LRESULT CALLBACK App::wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -750,6 +755,10 @@ void App::rebuild_items() {
             it.keywords += L" tasks todo reminder yapılacaklar görev iş hatırlatma";
             it.glyph = kGlyphNotes;
         }
+        if (it.target == L"usb") {
+            it.keywords += L" usb çıkar kaldır sök eject unplug flash bellek disk stick";
+            it.glyph = kGlyphUsb;
+        }
         if (it.target == L"spell") {
             it.keywords += L" yazim imla spelling typo";
             it.glyph = kGlyphSpell;
@@ -1025,6 +1034,10 @@ void App::on_activate(const Item& item, LaunchMode mode) {
             open_settings();
             return;
         }
+        if (item.target == L"usb") {  // may ask which one
+            remove_usb();
+            return;
+        }
         if (item.target == L"notes") {
             launcher_.show_notes(NoteTab::Tasks);
             return;
@@ -1150,6 +1163,8 @@ void App::run_command(const std::wstring& id) {
         open_settings();
     } else if (id == L"notes") {
         launcher_.show_notes(NoteTab::Tasks);
+    } else if (id == L"usb") {
+        remove_usb();
     } else if (id == L"jobs") {
         show_jobs();
     } else if (id == L"console") {
@@ -1404,6 +1419,7 @@ void App::run_action(const Item& parent, const std::wstring& action) {
         return;
     }
     if (run_note_action(parent, action)) return;
+    if (run_usb_action(action)) return;
     if (parent.kind == ItemKind::Conversion) {  // Ctrl+K on the card: copy one of the equivalents
         if (action.rfind(L"copy-value:", 0) == 0) copy_to_clipboard(hwnd_, action.substr(11));
         launcher_.hide();
@@ -1600,7 +1616,7 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
     const FooterHint more{L"Ctrl+K", loc(L"Actions", L"Eylemler"), Do::Actions};
     if (parent) {
         f.left = with_job(parent->kind == ItemKind::Repo ? parent->title + L"     " + repo_line(*parent) : parent->title);
-        f.hints = {{L"Enter", parent->target == L"jobs" ? loc(L"Cancel job", L"İşi iptal et") : loc(L"Select", L"Seç"), Do::Activate},
+        f.hints = {{L"Enter", parent->target == L"jobs" ? loc(L"Cancel job", L"İşi iptal et") : parent->target == L"usb" ? loc(L"Remove", L"Çıkar") : loc(L"Select", L"Seç"), Do::Activate},
                    {L"Esc", loc(L"Back", L"Geri"), Do::Back}};
         return f;
     }
@@ -1898,6 +1914,9 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KAMIL_FILE_CHANGED:
             SetTimer(hwnd_, wp == 1 ? kTimerReadNotes : kTimerReloadSettings, 200, nullptr);  // editors write in several steps
             return 0;
+        case WM_KAMIL_USB:
+            on_usb(std::unique_ptr<UsbNews>(reinterpret_cast<UsbNews*>(lp)));
+            return 0;
         case WM_KAMIL_NOTES:
             on_notes_io(std::unique_ptr<NotesIo>(reinterpret_cast<NotesIo*>(lp)));
             return 0;
@@ -1934,6 +1953,8 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 read_notes();
             } else if (wp == kTimerNotes) {
                 notes_tick();
+            } else if (wp == kTimerUsbSlow) {
+                on_usb_slow();
             } else if (wp == kTimerNotesHold) {  // a finished task leaves its place
                 KillTimer(hwnd_, kTimerNotesHold);
                 notes_changed();
@@ -1989,7 +2010,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             notes_tick();
             return 0;
         case WM_POWERBROADCAST:
-            if (wp == PBT_APMRESUMEAUTOMATIC) notes_tick();  // what came due while the computer slept
+            if (wp == PBT_APMRESUMEAUTOMATIC || wp == PBT_APMRESUMESUSPEND) notes_tick();  // what came due while the computer slept
             return TRUE;
         case WM_ENDSESSION:
             if (wp) flush_notes();
@@ -2016,6 +2037,8 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_DESTROY:
             RemoveClipboardFormatListener(hwnd_);
+            if (resume_notice_) UnregisterSuspendResumeNotification(resume_notice_);
+            resume_notice_ = nullptr;
             PostQuitMessage(0);
             return 0;
         default:

@@ -39,6 +39,7 @@
 #include "platform/shell.h"
 #include "platform/spell_checker.h"
 #include "platform/tray.h"
+#include "platform/usb_drives.h"
 #include "platform/vs_bridge.h"
 #include "ui/spell_window.h"
 #include "ui/toast_window.h"
@@ -119,6 +120,11 @@ struct NotesIo {  // WM_KAMIL_NOTES: notes.md was read or written
     std::string text;     // Read, Changed: what the file says
     std::string unsaved;  // the first read: notes that could not be written before Kamil closed the last time
     std::wstring error;
+};
+
+struct UsbNews {  // WM_KAMIL_USB
+    std::vector<UsbDrive> drives;       // those that are plugged in, or the one that was to be removed
+    std::optional<EjectResult> result;  // how that went
 };
 
 // Whether a remote computer answers (platform/net_probe.h), asked off the UI thread.
@@ -460,6 +466,18 @@ private:
     std::wstring job_status() const;
     std::wstring job_title(const Job& job) const;
     void show_jobs();
+
+    // "Safely remove USB drive" (app_usb.cpp)
+    void remove_usb();                            // the only one at once, else it asks which
+    void on_usb(std::unique_ptr<UsbNews> news);
+    void on_usb_slow();                           // kTimerUsbSlow: tells what is waited for
+    void ask_which_usb();
+    void eject_usb(std::vector<UsbDrive> drives);
+    bool run_usb_action(const std::wstring& action);
+    std::vector<UsbDrive> usb_drives_;            // that were offered
+    bool usb_looking_ = false, usb_asked_here_ = false;  // for the drives; the command was picked in the launcher
+    size_t usb_left_ = 0;                         // being removed now
+    bool usb_watches_off_ = false;                // Kamil let go of folders there: they are watched again afterwards
     void cancel_job(uint64_t id);
     std::vector<Item> job_actions(const std::wstring& root) const;
     bool run_job_action(const Item& parent, const std::wstring& action);
@@ -480,6 +498,7 @@ private:
 
     HINSTANCE instance_ = nullptr;
     HWND hwnd_ = nullptr;
+    HPOWERNOTIFY resume_notice_ = nullptr;
     HICON icon_ = nullptr;           // window icons
     HICON tray_icons_[2] = {};       // tray: [0] dark taskbar (IDI_KAMIL), [1] light taskbar (IDI_KAMIL_LIGHT)
     HICON tray_icon() const;
@@ -557,7 +576,7 @@ private:
     size_t index_watches_ = 0;                        // different ones, each with its own watch
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
     enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9,
-                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12, kTimerNotes = 13 };
+                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12, kTimerNotes = 13, kTimerUsbSlow = 14 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics
     size_t query_next_ = 0;
     std::atomic<ULONGLONG> warm_ms_{0};  // written by the warm thread

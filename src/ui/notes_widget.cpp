@@ -73,6 +73,15 @@ HWND desktop_host() {
     return nullptr;
 }
 
+// The desktop, the taskbar or nothing at all has the keyboard, no program.
+bool desktop_in_front() {
+    const HWND front = GetForegroundWindow(), shell = GetShellWindow();
+    DWORD of_front = 0, of_shell = 0;
+    if (front) GetWindowThreadProcessId(front, &of_front);
+    if (shell) GetWindowThreadProcessId(shell, &of_shell);
+    return !front || (of_shell && of_front == of_shell);
+}
+
 ComPtr<IDWriteTextLayout> layout_of(IDWriteFactory* dw, const std::wstring& text, IDWriteTextFormat* format, float max_w) {
     ComPtr<IDWriteTextLayout> tl;
     if (dw && format) dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, std::max(1.f, max_w), 100.f, &tl);
@@ -121,6 +130,7 @@ void NotesWidget::destroy() {
     if (g_widget == this) g_widget = nullptr;
     if (hook_) UnhookWinEvent(hook_);
     hook_ = nullptr;
+    follow_order(false);
     if (base_) DestroyWindow(base_);
     base_ = nullptr;
     if (hwnd_) {
@@ -193,8 +203,10 @@ void NotesWidget::set_place(Place place) {
         SetWindowPos(base_, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
     KillTimer(hwnd_, kTimerLifted);
+    if (place_ != Place::Desktop) follow_order(false);
     order();
     arrange();
+    if (place_ != Place::Off) look_soon();  // what is in front already
 }
 
 void NotesWidget::set_look(bool dark, uint32_t accent_rgb, int font_size, bool animations) {
@@ -252,9 +264,27 @@ void NotesWidget::order() {
     }
 }
 
-void CALLBACK NotesWidget::on_event(HWINEVENTHOOK, DWORD event, HWND, LONG, LONG, DWORD, DWORD) {
-    if (event != EVENT_SYSTEM_FOREGROUND && event != EVENT_SYSTEM_MINIMIZESTART && event != EVENT_SYSTEM_MINIMIZEEND) return;
-    if (g_widget && g_widget->hwnd_) g_widget->look_soon();
+void CALLBACK NotesWidget::on_event(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG, DWORD, DWORD) {
+    NotesWidget* w = g_widget;
+    if (!w || !w->hwnd_) return;
+    if (event == EVENT_OBJECT_REORDER) {
+        if (hwnd == GetDesktopWindow()) w->check_desktop();
+    } else if (event == EVENT_SYSTEM_FOREGROUND || event == EVENT_SYSTEM_MINIMIZESTART || event == EVENT_SYSTEM_MINIMIZEEND) {
+        if (w->place_ == Place::Desktop) w->check_desktop();  // often it is lifted by now: the sooner the less it blinks
+        w->look_soon();
+    }
+}
+
+// With the desktop in front already, Win+D neither brings a window there nor minimizes one: Windows 11 only says that the
+// order of the windows changed. It says so for each menu and each hint too, so it is asked for no longer than needed.
+void NotesWidget::follow_order(bool on) {
+    if (on == (order_hook_ != nullptr)) return;
+    if (on) {
+        order_hook_ = SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, nullptr, &NotesWidget::on_event, 0, 0, WINEVENT_OUTOFCONTEXT);
+    } else {
+        UnhookWinEvent(order_hook_);
+        order_hook_ = nullptr;
+    }
 }
 
 void NotesWidget::look_soon() {
@@ -273,6 +303,7 @@ void NotesWidget::check_desktop() {
         return;
     }
     if (place_ != Place::Desktop || !base_ || dragging_) return;
+    follow_order(desktop_in_front());
     // Newer builds of Windows 11 minimize even a window that has no button for it.
     if (IsIconic(hwnd_)) {
         log_line("[notes] widget: it was minimized, shown again");
@@ -284,7 +315,11 @@ void NotesWidget::check_desktop() {
     const HWND host = desktop_host();
     const bool lifted = host && IsWindowVisible(host) && FindWindowExW(nullptr, host, kBaseClass, nullptr) != nullptr;
     if (lifted == lifted_) {
-        if (lifted && FindWindowExW(nullptr, host, kWidgetClass, nullptr)) order();  // lifted once more, over the widget
+        // Lifted once more, over the widget. Not again and again, should it not get above it: order() itself is an event.
+        if (const ULONGLONG now = GetTickCount64(); lifted && now - raised_at_ > 250 && FindWindowExW(nullptr, host, kWidgetClass, nullptr)) {
+            raised_at_ = now;
+            order();
+        }
         return;
     }
     lifted_ = lifted;
