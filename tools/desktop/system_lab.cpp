@@ -1,0 +1,131 @@
+// Tries what Kamil asks Windows about the computer (src/platform) on a real one. system_lab.exe
+//   net                        the adapters
+//   set <adapter> <address>    gives it an address set by hand, says what came of it, and puts back what was there
+//   path                       the folders of PATH
+//   follow                     a variable is changed meanwhile: does this process take it over?
+//   ps [text]                  the programs that run
+//   who <file>                 who has it open
+//   end <text> [force]         closes the first one found
+//   pc | devices | ports
+#include "platform/win.h"
+
+#include <cstdio>
+
+#include "core/i18n.h"
+#include "core/text.h"
+#include "platform/com_ports.h"
+#include "platform/devices.h"
+#include "platform/environment.h"
+#include "platform/net_adapters.h"
+#include "platform/pc_info.h"
+#include "platform/processes.h"
+
+using namespace kamil;
+
+namespace {
+
+void print(const std::wstring& s) {
+    const std::string b = narrow(s);
+    printf("%s\n", b.c_str());
+    fflush(stdout);
+}
+
+std::wstring setup(const IpSetup& s) { return widen(ip_setup_text(s)); }
+
+void net() {
+    for (const NetAdapter& a : list_net_adapters())
+        print(L"  " + a.name + L" [" + a.device + L"] index " + std::to_wstring(a.index) + (a.hardware ? L", hardware" : L", virtual") + (a.wifi ? L", wifi" : L"") +
+              (a.connected ? L", connected, " + std::to_wstring(a.speed / 1'000'000) + L" Mb/s" : L", not connected") + L"\n      set: " + setup(a.set) + L"\n      now: " + setup(a.now));
+}
+
+void row(const RunningProgram& r) {
+    std::wstring ports;
+    for (const uint16_t p : r.ports) ports += L" " + std::to_wstring(p);
+    print(L"  " + r.title + L" x" + std::to_wstring(r.processes.size()) + L"  " + std::to_wstring(r.memory >> 20) + L" MB" + (r.front >= 0 ? L"  window \"" + r.window + L"\"" : L"") +
+          (r.main().arguments.empty() ? L"" : L"  arguments: " + r.main().arguments.substr(0, 60)) + (ports.empty() ? L"" : L"  ports" + ports) + (r.denied ? L"  [admin]" : L"") +
+          (r.hung ? L"  [hung]" : L""));
+}
+
+}  // namespace
+
+int wmain(int argc, wchar_t** argv) {
+    const std::wstring what = argc > 1 ? argv[1] : L"";
+    const std::wstring arg = argc > 2 ? argv[2] : L"", arg2 = argc > 3 ? argv[3] : L"";
+    LARGE_INTEGER from, to, freq;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&from);
+    auto ms = [&] {
+        QueryPerformanceCounter(&to);
+        return std::to_wstring((to.QuadPart - from.QuadPart) * 1000 / freq.QuadPart) + L" ms";
+    };
+    if (what == L"net") {
+        net();
+        print(L"  " + ms());
+    } else if (what == L"set") {
+        for (const NetAdapter& a : list_net_adapters()) {
+            if (a.name != arg) continue;
+            const auto wanted = read_ip_setup(arg2, {a.now, a.set});
+            if (!wanted) return print(L"  not understood"), 1;
+            for (const IpSetup& s : {*wanted, a.set}) {
+                NetAdapter before = a;
+                for (const NetAdapter& b : list_net_adapters())
+                    if (b.id == a.id) before = b;
+                for (const auto& c : netsh_commands(a.index, before.set, s)) print(L"  netsh " + c);
+                std::wstring error;
+                const NetChange r = change_ip_setup(before, s, &error);
+                print(std::wstring(L"  -> ") + (r == NetChange::Done ? L"done" : r == NetChange::Cancelled ? L"cancelled" : L"failed ") + error + L"  " + ms());
+                Sleep(2500);
+                net();
+            }
+        }
+    } else if (what == L"path") {
+        for (const PathFolder& f : read_path_folders()) print((f.user ? L"  user    " : L"  system  ") + f.folder + (f.exists ? L"" : L"   MISSING") + (f.entry != f.folder ? L"   (" + f.entry + L")" : L""));
+        print(L"  " + ms());
+    } else if (what == L"follow") {
+        follow_environment();
+        const std::wstring before = read_user_path(), with = path_with(before, L"C:\\KamilLab\\bin");
+        const std::wstring error = write_user_path(before, with);
+        follow_environment();
+        std::wstring now(32768, L'\0');
+        now.resize(GetEnvironmentVariableW(L"PATH", now.data(), 32768));
+        print(L"  written: " + (error.empty() ? std::wstring(L"yes") : error) + L", this process has it: " + (now.find(L"C:\\KamilLab\\bin") != std::wstring::npos ? L"yes" : L"NO"));
+        write_user_path(with, before);
+        follow_environment();
+        now.assign(32768, L'\0');
+        now.resize(GetEnvironmentVariableW(L"PATH", now.data(), 32768));
+        print(std::wstring(L"  put back: ") + (read_user_path() == before ? L"yes" : L"NO") + L", gone here: " + (now.find(L"C:\\KamilLab\\bin") == std::wstring::npos ? L"yes" : L"NO") + L"  " + ms());
+    } else if (what == L"ps" || what == L"end") {
+        const auto processes = list_processes();
+        const std::wstring took = ms();
+        const auto all = running_programs(processes);
+        const auto found = find_programs(all, arg);
+        print(L"  " + std::to_wstring(processes.size()) + L" processes, " + std::to_wstring(all.size()) + L" programs, " + std::to_wstring(found.size()) + L" found, " + took);
+        for (size_t i = 0; i < found.size() && i < 25; ++i) row(all[found[i].program]);
+        if (what == L"end" && !found.empty()) {
+            QueryPerformanceCounter(&from);
+            const EndResult r = end_processes(all[found.front().program].processes, arg2 == L"force", 3000);
+            print(std::wstring(L"  -> ") + (r == EndResult::Ended ? L"ended" : r == EndResult::StillThere ? L"still there" : L"denied") + L"  " + ms());
+        }
+    } else if (what == L"who") {
+        const auto users = who_uses({arg});
+        print(L"  " + std::to_wstring(users.size()) + L" use " + arg + L"  " + ms());
+        for (const auto& r : running_programs(users)) row(r);
+    } else if (what == L"pc") {
+        for (const PcFact& f : pc_facts()) print(L"  " + f.text + L"   [" + f.more + L"]" + (f.low ? L"  LOW" : L""));
+        print(L"  " + ms());
+    } else if (what == L"devices") {
+        for (const Device& d : list_devices()) {
+            std::wstring s = L"  " + d.name + L"  " + d.usb_id;
+            for (const auto& p : d.ports) s += L"  " + p;
+            if (d.problem) s += L"  problem " + std::to_wstring(d.problem) + L" " + device_problem_text(d.problem);
+            if (d.input) s += L"  [input]";
+            for (const auto& p : d.parts) s += L"\n      " + p;
+            print(s);
+        }
+        print(L"  " + ms());
+    } else if (what == L"ports") {
+        for (const ComPort& p : list_com_ports()) print(L"  " + p.port + L"  " + p.friendly_name + L"  " + p.hwid + L"  " + p.id);
+        print(L"  " + ms());
+    }
+    return 0;
+}

@@ -85,6 +85,21 @@ if ('usb' -in $parts) {
   Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[usb\]' | ForEach-Object { Say "       $($_.Line)" }
 }
 
+# ---- what Kamil asks Windows about this computer, and what it changes (system_lab.cpp)
+if ('system' -in $parts) {
+  Say '== system'
+  $sys = (Get-ChildItem lab -Recurse -Filter system_lab.exe | Select-Object -First 1).FullName
+  function Ask { Say "-- $args"; Say ((& $sys @args 2>&1) -join "`n") }
+  Ask net; Ask path; Ask follow; Ask pc; Ask devices; Ask ports; Ask ps
+  Start-Process notepad; $hold = Start-Process powershell -ArgumentList '-NoProfile', '-Command', "`$f = [IO.File]::Open('C:\held file.txt', 'OpenOrCreate'); Start-Sleep 90" -PassThru -WindowStyle Hidden -WorkingDirectory C:\
+  Copy-Item C:\Windows\System32\ping.exe C:\held.exe; Start-Process C:\held.exe -ArgumentList '-n 90 127.0.0.1' -WindowStyle Hidden; Start-Sleep 4
+  Ask who 'C:\held file.txt'; Ask who C:\held.exe; Ask who C:\Windows\notepad.exe
+  Ask end 'held file'; Ask end held.exe; Ask end notepad; Start-Sleep 1; Ask ps held; Ask ps notepad
+  $nic = Get-NetAdapter -IncludeHidden:$false | Where-Object { $_.Name -match 'nat|Default Switch|Loopback' } | Select-Object -First 1
+  if (-not $nic) { try { New-VMSwitch -Name KamilLab -SwitchType Internal -ErrorAction Stop | Out-Null; Start-Sleep 5; $nic = Get-NetAdapter -Name '*KamilLab*' } catch { Say "no adapter to try it on: $_" } }
+  if ($nic) { Ask set $nic.Name '10.9.8.7/16 10.9.0.1'; Ask set $nic.Name '10.9.8.7' }
+}
+
 function Mem($label) {
   $p = Get-Process Kamil -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $p) { Say "$label : Kamil is not running"; return }

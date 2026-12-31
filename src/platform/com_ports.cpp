@@ -61,6 +61,8 @@ std::vector<ComPort> list_com_ports() {
             port.friendly_name = device_property(set, &dev, SPDRP_FRIENDLYNAME);
             port.manufacturer = device_property(set, &dev, SPDRP_MFG);
             port.hwid = usb_id(device_property(set, &dev, SPDRP_HARDWAREID));
+            wchar_t id[256] = {};
+            if (SetupDiGetDeviceInstanceIdW(set, &dev, id, 256, nullptr)) port.id = id;
             ports.push_back(std::move(port));
         }
         SetupDiDestroyDeviceInfoList(set);
@@ -78,7 +80,7 @@ std::vector<ComPort> list_com_ports() {
             if (type != REG_SZ) continue;
             std::wstring port(data, wcsnlen(data, data_size / sizeof(wchar_t)));
             const bool known = std::any_of(ports.begin(), ports.end(), [&](const ComPort& p) { return p.port == port; });
-            if (!known) ports.push_back(ComPort{port, port + L" (" + std::wstring(value_name, name_len) + L")", {}, {}});
+            if (!known) ports.push_back(ComPort{port, port + L" (" + std::wstring(value_name, name_len) + L")", {}, {}, {}});
         }
         RegCloseKey(key);
     }

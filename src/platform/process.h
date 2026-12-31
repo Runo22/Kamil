@@ -29,6 +29,15 @@ struct LaunchedProcess {
 std::optional<LaunchedProcess> launch_process(const std::wstring& exe, const std::wstring& args, const std::wstring& working_dir,
                                               const std::wstring& console_title, bool suspended, std::wstring* error);
 
+// Runs a program of Windows without a window and with an administrator's rights, for which Windows asks the user, and waits
+// for it: on a thread of its own.
+struct AdminResult {
+    bool cancelled = false;  // the user said no
+    int exit_code = -1;      // -1: it did not start, or took too long
+    std::wstring error;      // why it did not start
+};
+AdminResult run_as_admin(const std::wstring& exe, const std::wstring& args, uint32_t timeout_ms);
+
 // Quotes one argument following the CommandLineToArgvW rules.
 std::wstring quote_arg(const std::wstring& arg);
 

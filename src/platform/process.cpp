@@ -1,10 +1,12 @@
 #include "platform/process.h"
 
+#include "platform/win.h"
+
+#include <shellapi.h>
+
 #include <atomic>
 #include <thread>
 #include <vector>
-
-#include "platform/win.h"
 
 namespace kamil {
 
@@ -111,6 +113,29 @@ std::optional<ProcessResult> run_capture(const std::wstring& command_line, const
     if (HANDLE h = reader_handle.load()) CloseHandle(h);
     CloseHandle(read_end);
     return result;
+}
+
+AdminResult run_as_admin(const std::wstring& exe, const std::wstring& args, uint32_t timeout_ms) {
+    AdminResult r;
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    SHELLEXECUTEINFOW sei{};
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    sei.lpVerb = L"runas";
+    sei.lpFile = exe.c_str();
+    sei.lpParameters = args.c_str();
+    sei.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&sei)) {
+        const DWORD error = GetLastError();
+        r.cancelled = error == ERROR_CANCELLED;
+        if (!r.cancelled) r.error = win32_error_message(error);
+    } else if (sei.hProcess) {
+        DWORD code = 0;
+        if (WaitForSingleObject(sei.hProcess, timeout_ms) == WAIT_OBJECT_0 && GetExitCodeProcess(sei.hProcess, &code)) r.exit_code = static_cast<int>(code);
+        CloseHandle(sei.hProcess);
+    }
+    if (SUCCEEDED(com)) CoUninitialize();
+    return r;
 }
 
 }  // namespace kamil

@@ -69,6 +69,7 @@ add_library(kamil_core STATIC
     src/core/settings.cpp
     src/core/settings_schema.cpp
     src/core/settings_writer.cpp
+    src/core/smbios.cpp
     src/core/spell.cpp
     src/core/text.cpp
     src/core/units.cpp
@@ -111,13 +112,18 @@ if(WIN32)
         src/platform/child_process.cpp
         src/platform/com_ports.cpp
         src/platform/crash.cpp
+        src/platform/devices.cpp
         src/platform/disks.cpp
+        src/platform/environment.cpp
         src/platform/file_watcher.cpp
         src/platform/icon_loader.cpp
         src/platform/install.cpp
         src/platform/key_hook.cpp
+        src/platform/net_adapters.cpp
         src/platform/net_probe.cpp
+        src/platform/pc_info.cpp
         src/platform/process.cpp
+        src/platform/processes.cpp
         src/platform/shell.cpp
         src/platform/spell_checker.cpp
         src/platform/system_theme.cpp
@@ -155,6 +161,16 @@ if(WIN32)
     elseif(MINGW)
         target_link_options(Kamil PRIVATE -static -municode)
     endif()
+
+    # Tries parts of src/platform on a real Windows: only the workflow of tools/desktop builds it.
+    add_executable(system_lab EXCLUDE_FROM_ALL tools/desktop/system_lab.cpp
+        src/platform/com_ports.cpp src/platform/devices.cpp src/platform/disks.cpp src/platform/environment.cpp src/platform/net_adapters.cpp
+        src/platform/pc_info.cpp src/platform/process.cpp src/platform/processes.cpp src/platform/shell.cpp)
+    target_link_libraries(system_lab PRIVATE kamil_core dxgi dwmapi setupapi shell32 shcore ole32 oleaut32 uuid user32 gdi32 advapi32 userenv iphlpapi ws2_32)
+    target_compile_definitions(system_lab PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+    if(MINGW)
+        target_link_options(system_lab PRIVATE -static -municode)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------------------------
@@ -162,7 +178,7 @@ endif()
 
 if(KAMIL_BUILD_TESTS)
     enable_testing()
-    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_calc.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_copy_gesture.cpp tests/test_core.cpp tests/test_disk_search.cpp tests/test_environment.cpp tests/test_error_code.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_ip_setup.cpp tests/test_notes.cpp tests/test_path_input.cpp tests/test_processes.cpp tests/test_programs.cpp tests/test_settings.cpp tests/test_settings_writer.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_when.cpp tests/test_workspaces.cpp tests/test_remote.cpp)
+    add_executable(kamil_tests tests/test_main.cpp tests/test_bookmarks.cpp tests/test_calc.cpp tests/test_cmake.cpp tests/test_conan.cpp tests/test_console.cpp tests/test_copy_gesture.cpp tests/test_core.cpp tests/test_disk_search.cpp tests/test_environment.cpp tests/test_error_code.cpp tests/test_file_index.cpp tests/test_git.cpp tests/test_help.cpp tests/test_ip_setup.cpp tests/test_notes.cpp tests/test_path_input.cpp tests/test_processes.cpp tests/test_programs.cpp tests/test_settings.cpp tests/test_settings_writer.cpp tests/test_smbios.cpp tests/test_spell.cpp tests/test_svg_path.cpp tests/test_units.cpp tests/test_version.cpp tests/test_when.cpp tests/test_workspaces.cpp tests/test_remote.cpp)
     target_link_libraries(kamil_tests PRIVATE kamil_core)
     target_compile_options(kamil_tests PRIVATE ${KAMIL_WARNINGS})
     if(MINGW)
