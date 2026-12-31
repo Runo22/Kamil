@@ -570,6 +570,39 @@ std::optional<BuildIssue> parse_build_line(std::string_view line) {
     return std::nullopt;
 }
 
+std::string locked_output(std::string_view line) {
+    // MSVC (in any language), GNU ld, lld. LNK1104 is also said of a library that does not exist.
+    const std::string low = to_lower_ascii(line);
+    const size_t code = low.find("lnk1168: ") != std::string::npos ? low.find("lnk1168: ") : low.find("lnk1104: ");
+    const size_t denied = low.find("permission denied");
+    size_t from = 0, to = low.size();
+    if (code != std::string::npos) {
+        from = code + 9;
+    } else if (denied != std::string::npos) {
+        static constexpr std::string_view kSaid[] = {"cannot open output file ", "failed to write output ", "failed to open "};
+        for (const auto said : kSaid)
+            if (const size_t at = low.find(said); at != std::string::npos && at < denied) from = at + said.size();
+        if (!from) return {};
+        to = denied;
+    } else {
+        return {};
+    }
+    // The name ends with its extension. It begins after a quotation mark, at the drive, or after "cannot open " / a space.
+    size_t end = 0;
+    for (const std::string_view ext : {std::string_view(".exe"), std::string_view(".dll"), std::string_view(".pdb"), std::string_view(".pyd")})
+        for (size_t at = low.find(ext, from); at != std::string::npos && at + ext.size() <= to; at = low.find(ext, at + 1))
+            if (at + ext.size() == low.size() || std::string_view(" '\":;,\r").find(low[at + ext.size()]) != std::string_view::npos) end = std::max(end, at + ext.size());
+    if (!end) return {};
+    const std::string_view before = std::string_view(low).substr(from, end - from);
+    size_t begin = 0;
+    static constexpr std::string_view kOpen = "cannot open ";
+    if (const size_t quote = before.find_first_of("'\""); quote != std::string_view::npos) begin = quote + 1;
+    else if (const size_t drive = before.find(':'); drive != std::string_view::npos && drive > 0) begin = drive - 1;
+    else if (before.starts_with(kOpen)) begin = kOpen.size();
+    else if (const size_t space = before.rfind(' '); space != std::string_view::npos && code != std::string::npos) begin = space + 1;
+    return std::string(line.substr(from + begin, end - from - begin));
+}
+
 BuildSummary summarize_build_log(std::string_view log) {
     BuildSummary s;
     std::set<std::string> seen;
@@ -590,6 +623,7 @@ BuildSummary summarize_build_log(std::string_view log) {
             s.reported_success = true;
         if (line.find("Build All failed") != std::string_view::npos || line.find("Rebuild All failed") != std::string_view::npos)
             s.reported_failure = true;
+        if (s.locked.empty()) s.locked = locked_output(line);
         BuildIssue issue;
         if (!parse_gcc_issue(line, &issue) && !parse_issue(line, &issue)) continue;  // GCC / Clang presets built in VS too
         if (!seen.insert(std::string(line)).second) continue;  // Ninja and the compiler may echo the same line

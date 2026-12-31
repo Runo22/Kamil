@@ -81,11 +81,16 @@ struct BuildSummary {
     bool reported_success = false;      // "Build All succeeded"
     bool reported_failure = false;
     std::vector<BuildIssue> issues;     // first 50 errors, then warnings
+    std::string locked;                 // the program or library that could not be written: mostly it is running (LNK1168)
 
     bool failed() const { return errors > 0 || ninja_failed || reported_failure; }
 };
 
 BuildSummary summarize_build_log(std::string_view log);
+
+// The program or library that a linker could not write, from its message; empty for any other line. As it is written there:
+// relative to the build folder with Ninja.
+std::string locked_output(std::string_view line);
 
 // One output line as an error / warning with a source location, if it is one. Understands MSVC
 // ("a.cpp(12): error C2065: ..."), GCC / Clang ("a.cpp:12:5: error: ...") and Python tracebacks

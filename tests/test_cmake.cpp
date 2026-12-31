@@ -165,6 +165,7 @@ TEST(cmake_build_log_summary) {
     CHECK_EQ(s.issues[0].code, std::string("C2065"));
     CHECK_EQ(s.issues[1].code, std::string("LNK1168"));
     CHECK(!s.issues[2].error);
+    CHECK_EQ(s.locked, std::string("SensorUI.exe"));
 
     auto ok = summarize_build_log("  [3/3] Linking CXX executable app\\SensorUI.exe\r\nBuild All succeeded.\r\n");
     CHECK(!ok.failed());
@@ -183,6 +184,24 @@ TEST(cmake_build_log_summary) {
         CHECK_EQ(gcc.issues[0].file, std::string("D:/src/fw/main.cpp"));
         CHECK_EQ(gcc.issues[0].line, 12);
     }
+}
+
+TEST(cmake_locked_output) {
+    CHECK_EQ(locked_output("LINK : fatal error LNK1168: cannot open SensorUI.exe for writing"), std::string("SensorUI.exe"));
+    CHECK_EQ(locked_output("LINK : fatal error LNK1168: cannot open D:\\my src\\app\\Sensor UI.exe for writing\r"), std::string("D:\\my src\\app\\Sensor UI.exe"));
+    CHECK_EQ(locked_output("2>LINK : fatal error LNK1168: cannot open Sensor UI.exe for writing"), std::string("Sensor UI.exe"));
+    CHECK_EQ(locked_output("LINK : fatal error LNK1168: bin\\SensorUI.exe yazmak i\xc3\xa7in a\xc3\xa7\xc4\xb1lam\xc4\xb1yor"), std::string("bin\\SensorUI.exe"));
+    CHECK_EQ(locked_output("LINK : fatal error LNK1104: cannot open file 'bin\\core.dll'"), std::string("bin\\core.dll"));
+    CHECK_EQ(locked_output("C:/msys64/mingw64/bin/ld.exe: cannot open output file SensorUI.exe: Permission denied"), std::string("SensorUI.exe"));
+    CHECK_EQ(locked_output("C:/msys64/mingw64/bin/ld.exe: cannot open output file D:/my src/SensorUI.exe: Permission denied"), std::string("D:/my src/SensorUI.exe"));
+    CHECK_EQ(locked_output("lld-link: error: failed to write output 'SensorUI.exe': permission denied"), std::string("SensorUI.exe"));
+    // A library that is missing, and other errors.
+    CHECK(locked_output("LINK : fatal error LNK1104: cannot open file 'opencv_world.lib'").empty());
+    CHECK(locked_output("main.obj : error LNK2019: unresolved external symbol foo in function main.exe").empty());
+    CHECK(locked_output("cp: cannot stat 'a.exe': Permission denied").empty());
+    CHECK(locked_output("main.cpp(3): error C2065: 'x.exe': undeclared identifier").empty());
+    CHECK(locked_output("").empty());
+    CHECK_EQ(summarize_build_log("ld.exe: cannot open output file SensorUI.exe: Permission denied\ncollect2.exe: error: ld returned 1 exit status\n").locked, std::string("SensorUI.exe"));
 }
 
 #include "core/project_state.h"
