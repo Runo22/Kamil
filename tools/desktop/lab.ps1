@@ -29,12 +29,18 @@ if ($os.Caption -match 'Windows 11') {  # the pages of the first sign-in cover e
   Start-Sleep 2; Shot 'first-sign-in-1'
   Get-Process explorer | Stop-Process -Force; Start-Sleep 9
   if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 6 }
+  foreach ($i in 1..3) { [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1 }  # the Start menu opens by itself the first time
   Shot 'first-sign-in-2'
 }
+$parts = (Get-Content (Join-Path $PSScriptRoot 'parts.txt')) -split '\s+' | Where-Object { $_ }
+Say "parts: $parts"
 
+if ('windows' -in $parts) {
 Say '== windows alone, animations and many programs'
 & $lab "$out\windows" -many 2>&1 | Out-Null
 Select-String -Path "$out\windows\log.txt" -Pattern 'Windows 10|seen:' | ForEach-Object { Say $_.Line.Substring(0, [Math]::Min(170, $_.Line.Length)) }
+
+}
 
 # ---- Kamil, portable, with a few notes
 $dir = 'C:\KamilLab'; New-Item -ItemType Directory -Force "$dir\data" | Out-Null
@@ -50,11 +56,11 @@ function Start-Kamil($exe, $settings, $withNotes) {
   Start-Sleep 5
 }
 foreach ($v in @(@('old', $old), @('new', $new))) {
-  foreach ($many in $false, $true) {
-    $name = "kamil-$($v[0])" + $(if ($many) { '-many' } else { '' })
+  foreach ($how in '-many', '-wallpaper') {  # the second stays until Explorer starts again: last
+    if ('win-d' -notin $parts) { continue }
+    $name = "kamil-$($v[0])$how"
     Start-Kamil $v[1] $base $true
-    $a = @("$out\$name", 'Kamil.NotesWidget'); if ($many) { $a += '-many' }
-    & $lab $a 2>&1 | Out-Null
+    & $lab "$out\$name" 'Kamil.NotesWidget' $how 2>&1 | Out-Null
     Copy-Item "$dir\data\cache\kamil.log" "$out\$name\kamil.log" -ErrorAction SilentlyContinue
     Say "== $name"
     Select-String -Path "$out\$name\log.txt" -Pattern 'seen:' | ForEach-Object { if ($_.Line -match '^\s*(\d+)\s+(.*?)\s+seen:.*Kamil\.NotesWidget (.*)$') { Say ("{0,6} {1,-28} {2}" -f $Matches[1], $Matches[2], $Matches[3]) } }
@@ -73,6 +79,7 @@ function Use-Launcher {
   foreach ($k in 'n', 'o', 't', 'e', 'p') { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 150 }
   Start-Sleep 1; Shot 'launcher'; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
 }
+if ('memory' -in $parts) {
 Say '== memory'
 Start-Kamil $new $base $false; Mem 'no notes'; Use-Launcher; Mem 'no notes, launcher used'
 Start-Kamil $new $base $true; Mem 'notes, widget'; Use-Launcher; Mem 'notes, widget, launcher used'; Start-Sleep 14; Mem 'the same, 14 s later'
@@ -81,8 +88,10 @@ Start-Kamil $new $many $true; for ($i = 0; $i -lt 25 -and -not (Select-String "$
 Start-Sleep 3; Mem 'many files'; Use-Launcher; Mem 'many files, launcher used'
 Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\]' | ForEach-Object { Say "       $($_.Line)" }
 Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
+}
 
 # ---- starting with Windows: what Kamil sets up itself (not portable)
+if ('start' -in $parts) {
 Say '== start with Windows'
 $app = "$env:APPDATA\Kamil"; New-Item -ItemType Directory -Force $app, 'C:\KamilRun & co' | Out-Null; Copy-Item $new 'C:\KamilRun & co\Kamil.exe' -Force
 Set-Content "$app\settings.yaml" "general:`n  start_with_windows: true`n" -Encoding utf8 -NoNewline
@@ -95,8 +104,10 @@ Say "off: $((schtasks /query /tn $task 2>&1 | Out-String) -replace '\s+', ' ')"
 Get-Content "$env:LOCALAPPDATA\Kamil\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String 'autostart' | ForEach-Object { Say "       $($_.Line)" }
 Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
 
+}
+
 # ---- a user without administrator rights makes the same task; then who is first at sign-in, the task or the Run key?
-try {
+if ('race' -in $parts) { try {
   Say '== a standard user, and the race at sign-in'
   $pw = 'Lab!' + [guid]::NewGuid().ToString('N').Substring(0, 12)
   net user labuser $pw /add /y | Out-Null; net localgroup 'Remote Desktop Users' labuser /add | Out-Null
@@ -126,5 +137,5 @@ try {
     if ($s) { logoff $s; Start-Sleep 8 }
     Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process -Force
   }
-} catch { Say "race: $_" }
+} catch { Say "race: $_" } }
 exit 0

@@ -1,7 +1,8 @@
 // What Windows really does with windows on the desktop when Win+D is pressed. Runs on a machine with a desktop (GitHub's
 // Windows runners have one): opens small windows that are fixed to the desktop in different ways, presses Win+D, and
 // writes down which of them can still be seen. desktop_lab.exe OUTDIR [class of another window to watch] [-many]
-// -many: with the animations of a normal computer and eight programs open.
+// -many: with the animations of a normal computer and eight programs open. -wallpaper: with the desktop split in two, as
+// programs that animate the wallpaper leave it.
 #ifndef UNICODE
 #define UNICODE
 #define _UNICODE
@@ -38,7 +39,7 @@ namespace {
 
 std::wstring g_out;
 std::wstring g_watch;
-bool g_many = false;
+bool g_many = false, g_wallpaper = false;
 ULONGLONG g_t0 = 0;
 std::mutex g_log;
 FILE* g_file = nullptr;
@@ -379,6 +380,7 @@ int wmain(int argc, wchar_t** argv) {
     g_out = argc > 1 ? argv[1] : L".";
     for (int i = 2; i < argc; ++i) {
         if (!wcscmp(argv[i], L"-many")) g_many = true;
+        else if (!wcscmp(argv[i], L"-wallpaper")) g_wallpaper = true;
         else g_watch = argv[i];
     }
     CreateDirectoryW(g_out.c_str(), nullptr);
@@ -405,6 +407,13 @@ int wmain(int argc, wchar_t** argv) {
         SystemParametersInfoW(SPI_SETUIEFFECTS, 0, reinterpret_cast<void*>(TRUE), SPIF_SENDCHANGE);
         for (int i = 0; i < 7; ++i) app_window(L"one of many", 20 + 35 * i, 60 + 30 * i);
         about();
+    }
+    if (g_wallpaper) {
+        DWORD_PTR r = 0;
+        SendMessageTimeoutW(progman(), 0x052C, 0xD, 0, SMTO_NORMAL, 2000, &r);
+        SendMessageTimeoutW(progman(), 0x052C, 0xD, 1, SMTO_NORMAL, 2000, &r);
+        pump(800);
+        dump(L"the desktop split in two");
     }
     HWND app = app_window(L"a program", 60, 120);
     SetForegroundWindow(app);
