@@ -16,7 +16,7 @@ exe'yi ve boştaki sıfır yükü bozmaz. Büyüklük: K küçük, O orta.
 | 3 | **Windows ayarları ve sistem komutları** | `aygıt yöneticisi`, `bluetooth`, `ses`, `ortam değişkenleri` o sayfayı açar; `kilitle`, `uyut`, `yeniden başlat` (onaylı), geri dönüşümü boşalt | Flow ve PowerToys'ta yerleşik | K |
 | 4 | **Aç / Kaydet penceresinde Kamil** | Bir programda *Aç* ya da *Farklı kaydet* açıkken Kamil'den proje ya da klasör seçince o pencere oraya gider | Listary'nin öne çıkardığı özellik; QuickSwitch (AutoHotkey) ve Flow'un *DirQuickJump*'ı aynı işi yapıyor | O |
 | 5 | **Yeni indirilen ilk satırda** | İndirme bitince Kamil'i aç: *Yeni indirilen: firmware_v2.zip*, `Enter` açar. Kopyalanan yol ve takılan USB ile aynı yer | Raycast *Downloads Manager* 94 bin; Command Palette *Downloads* | K |
-| 6 | **Açık pencereye geç** | `sensor` yazınca açık Visual Studio penceresi de sonuçtur; `Enter` onu öne getirir | PowerToys, Flow (*Window Walker*) ve Fluent Search'te yerleşik | O |
+| 6 | **Açık pencereye geç** | `sensor` yazınca açık Visual Studio penceresi de sonuçtur; `Enter` onu öne getirir | PowerToys ve Fluent Search'te var; Flow'da *Window Walker* | O |
 | 7 | **Kopyalanana göre öneri** | JSON kopyalandıysa *biçimlendir*, base64 ise *çöz*, `01 02 FF` ise C dizisi, CRC ve toplam; dosyada SHA-256 | DevToys'un *Smart Detection*'ı; Raycast *Format JSON* 113 bin | O |
 | 8 | **Uyanık tut** | Uzun test ya da flash sürerken bilgisayar uyumaz: *1 saat*, *build bitene kadar*, *kapatana kadar* | Raycast *Coffee* 176 bin; PowerToys *Awake*; Flow *Caffeine* | K |
 | 9 | **Projede metin ara** | Projede `Ctrl+K` → *İçinde ara*; sonuç `dosya:satır`, `Enter` satırı açar. VS Code kuruluysa onun `rg.exe`'siyle | Flow *GrepFlow* | O |

@@ -79,6 +79,9 @@ if ('usb' -in $parts) {
   Keys '^%k' 900; Keys 'usb' 900; Keys '{DOWN}' 400; Shot 'usb-row'; Keys '{ENTER}' 3500; Shot 'usb-folder'
   Say "folders open in Explorer: $((New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.LocationURL })"
   Keys '^%k' 900; Keys 'usb' 900; Keys '{ENTER}' 4000; Shot 'usb-card'
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $toast = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), 'Kamil.Toast'
+  Say "cards: $(([Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $toast) | ForEach-Object { $_.Current.Name }) -join ' | ')"
   Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String '\[usb\]' | ForEach-Object { Say "       $($_.Line)" }
 }
 
