@@ -1,17 +1,10 @@
-# Looks at a real Windows desktop (see desktop_lab.cpp). Everything it finds goes to .\out; it never fails the job.
+# Tries Kamil on a real Windows desktop (see desktop_lab.cpp). What it finds goes to .\out, first summary.txt; it never fails
+# the job. parts.txt says which parts run: windows (without Kamil), focus, win-d, usb, memory, start, early, race.
 $ErrorActionPreference = 'Continue'
 $out = Join-Path (Get-Location) 'out'; New-Item -ItemType Directory -Force $out | Out-Null
 $lab = (Get-ChildItem -Recurse -Filter desktop_lab.exe | Select-Object -First 1).FullName
-$new = (Get-ChildItem lab\new -Recurse -Filter Kamil.exe | Select-Object -First 1).FullName
-$old = (Get-ChildItem lab\old -Recurse -Filter Kamil.exe | Select-Object -First 1).FullName
+$new = (Get-ChildItem lab -Recurse -Filter Kamil.exe | Select-Object -First 1).FullName
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class U {
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
-  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
-}
-'@
 function Say($t) { $t | Tee-Object -FilePath "$out\summary.txt" -Append }
 function Shot($name) {
   $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
@@ -46,6 +39,10 @@ Select-String -Path "$out\windows\log.txt" -Pattern 'Windows 10|seen:' | ForEach
 $dir = 'C:\KamilLab'; New-Item -ItemType Directory -Force "$dir\data" | Out-Null
 $base = "general:`n  language: tr`n  hotkey: Ctrl+Alt+K`n  hide_on_focus_loss: false`nsearch:`n  user_folder: false`n"
 $notes = "# Yapılacak`r`n- [ ] ! Bir`r`n- [ ] Iki`r`n- [ ] Uc`r`n"
+function Say-Widget($folder) {  # top: over the desktop that Win+D shows; uncovered: how much of it can be seen
+  Select-String -Path "$folder\log.txt" -Pattern 'seen:' | ForEach-Object { if ($_.Line -match '^\s*(\d+)\s+(.*?)\s+seen:.*Kamil\.NotesWidget (.*)$') { Say ("{0,6} {1,-28} {2}" -f $Matches[1], $Matches[2], $Matches[3]) } }
+  Select-String -Path "$folder\log.txt" -Pattern 'launcher (above|by|after)' | ForEach-Object { Say "       $($_.Line)" }
+}
 function Start-Kamil($exe, $settings, $withNotes) {
   Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 600
   Copy-Item $exe "$dir\Kamil.exe" -Force; New-Item -ItemType Directory -Force "$dir\data" | Out-Null
@@ -55,18 +52,13 @@ function Start-Kamil($exe, $settings, $withNotes) {
   Start-Process "$dir\Kamil.exe" -ArgumentList '--autostart'
   Start-Sleep 5
 }
-foreach ($v in @(@('old', $old), @('new', $new))) {
-  foreach ($how in '-focus', '-many', '-wallpaper') {  # the last one stays until Explorer starts again
-    if ($(if ($how -eq '-focus') { 'focus' } else { 'win-d' }) -notin $parts) { continue }
-    $name = "kamil-$($v[0])$how"
-    Start-Kamil $v[1] $base $true
-    & $lab "$out\$name" 'Kamil.NotesWidget' $how 2>&1 | Out-Null
-    Copy-Item "$dir\data\cache\kamil.log" "$out\$name\kamil.log" -ErrorAction SilentlyContinue
-    Say "== $name"
-    Select-String -Path "$out\$name\log.txt" -Pattern 'seen:' | ForEach-Object { if ($_.Line -match '^\s*(\d+)\s+(.*?)\s+seen:.*Kamil\.NotesWidget (.*)$') { Say ("{0,6} {1,-28} {2}" -f $Matches[1], $Matches[2], $Matches[3]) } }
-    Get-Content "$out\$name\kamil.log" -ErrorAction SilentlyContinue | Select-String 'widget' | ForEach-Object { Say "       $($_.Line)" }
-    Select-String -Path "$out\$name\log.txt" -Pattern 'launcher (above|by|after)' | ForEach-Object { Say "       $($_.Line)" }
-  }
+foreach ($how in '-focus', '-many', '-wallpaper') {  # the last one stays until Explorer starts again
+  if ($(if ($how -eq '-focus') { 'focus' } else { 'win-d' }) -notin $parts) { continue }
+  $name = "kamil$how"
+  Start-Kamil $new $base $true
+  & $lab "$out\$name" 'Kamil.NotesWidget' $how 2>&1 | Out-Null
+  Copy-Item "$dir\data\cache\kamil.log" "$out\$name\kamil.log" -ErrorAction SilentlyContinue
+  Say "== $name"; Say-Widget "$out\$name"
 }
 
 # ---- "Safely remove USB drive": the runners have no USB, but a temporary disk that can be pulled out as well
@@ -99,11 +91,9 @@ Say '== memory'
 Start-Kamil $new $base $false; Mem 'no notes'
 Start-Kamil $new $base $true; Mem 'notes, widget'; Use-Launcher; Mem 'notes, widget, launcher used'; Start-Sleep 12; Mem 'the same, 12 s later'
 $many = "general:`n  language: tr`n  hotkey: Ctrl+Alt+K`nsearch:`n  user_folder: true`n  folders:`n    - path: 'C:\hostedtoolcache'`n    - path: 'C:\Program Files'`n"
-foreach ($v in @(@('old', $old), @('new', $new))) {
-  Start-Kamil $v[1] $many $true; for ($i = 0; $i -lt 40 -and -not (Select-String "$dir\data\cache\kamil.log" -Pattern '\[files\] scan:' -Quiet); $i++) { Start-Sleep 1 }
-  Start-Sleep 3; Mem "many files, $($v[0])"
-  Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\] scan' | ForEach-Object { Say "       $($_.Line)" }
-}
+Start-Kamil $new $many $true; for ($i = 0; $i -lt 40 -and -not (Select-String "$dir\data\cache\kamil.log" -Pattern '\[files\] scan:' -Quiet); $i++) { Start-Sleep 1 }
+Start-Sleep 3; Mem 'many files'
+Get-Content "$dir\data\cache\kamil.log" | Select-String 'files\] scan' | ForEach-Object { Say "       $($_.Line)" }
 [Windows.Forms.SendKeys]::SendWait('^%k'); Start-Sleep 1
 [Windows.Forms.SendKeys]::SendWait('diagnostics'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
 Get-Content "$dir\data\cache\diagnostics.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-String 'Memory|file index|graphics' | ForEach-Object { Say "       $($_.Line)" }
@@ -136,7 +126,7 @@ if ('early' -in $parts) {
   Say "explorer: $((Get-Process explorer -ErrorAction SilentlyContinue | Measure-Object).Count), Kamil: $((Get-Process Kamil -ErrorAction SilentlyContinue | Measure-Object).Count)"
   Shot 'early-1'; Start-Process explorer.exe; Start-Sleep 10; Shot 'early-2'
   & $lab "$out\early" 'Kamil.NotesWidget' -focus 2>&1 | Out-Null
-  Select-String -Path "$out\early\log.txt" -Pattern 'seen:' | ForEach-Object { if ($_.Line -match '^\s*(\d+)\s+(.*?)\s+seen:.*Kamil\.NotesWidget (.*)$') { Say ("{0,6} {1,-28} {2}" -f $Matches[1], $Matches[2], $Matches[3]) } }
+  Say-Widget "$out\early"
   Get-Content "$dir\data\cache\kamil.log" -ErrorAction SilentlyContinue | Select-String 'tray|widget' | Select-Object -First 6 | ForEach-Object { Say "       $($_.Line)" }
 }
 
@@ -147,7 +137,7 @@ if ('race' -in $parts) { try {
   net user labuser $pw /add /y | Out-Null; net localgroup 'Remote Desktop Users' labuser /add | Out-Null
   icacls $dir /grant 'Users:(OI)(CI)M' /q | Out-Null
   $sid = (New-Object Security.Principal.NTAccount('labuser')).Translate([Security.Principal.SecurityIdentifier]).Value
-  Set-Content "$dir\stamp.cmd" "@echo %1 %time%>>$dir\race.txt" -Encoding ascii
+  Copy-Item $lab "$dir\lab.exe"; Set-Content "$dir\stamp.cmd" "@echo %1 %time%>>$dir\race.txt`r`n@$dir\lab.exe $dir -who %1" -Encoding ascii
   $xml = "<?xml version=`"1.0`" encoding=`"UTF-16`"?><Task version=`"1.2`" xmlns=`"http://schemas.microsoft.com/windows/2004/02/mit/task`"><Triggers><LogonTrigger><UserId>$sid</UserId></LogonTrigger></Triggers><Principals><Principal id=`"Author`"><UserId>$sid</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><Priority>4</Priority></Settings><Actions Context=`"Author`"><Exec><Command>$dir\stamp.cmd</Command><Arguments>task</Arguments></Exec></Actions></Task>"
   [IO.File]::WriteAllText("$dir\race.xml", $xml, [Text.Encoding]::Unicode)
   Set-Content "$dir\make.cmd" "@whoami /groups | findstr /i `"Label Admin`" > $dir\who.txt`r`n@schtasks /create /tn KamilRace /xml $dir\race.xml /f > $dir\make.txt 2>&1" -Encoding ascii
@@ -171,5 +161,8 @@ if ('race' -in $parts) { try {
     if ($s) { logoff $s; Start-Sleep 8 }
     Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process -Force
   }
+  foreach ($n in 'task', 'run1') { Say "$n : $((Get-Content "$dir\who-$n.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-Object -First 2) -join ', ')" }
+  $a = Get-Content "$dir\who-task.txt" -Encoding utf8; $b = Get-Content "$dir\who-run1.txt" -Encoding utf8
+  Compare-Object $a $b | ForEach-Object { Say "  only $(if ($_.SideIndicator -eq '<=') { 'the task' } else { 'the Run key' }): $($_.InputObject)" }
 } catch { Say "race: $_" } }
 exit 0

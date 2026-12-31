@@ -198,7 +198,8 @@ yazılı açar (widget'ta ayrı yazı kutusu yok). Başlığından taşınır, y
 - **Denendi:** GitHub'ın Windows makinelerindeki gerçek masaüstünde (`tools/desktop`), Windows 10 kabuğu (20348), Windows 11 24H2
   (26100) ve 25H2 (26200): açık pencere yokken, masaüstüne tıklanmışken, art arda üç kez, görev çubuğunun ucundan, tam boy bir programın
   üstünde, sekiz program ve animasyonlarla, duvar kâğıdını canlandıran programların böldüğü masaüstünde.
-- **Risk:** yeni Windows sürümleri bunu bozabilir. `tools/desktop` değişince aynı deneme yeniden koşar; olmazsa *hep üstte* kalır.
+- **Risk:** yeni Windows sürümleri bunu bozabilir. Aynı deneme elle de koşar (GitHub → Actions → **desktop** → *Run workflow*);
+  olmazsa *hep üstte* kalır.
 - **Yük:** yalnız değişince çizilir. Zamanlayıcısı yalnız masaüstü kaldırılmışken çalışır (saniyede bir).
 
 ## Kodda yeri

@@ -1,13 +1,15 @@
-# Tries Kamil on real Windows desktops: Windows 10's shell (Server 2022), Windows 11 24H2's (Server 2025, 11 on ARM).
+# Tries Kamil on real Windows desktops: Win+D and the widget, removing a drive, starting at sign-in. On the shells of
+# Windows 10 (Server 2022), Windows 11 24H2 (Server 2025) and 25H2 (Windows 11 on ARM). By hand when there is a new
+# Windows: Actions -> desktop -> Run workflow. The results are in desktop-*/summary.txt.
 name: desktop
 
 on:
+  workflow_dispatch:
   push:
     paths: ['tools/desktop/**', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   make:
@@ -22,25 +24,16 @@ jobs:
       - run: |
           cl /nologo /std:c++20 /EHsc /O1 /MT /W3 /utf-8 tools\desktop\desktop_lab.cpp /Fe:desktop_lab.exe
           cl /nologo /std:c++latest /EHsc /O1 /MT /W3 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /D_WIN32_WINNT=0x0A00 /I src tools\desktop\usb_lab.cpp /Fe:usb_lab.exe /link setupapi.lib cfgmgr32.lib version.lib user32.lib
-      - name: Kamil as it is now
-        run: |
           cmake --preset x64-release -DKAMIL_BUILD_TESTS=OFF
           cmake --build --preset x64-release --target Kamil
-          mkdir new
-          copy out\build\x64-release\Kamil.exe new\
-      - name: Kamil as it was on 2026-12-28
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run download 52358928047 -n Kamil-x64-release -D old
+          copy out\build\x64-release\Kamil.exe .
       - uses: actions/upload-artifact@v4
         with:
           name: lab
           path: |
             desktop_lab.exe
             usb_lab.exe
-            new/Kamil.exe
-            old/Kamil.exe
+            Kamil.exe
 
   desktop:
     needs: make
@@ -65,15 +58,3 @@ jobs:
         with:
           name: desktop-${{ matrix.os }}
           path: out
-      # Last: this folder is on it, and with it goes all that later steps would need. The log says how it went.
-      - name: Pull out the temporary disk
-        if: always()
-        continue-on-error: true
-        shell: pwsh
-        working-directory: 'C:\'
-        run: |
-          if (-not (Test-Path C:\usb_lab.exe)) { Copy-Item (Get-ChildItem D:\a -Recurse -Filter usb_lab.exe | Select-Object -First 1).FullName C:\usb_lab.exe }
-          [IO.Directory]::SetCurrentDirectory('C:\')
-          C:\usb_lab.exe chain D:
-          C:\usb_lab.exe eject D:
-          C:\usb_lab.exe eject D:

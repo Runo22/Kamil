@@ -3,7 +3,7 @@
 // writes down which of them can still be seen. desktop_lab.exe OUTDIR [class of another window to watch] [-many]
 // -many: with the animations of a normal computer and eight programs open. -wallpaper: with the desktop split in two, as
 // programs that animate the wallpaper leave it. -focus: Win+D while the desktop is in front already, twice in a row, from
-// the taskbar, over a maximized program.
+// the taskbar, over a maximized program. -who NAME: writes how this process was started, into OUTDIR\who-NAME.txt.
 #ifndef UNICODE
 #define UNICODE
 #define _UNICODE
@@ -486,12 +486,42 @@ void focus_steps() {
     win_d(L"6 Win+D once more");
 }
 
+// What a program that is started at sign-in hands on to all that it starts itself.
+int who(const std::wstring& name) {
+    _wfopen_s(&g_file, (g_out + L"\\who-" + name + L".txt").c_str(), L"wb");
+    wchar_t dir[MAX_PATH] = {};
+    GetCurrentDirectoryW(MAX_PATH, dir);
+    BOOL in_job = FALSE;
+    IsProcessInJob(GetCurrentProcess(), nullptr, &in_job);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    JOBOBJECT_BASIC_UI_RESTRICTIONS ui{};
+    if (in_job) {
+        QueryInformationJobObject(nullptr, JobObjectExtendedLimitInformation, &limits, sizeof(limits), nullptr);
+        QueryInformationJobObject(nullptr, JobObjectBasicUIRestrictions, &ui, sizeof(ui), nullptr);
+    }
+    const auto put = [](const std::wstring& line) {
+        std::string u(line.size() * 3 + 2, 0);
+        u.resize(WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), u.data(), static_cast<int>(u.size()), nullptr, nullptr));
+        fprintf(g_file, "%s\n", u.c_str());
+    };
+    wchar_t b[256];
+    swprintf_s(b, L"priority %lx, in a job %d, its limits %lx, ui %lx", GetPriorityClass(GetCurrentProcess()), in_job, limits.BasicLimitInformation.LimitFlags, ui.UIRestrictionsClass);
+    put(b);
+    put(std::wstring(L"folder ") + dir);
+    wchar_t* env = GetEnvironmentStringsW();
+    for (const wchar_t* e = env; *e; e += wcslen(e) + 1) put(std::wstring(L"env ") + e);
+    FreeEnvironmentStringsW(env);
+    fclose(g_file);
+    return 0;
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
     g_t0 = GetTickCount64();
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     g_out = argc > 1 ? argv[1] : L".";
+    if (argc > 3 && !wcscmp(argv[2], L"-who")) return who(argv[3]);
     for (int i = 2; i < argc; ++i) {
         if (!wcscmp(argv[i], L"-many")) g_many = true;
         else if (!wcscmp(argv[i], L"-wallpaper")) g_wallpaper = true;
