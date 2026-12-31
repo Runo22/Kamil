@@ -816,6 +816,8 @@ Altta her zaman: **Dosyada aç** (ilgili YAML'i VS Code'da açar), **Varsayılan
 
 ### 11.2 Sıradaki fazlar
 
+Benzer araçlar taranarak çıkarılan yeni öneriler (karar bekliyor): [FIKIRLER.md](FIKIRLER.md).
+
 Öncelik sırası; her satırda **neden** ve kabaca **iş büyüklüğü** (K küçük, O orta, B büyük).
 
 **Faz A — Sağlamlaştırma (önce bu: kod henüz gerçek kullanımda doğrulanmadı)**
