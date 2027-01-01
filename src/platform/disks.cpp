@@ -31,7 +31,7 @@ void list_folder(const std::wstring& dir, const std::function<void(const FolderE
         const bool is_dir = fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
         // Of the reparse points only those that stand for another place: files in OneDrive are ones, too.
         const bool link = (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(fd.dwReserved0);
-        entry({name, is_dir, link});
+        entry({name, is_dir, link, is_dir ? 0 : static_cast<uint64_t>(fd.nFileSizeHigh) << 32 | fd.nFileSizeLow});
     } while (FindNextFileW(find, &fd));
     FindClose(find);
 }

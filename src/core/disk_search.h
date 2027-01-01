@@ -4,6 +4,7 @@
 // nothing is indexed, watched or kept. The folders are listed by a function of the caller.
 
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -38,6 +39,7 @@ struct FolderEntry {
     std::wstring_view name;
     bool is_dir = false;
     bool link = false;  // a symbolic link or junction: listed, but not entered (its target is somewhere else on the disk)
+    uint64_t size = 0;  // of a file, in bytes
 };
 using ListFolder = std::function<void(const std::wstring& dir, const std::function<void(const FolderEntry&)>& entry)>;
 
