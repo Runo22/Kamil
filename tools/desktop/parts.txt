@@ -1,1 +1,1 @@
-focus win-d usb front system memory start early
+dialog lan inside

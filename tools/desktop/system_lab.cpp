@@ -8,15 +8,19 @@
 //   who <file>                 who has it open
 //   end <text> [force]         closes the first one found
 //   pc | devices | ports
+//   lan <adapter> [rounds]     who is in its network, asked several times
 #include "platform/win.h"
 
+#include <atomic>
 #include <cstdio>
+#include <mutex>
 
 #include "core/i18n.h"
 #include "core/text.h"
 #include "platform/com_ports.h"
 #include "platform/devices.h"
 #include "platform/environment.h"
+#include "platform/lan_scan.h"
 #include "platform/net_adapters.h"
 #include "platform/pc_info.h"
 #include "platform/processes.h"
@@ -29,6 +33,32 @@ void print(const std::wstring& s) {
     const std::string b = narrow(s);
     printf("%s\n", b.c_str());
     fflush(stdout);
+}
+
+void lan(const std::wstring& adapter, int rounds) {
+    for (const NetAdapter& a : list_net_adapters()) {
+        if (a.name.find(adapter) == std::wstring::npos || a.now.addresses.empty()) continue;
+        const auto r = lan_range(a.now.addresses.front());
+        print(L"  " + a.name + L" " + network_text(a.now.addresses.front()) + (r ? L": " + ipv4_text(r->first) + L" - " + ipv4_text(r->last) + (r->part ? L" (a part)" : L"") : L": nobody to ask"));
+        for (int i = 0; r && i < rounds; ++i) {
+            if (i) Sleep(3000);
+            const std::atomic<bool> go_on = false;
+            std::mutex m;
+            std::vector<std::pair<LanDevice, ULONGLONG>> found;
+            const ULONGLONG t = GetTickCount64();
+            ask_lan(a.index, a.now.addresses.front().ip, *r, go_on, [&](const LanDevice& d) {
+                const std::lock_guard l(m);
+                found.emplace_back(d, GetTickCount64() - t);
+            });
+            print(L"  round " + std::to_wstring(i + 1) + L": " + std::to_wstring(found.size()) + L" in " + std::to_wstring(GetTickCount64() - t) + L" ms");
+            for (size_t k = 0; k < found.size() && k < 6; ++k) {
+                const ULONGLONG n = GetTickCount64();
+                const std::wstring name = lan_host_name(found[k].first.ip);
+                print(L"    " + ipv4_text(found[k].first.ip) + L" " + mac_text(found[k].first.mac) + L" " + maker_of(found[k].first.mac).name + L" after " + std::to_wstring(found[k].second) + L" ms, name \"" + name + L"\" " +
+                      std::to_wstring(GetTickCount64() - n) + L" ms");
+            }
+        }
+    }
 }
 
 std::wstring setup(const IpSetup& s) { return widen(ip_setup_text(s)); }
@@ -62,6 +92,8 @@ int wmain(int argc, wchar_t** argv) {
     if (what == L"net") {
         net();
         print(L"  " + ms());
+    } else if (what == L"lan") {
+        lan(arg, arg2.empty() ? 1 : _wtoi(arg2.c_str()));
     } else if (what == L"set") {
         for (const NetAdapter& a : list_net_adapters()) {
             if (a.name != arg) continue;

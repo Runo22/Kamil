@@ -123,6 +123,7 @@ if(WIN32)
         src/platform/devices.cpp
         src/platform/disks.cpp
         src/platform/environment.cpp
+        src/platform/file_dialog.cpp
         src/platform/file_watcher.cpp
         src/platform/icon_loader.cpp
         src/platform/install.cpp
@@ -173,12 +174,19 @@ if(WIN32)
 
     # Tries parts of src/platform on a real Windows: only the workflow of tools/desktop builds it.
     add_executable(system_lab EXCLUDE_FROM_ALL tools/desktop/system_lab.cpp
-        src/platform/com_ports.cpp src/platform/devices.cpp src/platform/disks.cpp src/platform/environment.cpp src/platform/net_adapters.cpp
+        src/platform/com_ports.cpp src/platform/devices.cpp src/platform/disks.cpp src/platform/environment.cpp src/platform/lan_scan.cpp src/platform/net_adapters.cpp
         src/platform/pc_info.cpp src/platform/process.cpp src/platform/processes.cpp src/platform/shell.cpp)
     target_link_libraries(system_lab PRIVATE kamil_core dxgi dwmapi setupapi shell32 shcore ole32 oleaut32 uuid user32 gdi32 advapi32 userenv iphlpapi ws2_32)
     target_compile_definitions(system_lab PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00 WINVER=0x0A00)
     if(MINGW)
         target_link_options(system_lab PRIVATE -static -municode)
+    endif()
+
+    add_executable(dialog_lab EXCLUDE_FROM_ALL tools/desktop/dialog_lab.cpp src/platform/file_dialog.cpp)
+    target_link_libraries(dialog_lab PRIVATE kamil_core comdlg32 shell32 shlwapi ole32 oleaut32 uuid user32)
+    target_compile_definitions(dialog_lab PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+    if(MINGW)
+        target_link_options(dialog_lab PRIVATE -static -municode)
     endif()
 endif()
 
