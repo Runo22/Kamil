@@ -24,6 +24,7 @@ constexpr wchar_t kPathRow[] = L"path-folder:";
 constexpr wchar_t kPcRow[] = L"pc:";
 constexpr wchar_t kPortRow[] = L"com:";         // + "COM7"
 constexpr wchar_t kDeviceRow[] = L"device:";    // + the device in Windows
+constexpr wchar_t kLanCommand[] = L"kamil:lan";  // "ip tara" (app_lan.cpp)
 constexpr size_t kIpsKept = 5;                  // set-ups used before, for each adapter
 
 struct WindowsPage {
@@ -199,6 +200,7 @@ void App::add_system_items(std::vector<Item>& items) const {
         it.prepare();
         items.push_back(std::move(it));
     }
+    add_lan_items(items);
     for (const WindowsPage& p : kPages) {
         Item it;
         it.kind = ItemKind::Command;
@@ -255,12 +257,13 @@ void App::order_system_hits(const std::wstring& query, std::vector<Hit>& hits) {
     if (GetTickCount64() - network_at_ > 3000) look_at_network();
     // Among hundreds of programs with an "i" and a "p" they may not have made it into the list.
     for (const Item& it : items_)
-        if ((starts(it.key, kNet) || it.key == L"win:network" || it.key == L"win:ethernet") && std::none_of(hits.begin(), hits.end(), [&](const Hit& h) { return h.item == &it; }))
+        if ((starts(it.key, kNet) || it.key == kLanCommand || it.key == L"win:network" || it.key == L"win:ethernet") && std::none_of(hits.begin(), hits.end(), [&](const Hit& h) { return h.item == &it; }))
             hits.push_back(Hit{&it, 0, {}});
     auto place = [&](const Hit& h) {
         const std::wstring& key = h.item->key;
         if (starts(key, kNet)) return 1;  // not by what was picked: the one with the cable
-        return h.score >= 100'000 || usage_.affinity(typed, key, search_options_.now_unix) > 0 ? 0 : key == L"win:network" || key == L"win:ethernet" ? 2 : 3;
+        if (key == kLanCommand) return 2;
+        return h.score >= 100'000 || usage_.affinity(typed, key, search_options_.now_unix) > 0 ? 0 : key == L"win:network" || key == L"win:ethernet" ? 3 : 4;
     };
     in_their_order();
     std::stable_sort(hits.begin(), hits.end(), [&](const Hit& a, const Hit& b) { return place(a) < place(b); });
@@ -278,6 +281,9 @@ void App::add_own_adapters(const std::wstring& text, std::vector<Hit>& hits) {
         if (!matcher.empty()) matcher.match(it.title, it.title_folded, &h.positions);
         hits.push_back(std::move(h));
     }
+    if (matcher.empty())
+        for (const Item& it : items_)
+            if (it.key == kLanCommand) hits.push_back(Hit{&it, 0, {}});
     if (hits.size() > before) system_sections_.push_back({before, loc(L"This computer", L"Bu bilgisayar"), {}});
 }
 
@@ -305,6 +311,10 @@ void App::show_network(const Item& row) {
         for (const IpSetup& s : used->second)
             if (s != a->set && !s.addresses.empty()) add(s, false);
     const size_t other = a->set.automatic && list.size() > 1 ? 1 : 0;  // Enter changes between the two that are in use
+    if (ip && a->connected) {
+        sections.push_back({list.size(), loc(L"In this network", L"Bu ağda"), {}});
+        list.push_back(make_action(L"lan-of-adapter", loc(L"Find boards and computers", L"Kartları ve bilgisayarları bul"), {}, kGlyphChip, loc(L"their IP addresses", L"IP adresleri")));
+    }
     sections.push_back({list.size(), loc(L"Copy", L"Kopyala"), {}});
     if (ip) list.push_back(make_action(L"net-copy", loc(L"Copy the IP address", L"IP adresini kopyala"), {}, kGlyphCopy, ipv4_text(ip)));
     list.push_back(make_action(L"net-copy-all", loc(L"Copy all of it", L"Hepsini kopyala"), {}, kGlyphCopy, loc(L"mask, gateway, DNS, MAC", L"maske, ağ geçidi, DNS, MAC")));
@@ -472,6 +482,7 @@ void App::open_device(const std::wstring& id) {
 
 bool App::system_query(const std::wstring& query, std::vector<Hit>& hits) {
     if (launcher_.type_filter() != TypeFilter::All) return false;
+    if (lan_query(query, hits)) return true;
     if (const auto text = scoped_query(query, L"path")) return path_query(query, *text, hits);
     for (const wchar_t* word : {L"pc", L"bu bilgisayar", L"this computer"})
         if (const auto text = scoped_query(query, word); text && text->empty()) return pc_query(query, hits);
@@ -660,12 +671,13 @@ bool App::device_query(const std::wstring& query, const std::wstring& text, bool
 
 // Rows that are there for this moment only: nothing is learned from picking one.
 bool App::is_passing_row(const Item& item) {
-    for (const wchar_t* k : {kPathRow, kPcRow, kPortRow, kDeviceRow, L"proc:"})
+    for (const wchar_t* k : {kPathRow, kPcRow, kPortRow, kDeviceRow, L"proc:", L"lan:"})
         if (starts(item.key, k)) return true;
     return false;
 }
 
 bool App::activate_system(const Item& item, LaunchMode mode) {
+    if (activate_lan(item)) return true;
     if (adapter_of(item.target)) {
         show_network(item);
         return true;
@@ -690,6 +702,7 @@ bool App::activate_system(const Item& item, LaunchMode mode) {
 }
 
 std::optional<std::vector<Item>> App::system_actions(const Item& item) const {
+    if (auto of_lan = lan_actions(item)) return of_lan;
     std::vector<Item> list;
     if (page_of(item)) {
         list.push_back(make_action(L"open", loc(L"Open", L"Aç"), {}, kGlyphPreset));
@@ -723,6 +736,7 @@ std::optional<std::vector<Item>> App::system_actions(const Item& item) const {
 }
 
 bool App::run_system_action(const Item& parent, const std::wstring& action) {
+    if (run_lan_action(parent, action)) return true;
     if (starts(action, kNetSet)) {
         if (const auto to = parse_ip_setup(narrow(action.substr(std::size(kNetSet) - 1)))) set_ip(parent.target, *to);
         return true;
@@ -771,6 +785,7 @@ std::wstring App::system_copy_text(const Item& item) const {
 }
 
 bool App::system_row_info(const Item& item, RowInfo& info) const {
+    if (lan_row_info(item, info)) return true;
     if (const NetAdapter* a = adapter_of(item.target)) {
         if (a->duplicate) info.tags.push_back({loc(L"○ address in use", L"○ adres çakışıyor"), RowTag::Tone::Orange});
         else if (!a->connected) info.tags.push_back({a->wifi ? loc(L"○ not connected", L"○ bağlı değil") : loc(L"○ no cable", L"○ kablo yok")});
@@ -816,6 +831,7 @@ bool App::system_row_info(const Item& item, RowInfo& info) const {
 }
 
 bool App::system_footer(const Item& item, Footer& f) const {
+    if (lan_footer(item, f)) return true;
     using Do = FooterHint::Do;
     const FooterHint more{L"Ctrl+K", loc(L"Actions", L"Eylemler"), Do::Actions};
     auto button = [](const wchar_t* key, const wchar_t* label, wchar_t letter) {
@@ -843,6 +859,7 @@ bool App::system_footer(const Item& item, Footer& f) const {
 }
 
 bool App::system_quick_action(const Item& item, wchar_t key) {
+    if (lan_quick_action(item, key)) return true;
     if (const NetAdapter* a = adapter_of(item.target); a && key == L'C' && address_of(*a)) {
         const std::wstring ip = ipv4_text(address_of(*a));
         if (copy_to_clipboard(hwnd_, ip)) launcher_.flash(fmt(loc(L"Copied: {}", L"Kopyalandı: {}"), ip));
@@ -856,6 +873,7 @@ bool App::system_quick_action(const Item& item, wchar_t key) {
 }
 
 bool App::add_system_preview(const Item& item, Preview& pv) const {
+    if (add_lan_preview(item, pv)) return true;
     auto add = [&](const wchar_t* key, std::wstring value) {
         if (!value.empty()) pv.meta.push_back({key, std::move(value), RowTag::Tone::Normal});
     };

@@ -21,6 +21,7 @@
 #include "core/file_index.h"
 #include "core/hotkey.h"
 #include "core/item.h"
+#include "core/lan.h"
 #include "core/notes.h"
 #include "core/path_input.h"
 #include "core/project_state.h"
@@ -289,6 +290,54 @@ private:
     void add_disk_hits(const std::wstring& query, TypeFilter filter, bool only_notes, std::vector<Hit>& hits, std::vector<ListSection>& sections);
     static bool is_disk_row(const Item& item);  // the row that starts it or says how it is going
     void add_search_folder(const std::wstring& path);
+
+    // "ip tara" (app_lan.cpp): who is in this computer's own networks. Asked when the list is opened, and again while it is open.
+    struct LanNet {
+        std::wstring id, name;  // of the adapter
+        std::wstring network;   // "192.168.1.0/24"
+        uint32_t index = 0, own = 0, gateway = 0;
+        bool connected = false;
+        LanRange range;         // last 0: nobody is asked
+    };
+    struct LanFound {
+        std::wstring net;  // LanNet::id
+        LanRow row;
+        size_t round = 0;  // in which it answered last
+    };
+    struct LanSearch {
+        std::wstring adapter;  // only this one; empty: all that are hardware
+        std::shared_ptr<std::atomic<bool>> cancel;
+        std::vector<LanNet> nets;
+        std::vector<LanFound> found;
+        std::map<std::wstring, size_t> since;  // by network: the round in which it was asked for the first time
+        size_t round = 0;
+        bool asking = false, drawing = false;
+    };
+    std::optional<LanSearch> lan_;
+    std::wstring lan_only_;                 // for the next one
+    LanMemory lan_memory_;                  // ui-state.tsv: "lan<TAB>..."
+    bool lan_dirty_ = false;
+    std::map<std::wstring, LanRow> lan_rows_;  // by key, of the list
+    bool is_lan_query(const std::wstring& query) const;
+    bool lan_query(const std::wstring& query, std::vector<Hit>& hits);
+    void query_again_for_lan();
+    void start_lan(const std::wstring& adapter);
+    void stop_lan();
+    void lan_round();
+    void on_lan_device(const std::wstring& net, const std::wstring& network, const LanDevice& device, size_t round);
+    void on_lan_round(size_t round);
+    void ask_lan_name(const LanDevice& device);
+    void name_lan_device(const MacAddress& mac, std::wstring name);
+    Item lan_item(const LanRow& row) const;
+    void add_lan_items(std::vector<Item>& items) const;
+    std::optional<LanDevice> lan_device(const Item& item) const;
+    bool activate_lan(const Item& item);
+    std::optional<std::vector<Item>> lan_actions(const Item& item) const;
+    bool run_lan_action(const Item& parent, const std::wstring& action);
+    bool lan_row_info(const Item& item, RowInfo& info) const;
+    bool lan_footer(const Item& item, Footer& f) const;
+    bool lan_quick_action(const Item& item, wchar_t key);
+    bool add_lan_preview(const Item& item, Preview& pv) const;
 
     // "Search inside" (app_inside.cpp): a text in the files of one place, or the name of one, without what is left out.
     struct InsidePlace {
@@ -622,7 +671,7 @@ private:
     std::vector<Item> system_rows_;              // of the present list (hits point into it)
     std::vector<ListSection> system_sections_;   // its headings
     size_t system_top_ = 0;                      // rows above it: picked for this text before
-    std::wstring system_hint_;                   // under "No results"
+    std::wstring system_hint_, system_title_;                   // under "No results"
 
     // The programs that run (app_processes.cpp): "kill", who has a file open, the build that fails because its program runs
     void look_at_programs();
@@ -768,7 +817,7 @@ private:
     size_t index_watches_ = 0;                        // different ones, each with its own watch
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
     enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9,
-                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12, kTimerNotes = 13, kTimerUsbSlow = 14, kTimerUsbChange = 15, kTimerInside = 16, kTimerIgnore = 17 };
+                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12, kTimerNotes = 13, kTimerUsbSlow = 14, kTimerUsbChange = 15, kTimerInside = 16, kTimerIgnore = 17, kTimerLan = 18, kTimerLanDraw = 19 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics
     size_t query_next_ = 0;
     std::atomic<ULONGLONG> warm_ms_{0};  // written by the warm thread

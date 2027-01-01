@@ -136,8 +136,8 @@ void App::leave_inside() {
 
 // The window closed: the next time it begins with the search by name, which offers the way back.
 void App::on_hidden() {
-    if (!inside_) return;
-    leave_inside();
+    stop_lan();
+    if (inside_) leave_inside();
 }
 
 void App::on_scope(ScopeAction action, const Item* selected) {

@@ -274,6 +274,7 @@ void App::on_host_checked(const HostChecked& checked) {
 }
 
 bool App::remote_query(const std::wstring& query, std::vector<Hit>& hits) {
+    if (is_lan_query(query)) return false;  // "ip tara": no computer of that name
     // "ip 50": the way used last; "tw 50" / "rdp 50": that way; a whole IP address alone: like "ip".
     std::optional<RemoteVia> forced;
     std::optional<std::wstring> rest = scoped_query(query, L"ip");

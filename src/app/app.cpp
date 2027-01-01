@@ -96,6 +96,8 @@ constexpr BuiltinCommand kCommands[] = {
      L"Ada göre aramada da dosya içinde aramada da görünmeyen klasör ve dosyalar"},
     {L"kill", L"Close a program", L"Program kapat", L"Lists what runs; or type: kill <name>", L"Çalışanları listeler; ya da yaz: kill <ad>"},
     {L"pc", L"This computer", L"Bu bilgisayar", L"Name, Windows, memory, disks, IP address; or type: pc", L"Ad, Windows, bellek, diskler, IP adresi; kısaca yaz: pc"},
+    {L"lan", L"Find boards on the network", L"Ağdaki kartları bul", L"IP addresses of what is connected, what is new on top; or type: ip scan",
+     L"Bağlı kart ve bilgisayarların IP'si, yeni takılan en üstte; kısaca yaz: ip tara"},
     {L"devices", L"Plugged-in devices", L"Takılı aygıtlar", L"USB devices and COM ports with VID and PID; or type: com", L"USB aygıtları ve COM portları, VID ve PID ile; kısaca yaz: com"},
     {L"usb", L"Safely remove USB drive", L"USB'yi güvenle çıkar", L"Removes the only one at once; asks when there are several",
      L"Takılı tek USB'yi hemen çıkarır; birden fazlaysa sorar"},
@@ -317,6 +319,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     if (file_scan_) *file_scan_ = true;
     stop_disk_search();
     stop_inside();
+    stop_lan();
     save_ignore();
     if (warm_.joinable()) {
         warm_cancel_ = true;
@@ -417,6 +420,8 @@ void App::load_ui_state() {
             const size_t tab = line.find('\t', 3);
             const auto setup = tab == std::string::npos ? std::nullopt : parse_ip_setup(std::string_view(line).substr(tab + 1));
             if (setup && !setup->automatic) ip_used_[widen(line.substr(3, tab - 3))].push_back(*setup);
+        } else if (line.compare(0, 4, "lan\t") == 0) {
+            lan_memory_.read(std::string_view(line).substr(4));
         } else if (line.compare(0, 7, "ignore\t") == 0) {  // switched off, newest first; what counts is in settings.yaml
             if (const std::wstring p = clean_ignore_pattern(widen(std::string_view(line).substr(7))); !p.empty()) ignore_off_.push_back(p);
         } else if (line.compare(0, 5, "find\t") == 0) {
@@ -455,6 +460,7 @@ void App::write_ui_state() {
         text += "remote\t" + narrow(host) + '\t' + (via == RemoteVia::Rdp ? "rdp" : via == RemoteVia::Folder ? "folder" : "tv") + '\n';
     for (const auto& [adapter, setups] : ip_used_)
         for (const IpSetup& s : setups) text += "ip\t" + narrow(adapter) + '\t' + ip_setup_text(s) + '\n';
+    for (const std::string& l : lan_memory_.lines()) text += "lan\t" + l + '\n';
     for (const std::wstring& p : ignore_off_) text += "ignore\t" + narrow(p) + '\n';
     for (const Find& f : finds_) text += "find\t" + (f.root.empty() ? std::string("*") : narrow(f.root)) + '\t' + narrow(f.text) + '\n';
     if (inside_case_ || inside_word_) text += std::string("inside\t") + (inside_case_ ? "case " : "") + (inside_word_ ? "word" : "") + '\n';
@@ -806,6 +812,10 @@ void App::rebuild_items() {
             it.keywords += L" pc bilgisayar computer sistem bilgisi system info ram bellek memory disk cpu işlemci seri no";
             it.glyph = kGlyphComputer;
         }
+        if (it.target == L"lan") {
+            it.keywords += L" ip tara scan ağ ag network lan ethernet kart board cihaz device bilgisayar computer adres address arp ping mac bul find";
+            it.glyph = kGlyphChip;
+        }
         if (it.target == L"devices") {
             it.keywords += L" aygıt device usb com port seri serial kart board vid pid sürücü driver";
             it.glyph = kGlyphDevice;
@@ -912,6 +922,8 @@ void App::run_query(const std::wstring& query, bool extended) {
     remote_listed_.clear();  // remote_query() fills it
     system_sections_.clear();
     system_hint_.clear();
+    system_title_.clear();
+    if (lan_ && !is_lan_query(query)) stop_lan();
     std::vector<Hit> hits;
     std::vector<Hit> weak;  // found by words that are not shown: after everything else
     bool plain_search = false, only_notes = false;
@@ -973,7 +985,7 @@ void App::run_query(const std::wstring& query, bool extended) {
     if (filter != TypeFilter::All) std::erase_if(hits, [&](const Hit& h) { return type_filter_of(h.item->kind) != filter; });
     counts[0] = std::accumulate(counts.begin() + 1, counts.end(), size_t{0});
     launcher_.set_type_counts(counts);
-    launcher_.set_empty_hint(plain_search && !empty_query && (filter == TypeFilter::File || filter == TypeFilter::Folder) ? searched_places() : system_hint_);
+    launcher_.set_empty_hint(plain_search && !empty_query && (filter == TypeFilter::File || filter == TypeFilter::Folder) ? searched_places() : system_hint_, system_title_);
 
     if (card) {
         Item it;
@@ -1138,6 +1150,10 @@ void App::on_activate(const Item& item, LaunchMode mode) {
         }
         if (item.target == L"left-out") {
             show_left_out(nullptr);
+            return;
+        }
+        if (item.target == L"lan") {
+            launcher_.type(loc(L"ip scan", L"ip tara"));
             return;
         }
         if (item.target == L"kill" || item.target == L"pc" || item.target == L"devices") {  // the list, as if its word was typed
@@ -2144,6 +2160,11 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 if (launcher_.visible() && !launcher_.in_action_panel() && !disk_) start_disk_search();
             } else if (wp == kTimerInside) {
                 start_inside();
+            } else if (wp == kTimerLan) {
+                if (launcher_.visible() && lan_) lan_round();
+                else stop_lan();
+            } else if (wp == kTimerLanDraw) {
+                query_again_for_lan();
             } else if (wp == kTimerIgnore) {
                 save_ignore();
             } else if (wp == kTimerRescanApps) {

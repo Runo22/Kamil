@@ -162,12 +162,14 @@ appearance:
 )"},
     {"computer", "This computer: IP address, PATH, closing programs, devices", "Bu bilgisayar: IP, PATH, program kapatma, aygıtlar",
      R"(- `ip`: the network adapters and their addresses. `Enter`, then pick one used before or type a new one: `10` is enough in a network you are in, `10.0.0.5/16 10.0.0.1` says all. Windows asks for permission; the card can undo it. `ip` `Enter` `Enter` goes back and forth between automatic (DHCP) and the last address set by hand.
+- `ip scan` (or **Find boards on the network** in the `ip` list): who is in this computer's network, with address, maker and MAC. While it is open it looks again every few seconds: a board you plug in now turns up on top as **new**. `Enter` copies its address, `Alt+A` gives it a name; typing the name is enough from then on, even when its address has changed. Nobody is asked while the list is closed.
 - `path`: the environment variables and the folders of PATH. On any folder `Ctrl+K` → **Add to PATH**.
 - `kill`: what runs. `Enter` closes a program as its X does, `Shift+Enter` ends it at once. `kill 8080` finds the one that listens on a port, `kill explorer` restarts the taskbar.
 - A file that cannot be deleted or written: `Ctrl+K` on it → **Who is using it?** A build that fails because its program runs (`LNK1168`) offers to close it and build again.
 - `pc`: name, Windows, memory, disks, serial number. `com`: the COM ports, `Enter` copies one. `devices`: what is plugged in, a board without its driver on top.
 - Pages of Windows' settings are found by their name: network connections, hosts file, firewall, disk management …)",
      R"(- `ip`: ağ bağdaştırıcıları ve adresleri. `Enter`, sonra önce kullandığın bir adresi seç ya da yenisini yaz: bulunduğun ağda `10` yeter, `10.0.0.5/16 10.0.0.1` hepsini söyler. Windows izin sorar; karttan geri alınır. `ip` `Enter` `Enter` otomatik (DHCP) ile son sabit adres arasında gidip gelir.
+- `ip tara` (ya da `ip` listesindeki **Ağdaki kartları bul**): bu bilgisayarın ağında kimler var; IP'si, üreticisi ve MAC adresiyle. Açık kaldıkça birkaç saniyede bir yeniden bakar: şimdi taktığın kart en üstte **yeni** diye belirir. `Enter` IP'sini kopyalar, `Alt+A` karta ad verir; sonra adını yazman yeter, IP'si değişse bile. Liste kapalıyken ağa bir şey sorulmaz.
 - `path`: ortam değişkenleri ve PATH'teki klasörler. Herhangi bir klasörde `Ctrl+K` → **PATH'e ekle**.
 - `kill`: çalışan programlar. `Enter` X'ine basmış gibi kapatır, `Shift+Enter` zorla. `kill 8080` o portu dinleyeni bulur, `kill explorer` görev çubuğunu yeniden başlatır.
 - Silinemeyen ya da yazılamayan dosya: üstünde `Ctrl+K` → **Kim kullanıyor?** Programı açık olduğu için düşen build (`LNK1168`) kapatıp yeniden derlemeyi önerir.
