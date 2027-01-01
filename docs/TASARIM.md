@@ -849,6 +849,7 @@ Altta her zaman: **Dosyada aç** (ilgili YAML'i VS Code'da açar), **Varsayılan
 | Özel komutlar (`commands:`): `run` komut satırı veya seçili projede `action`, yer tutucular, `keyword` ve **yalnızca Kamil açıkken** çalışan `hotkey` (karar: Kamil gizliyken hiçbir komut çalışmaz; tek global kısayol pencereyi açan) | ✓ |
 | Hız: File API önbelleği + arka planda ön okuma (Ctrl+K anında), yazarken daraltan + paralel dosya araması (200 bin dosyada tuş başı ~3–10 ms) | ✓ |
 | Eylem paneli, `Tab` tamamlama, alt bilgi çubuğu, iş durumu | ✓ |
+| Dosyaların içinde arama ve tek *Hariç* listesi (2027-01-01, [belgesi](arama/METIN_ARAMA.md)); `ip tara` ve Aç / Kaydet pencerelerinde Kamil (§5.8) | ✓ gerçek Windows 10 ve 11'de denendi |
 
 ### 11.2 Sıradaki fazlar
 

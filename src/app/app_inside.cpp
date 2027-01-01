@@ -342,14 +342,14 @@ void App::show_inside(bool extended) {
         return only_phrase ? static_cast<size_t>(std::count_if(f.hits.begin(), f.hits.end(), [](const TextHit& h) { return h.phrase; })) : f.hits.size();
     };
     s.lines = s.in_files = s.hidden_lines = 0;
-    std::set<std::wstring_view> seen;
+    std::set<std::wstring_view> once;
     s.twice.clear();
     for (const size_t i : shown)
         if (const size_t n = lines_of(s.files[i], phrase)) {
             s.lines += n;
             ++s.in_files;
             const std::wstring_view name = std::wstring_view(s.folded[i].first).substr(s.folded[i].first.rfind(L'\\') + 1);
-            if (!seen.insert(name).second) s.twice.emplace(name);
+            if (!once.insert(name).second) s.twice.emplace(name);
         }
     for (const size_t i : hidden) s.hidden_lines += lines_of(s.files[i], phrase || hidden_phrase);
 

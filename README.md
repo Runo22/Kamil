@@ -478,7 +478,7 @@ kendi `netsh`'i yapar), sonucu bir kart söyler; karttaki *Geri al* öncekine d�
 - `Ctrl+K`: tarayıcıda aç, ping, bağlan (TeamViewer, Uzak Masaüstü, klasörler), MAC'i kopyala.
 - *MAC'i yazılımla verilmiş*: geliştirilmekte olan kartların çoğu böyledir. Üretici tablosu IEEE listesinden, 144 üretici.
 - Kart başka bir ağdaysa (bilgisayar `10.0.0.5`, kart `192.168.1.50`) buradan görünmez: önce `ip` `Enter` ile bu bilgisayara o ağdan bir adres ver.
-- Yalnız sorulunca ve yalnız bilgisayarın kendi özel ağında, adres başına tek bir ARP sorusu; port denenmez. `/22`'den büyük ağda yalnız
+- Yalnız sorulunca ve yalnız bilgisayarın kendi özel ağında: adres başına tek bir ARP sorusu, yanıt verenlere bir de adları; port denenmez. `/22`'den büyük ağda yalnız
   yakındaki 256 adrese bakılır. VirtualBox, Hyper-V gibi sanal bir ağ için: `ip` → o bağdaştırıcı → *Kartları ve bilgisayarları bul*.
 
 ### PATH

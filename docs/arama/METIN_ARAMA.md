@@ -1,8 +1,8 @@
 # Dosyaların içinde arama ve "Hariç" listesi
 
 > 2027-01-01. İstek: projelerde metin araması; her yerde geçen bir *ignore* listesi, son kullanılan birkaçını hatırlaması, belki
-> ayrı bir menüyle düzenlenmesi. "Alternatifleri değerlendir, en kullanışlı yöntemi bulmaya çalışalım." Kullanıcı klavyeyi sevmiyor,
-> bilgisayarı internetsiz, projeleri C++/CMake ve STM32 (bol `Drivers`, `Middlewares`).
+> ayrı bir menüyle düzenlenmesi. "Alternatifleri değerlendir, en kullanışlı yöntemi bulmaya çalışalım." Ölçüt: az klavye, internetsiz
+> bilgisayar, C++/CMake ve kart yazılımı projeleri (bol `Drivers`, `Middlewares`).
 
 ## Karar
 
@@ -16,7 +16,7 @@ listenin sonunda *Hariç tutulan yerlerde 60 satır daha* yazar.
 | Yol | Kimde var | İyi yanı | Neden o değil |
 |---|---|---|---|
 | Arama kutusuna yazmak: `uart -Drivers` | Sublime (`-klasör/*`), Visual Studio (`!`) | Yeni düğme istemez | Her aramada yeniden yazılır; kodda `-` ve `!` zaten geçer. Sublime kullanıcıları kalıcısını istiyor [1] |
-| Her aramanın kendi "hariç" kutusu | VS Code, Visual Studio | Esnek | Desen dili bilmek ister (`**/Drivers/**`), kutu aramalar arasında unutulur ya da yanlışlıkla dolu kalır. VS Code 1.73 bu yüzden sonuçların sağ tık menüsüne *Exclude Folder from Search*'i koydu [2] |
+| Her aramanın kendi "hariç" kutusu | VS Code, Visual Studio | Esnek | Desen dili bilmek ister (`**/Drivers/**`), kutu her pencerede ayrıdır, yanlışlıkla dolu kalınca sonuç eksik çıkar. VS Code 1.73 sonuçların sağ tık menüsüne *Exclude Folder from Search*'i ekledi [2]: iyi fikir, buraya da alındı |
 | Yalnız ayar dosyası | ripgrep (`.ignore`, `.rgignore`) | Kalıcı, projeyle taşınır | Aramanın ortasında dosya açıp düzenlemek gerekir [3] |
 | Adı olan kümeler (*kod*, *sürücülerle*) | JetBrains (*Scopes*) | Birden çok alışkanlığa uyar | Önce küme kurulur, sonra seçilir; iki adım ve yönetilecek bir şey daha. Kullanıcıları projeden bağımsız varsayılan istiyor [4] |
 | Son N listeyi hatırlamak | Visual Studio arama metinlerinin son 20'sini saklar [5] | Yazmaktan kurtarır | Birbirine benzeyen uzun satırlar arasından seçmek gerekir; hangisinde ne vardı okunmaz |
@@ -46,6 +46,9 @@ her biri kendi satırında. Aramaya göre birini açıp kapatmak bir tıktır ve
 yanında `rg.exe` taşımaya gerek kalmaz (H5, tek exe). Kod dosyaları belgelerden, onlar da hariç tutulanlardan önce okunur: ilk satırlar hep
 işe yarayacak olanlardır. UTF-8, UTF-16 ve eski Türkçe Windows (1254) dosyaları aynı okunur; `sicaklik`, *Sıcaklık*'ı bulur.
 8 MB'tan büyük dosyalara ve ikili türlere bakılmaz. Sınır 2000 satır, dosya başına 100.
+
+**Karşılaştırıldı:** rastgele üretilen 1000 klasör ağacında ve `.gitignore`'da `git`'in yok saymadığı dosyaların tam olarak aynısına baktı;
+`ripgrep`'in bulduğu satırların hepsini buldu (fazlası: harf katlaması ve sözcüklerin ayrı ayrı geçtiği satırlar).
 
 **Hız** (gerçek Windows'ta, `C:\vcpkg` klasöründe ölçüldü; 2027-01-01):
 

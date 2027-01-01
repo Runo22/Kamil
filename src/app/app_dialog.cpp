@@ -25,7 +25,7 @@ HWND below_the_taskbar() {
         RECT r{};
         wchar_t cls[32]{};
         GetClassNameW(w, cls, 32);
-        if (pid != GetCurrentProcessId() && IsWindowVisible(w) && GetWindowRect(w, &r) && !IsRectEmpty(&r) && !(GetWindowLongPtrW(w, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) && std::wstring_view(cls) != L"Shell_TrayWnd") return w;
+        if (pid != GetCurrentProcessId() && IsWindowVisible(w) && !IsIconic(w) && GetWindowRect(w, &r) && !IsRectEmpty(&r) && !(GetWindowLongPtrW(w, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) && std::wstring_view(cls) != L"Shell_TrayWnd") return w;
     }
     return nullptr;
 }
