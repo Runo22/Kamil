@@ -271,11 +271,7 @@ void App::save_index_cache() {
         }
         std::filesystem::rename(tmp, file, ec);  // atomic replace: a crash never leaves half a cache
         blob.reset();
-        // The scan went through hundreds of thousands of small blocks: the heap keeps their room unless it is asked.
-        struct {
-            DWORD version = 1, flags = 0;
-        } optimize;  // HEAP_OPTIMIZE_RESOURCES_INFORMATION
-        HeapSetInformation(nullptr, static_cast<HEAP_INFORMATION_CLASS>(3 /* HeapOptimizeResources */), &optimize, sizeof(optimize));
+        give_back_memory();  // the scan went through hundreds of thousands of small blocks
     });
 }
 

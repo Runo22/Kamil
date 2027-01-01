@@ -41,4 +41,8 @@ AdminResult run_as_admin(const std::wstring& exe, const std::wstring& args, uint
 // Quotes one argument following the CommandLineToArgvW rules.
 std::wstring quote_arg(const std::wstring& arg);
 
+// After something that went through a great many small blocks: the heap keeps their room unless it is asked. Takes some
+// milliseconds: not on the UI thread.
+void give_back_memory();
+
 }  // namespace kamil

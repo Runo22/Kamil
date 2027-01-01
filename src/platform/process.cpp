@@ -138,4 +138,11 @@ AdminResult run_as_admin(const std::wstring& exe, const std::wstring& args, uint
     return r;
 }
 
+void give_back_memory() {
+    struct {
+        DWORD version = 1, flags = 0;
+    } optimize;  // HEAP_OPTIMIZE_RESOURCES_INFORMATION
+    HeapSetInformation(nullptr, static_cast<HEAP_INFORMATION_CLASS>(3 /* HeapOptimizeResources */), &optimize, sizeof(optimize));
+}
+
 }  // namespace kamil

@@ -210,7 +210,11 @@ if ('dialog' -in $parts -or 'ways' -in $parts) {
     Say "---- Kamil over $kind"
     Show-Dialog $kind $(if ($kind -in 'save', 'old') { 'rapor.txt' } else { '' }); Keys '^%k' 1300; Shot "dialog-$kind-kamil"; Keys '{ENTER}' 2000; Shot "dialog-$kind-kamil-2"; Dlg where; Result '{ENTER}'
   }
-  Show-Dialog save 'rapor.txt'; Keys '^%k' 900; Keys 'proje' 1200; Shot 'dialog-typed'; Keys '{ENTER}' 2000; Dlg where; Result '{ENTER}'
+  New-Item -ItemType Directory -Force 'C:\Lab\kart' | Out-Null; git init -q C:\Lab\kart; Set-Content 'C:\Lab\kart\ayarlar.txt' 'x'; Start-Sleep 1
+  Start-Kamil $new ($base + "dev:`n  project_roots: ['C:\Lab']`n") $false; Start-Sleep 3
+  Say '---- a project, by its name'; Show-Dialog save 'rapor.txt'; Keys '^%k' 900; Keys 'kart' 1200; Shot 'dialog-typed'; Keys '{ENTER}' 2000; Dlg where; Result '{ENTER}'
+  foreach ($kind in 'open', 'save', 'folder') { Say "---- a file, over $kind"; Show-Dialog $kind $(if ($kind -eq 'save') { 'rapor.txt' } else { '' }); Keys '^%k' 900; Keys 'ayarlar.txt' 1200; Shot "dialog-file-$kind"; Keys '{ENTER}' 2000; Dlg where; Result '{ENTER}' }
+  Say '---- only go there, by the list of actions'; Show-Dialog folder ''; Keys '^%k' 1300; Keys '^k' 600; Shot 'dialog-actions'; Keys '{DOWN}' 200; Keys '{ENTER}' 1800; Dlg where; Result '{ESC}'
   # a real program: what is written in Notepad is saved where Kamil says
   Start-Process notepad; Start-Sleep 4; Keys 'merhaba' 400; Keys '^s' 3000; Shot 'dialog-notepad'; Dlg where; Keys 'notum.txt' 500; Keys '^%k' 1300; Keys '{ENTER}' 2000; Shot 'dialog-notepad-2'; Dlg where; Keys '{ENTER}' 1500
   Say "saved by Notepad: $((Get-ChildItem C:\Lab -Recurse -Filter notum*).FullName -join ', ')"

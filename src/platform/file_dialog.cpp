@@ -121,12 +121,25 @@ bool wait_until(DWORD ms, F&& done) {
 
 bool closed(const FileDialog& d) { return !IsWindow(d.window) || !IsWindowVisible(d.window); }
 
+// Kamil has just closed: until that window is in front again it does nothing of what it is told.
+void wait_for_front(const FileDialog& d) {
+    wait_until(600, [&] { return GetForegroundWindow() == d.window; });
+}
+
+// What its button does depends on where the keyboard is: in the list it opens what is selected there.
+void keyboard_to_name(const FileDialog& d) {
+    wait_for_front(d);
+    if (focus_in(d.window) == d.name) return;
+    PostMessageW(d.window, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(d.name), TRUE);
+    wait_until(600, [&] { return focus_in(d.window) == d.name; });
+}
+
 // By the address bar, as one does it by hand: a click on its empty end, the folder, Enter. What is typed as the name stays,
 // and Enter saves nothing there. Only when that box has the keyboard: else the window takes Enter for its button "Save".
 // The name box is no way for "Save As": it shows a text that another program puts there, but the window goes by what the user
 // typed, and its button saves the file under the old name in the old folder. Both seen on Windows 10 and 11, 2027-01-01.
 DialogAnswer go_by_address(const FileDialog& d, const std::wstring& folder) {
-    wait_until(600, [&] { return GetForegroundWindow() == d.window; });  // Kamil has just closed
+    wait_for_front(d);
     const HWND band = below(d.window, L"Address Band Root"), bar = band ? below(band, L"Breadcrumb Parent") : nullptr;
     const HWND crumbs = bar ? below(bar, L"ToolbarWindow32") : nullptr;
     if (!crumbs) return DialogAnswer::Silent;
@@ -150,6 +163,7 @@ DialogAnswer go_by_address(const FileDialog& d, const std::wstring& folder) {
 
 // By the name box: types the folder there and presses the button. Not for "Save As" of today, see above.
 DialogAnswer go_by_name(const FileDialog& d, const std::wstring& folder) {
+    keyboard_to_name(d);
     const std::wstring typed = text_of(d.name), path = folder.ends_with(L'\\') ? folder : folder + L"\\";
     SetLastError(0);
     if (!set_text(d.name, path)) return GetLastError() == ERROR_ACCESS_DENIED ? DialogAnswer::NotAllowed : DialogAnswer::Silent;
@@ -181,6 +195,7 @@ DialogAnswer dialog_go_to(const FileDialog& d, const std::wstring& folder, bool 
 
 DialogAnswer dialog_open(const FileDialog& d, const std::wstring& file) {
     if (!IsWindow(d.window) || GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES) return DialogAnswer::Gone;
+    keyboard_to_name(d);
     SetLastError(0);
     if (!set_text(d.name, file)) return GetLastError() == ERROR_ACCESS_DENIED ? DialogAnswer::NotAllowed : DialogAnswer::Silent;
     if (text_of(d.name) != file) return DialogAnswer::Silent;

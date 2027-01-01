@@ -14,6 +14,7 @@
 #include "core/settings_writer.h"
 #include "core/text.h"
 #include "platform/disks.h"
+#include "platform/process.h"
 
 namespace kamil {
 
@@ -134,7 +135,10 @@ void App::leave_inside() {
     inside_.reset();
     launcher_.type(query);
     launcher_.select_key(key);
+    const bool many = last_inside_->read > 1000;
     if (last_inside_->opened.empty()) last_inside_.reset();  // no line of it was opened: nothing to come back to
+    else last_inside_->rows = {};                            // they are made anew then
+    if (many) executor_->post([] { give_back_memory(); });
 }
 
 // The window closed: the next time it begins with the search by name, which offers the way back.

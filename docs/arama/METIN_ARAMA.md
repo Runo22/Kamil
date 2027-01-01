@@ -47,7 +47,15 @@ yanında `rg.exe` taşımaya gerek kalmaz (H5, tek exe). Kod dosyaları belgeler
 işe yarayacak olanlardır. UTF-8, UTF-16 ve eski Türkçe Windows (1254) dosyaları aynı okunur; `sicaklik`, *Sıcaklık*'ı bulur.
 8 MB'tan büyük dosyalara ve ikili türlere bakılmaz. Sınır 2000 satır, dosya başına 100.
 
-@@HIZ@@
+**Hız** (gerçek Windows'ta, `C:\vcpkg` klasöründe ölçüldü; 2027-01-01):
+
+| | Windows 10 kabuğu, koruma kapalı | Windows 11 ARM, Defender açık |
+|---|---|---|
+| İlk arama, dosyalar diskten ilk kez okunurken | 3.646 dosya 2,8 sn | 3.526 dosya 4,5 sn |
+| Sonraki arama | 3.887 dosya 0,27 sn | 3.839 dosya 0,38 sn |
+| Bütün proje, 14.741 dosya | 1,9 sn | 4,2 sn |
+
+İlk satırlar bitmesini beklemeden gelir. Birkaç yüz dosyalık bir proje ilk seferde de göz açıp kapayıncaya kadar biter.
 
 ## Kaynaklar
 

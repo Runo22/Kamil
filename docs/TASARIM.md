@@ -318,6 +318,15 @@ meta ile başlık, kısayol, çalışma modu, Python yorumlayıcısı belirlenir
   bildiğini unutup yeniden sorar, yönetici istemez). ARP güvenlik duvarından etkilenmez; kartların çoğu `ping`e yanıt vermez ama buna verir.
   Liste açıkken üç saniyede bir, en çok 15 kez; kapalıyken hiç. Görülenler MAC adresiyle `ui-state.tsv`'de (`lan<TAB>…`).
   Üretici tablosu `tools/gen_mac_vendors.py` ile IEEE listesinden üretilir.
+- **Aç / Kaydet penceresi** (`src/app/app_dialog.cpp`, `src/platform/file_dialog.h`): Kamil açılırken öndeki pencere Windows'un dosya
+  penceresiyse (`#32770`, 50 µs'de anlaşılır) seçilen klasöre o gider. Yol, gerçek pencerelerde denenerek seçildi (`tools/desktop`, Windows 10
+  ve 11, 2027-01-01):
+  - **Seçilen:** adres çubuğunun boş ucuna tıklama, klasör, `Enter`. Dosya adına dokunmaz, orada `Enter` hiçbir şey kaydetmez. Yalnız imleç
+    gerçekten o kutudayken gönderilir.
+  - **Olmaz:** modern *Farklı Kaydet*'in ad kutusuna yazıp düğmeye basmak. Pencere başka programın yazdığını gösterir ama kullanmaz: dosyayı
+    eski adla eski klasöre kaydeder. Gizli adres kutusuna `Enter` göndermek de aynı sonucu verir.
+  - **Yetmez:** `Ctrl+L` göndermek; pencere o an önde değilse tuş başka yere gider.
+  - Windows XP görünümlü eski pencerelerde ad kutusu güvenlidir, orada o kullanılır ve yazılı ad geri konur.
 - `path`: yalnız kullanıcının PATH'i yazılır (`HKCU\Environment`), girdiler yazıldıkları gibi kalır. `WM_SETTINGCHANGE` gelince Kamil kendi
   ortamını da günceller: başlattığı programlar eskiden Kamil'in açıldığı günkü PATH'i alıyordu.
 - `pc`, `com`, `aygıt`: arka planda okunur, sürekli izlenen bir şey yok (H4).
