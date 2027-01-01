@@ -88,6 +88,18 @@ appearance:
   ignore: ['third_party', '*.map', 'SensorBoard/Drivers']
   gitignore: true
 )"},
+    {"dialog", "In windows for opening and saving", "Aç / Kaydet penceresinde",
+     R"(While a program asks for a file (*Open*, *Save As*, *Select Folder*), open Kamil as always: it knows that window, its name stands before the search.
+- First come the folders that are open in Explorer, then those you use most and your projects. `Enter` or a click, and the window goes there; the file name you typed stays.
+- A file in an *Open* window is opened at once; in a *Save* window it leads to its folder.
+- × beside the name (or `Backspace`): Kamil as it always is.
+- Not for programs with windows of their own. Into the window of a program that runs as administrator nobody else may type: Kamil copies the path then.)",
+     R"(Bir program dosya sorarken (*Aç*, *Farklı Kaydet*, *Klasör Seç*) Kamil'i her zamanki gibi aç: o pencereyi tanır, adı aramanın başında durur.
+- Önce Gezgin'de açık klasörler, sonra en çok kullandıkların ve projelerin gelir. `Enter` ya da bir tık: pencere oraya gider, yazdığın dosya adı kalır.
+- *Aç* penceresinde seçilen dosya hemen açılır; *Kaydet* penceresinde o dosyanın klasörüne gidilir.
+- Adın yanındaki × (ya da `Backspace`): her zamanki Kamil.
+- Kendi penceresini kullanan programlarda olmaz. Yönetici olarak çalışan programın penceresine başka program yazamaz: Kamil o zaman yolu kopyalar.)",
+     nullptr},
     {"browse", "Browse into a folder", "Klasörde gezinme",
      R"(With a folder selected, press `\`: its contents are listed (hidden ones too). Typing filters, `\` on a sub folder goes deeper, `Backspace` goes back up.
 - You can also type or paste a path: `C:\`, `~\.conan\`, `%APPDATA%\`.)",

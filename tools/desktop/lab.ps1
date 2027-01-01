@@ -1,6 +1,6 @@
 # Tries Kamil on a real Windows desktop (see desktop_lab.cpp). What it finds goes to .\out, first summary.txt; it never fails
 # the job. parts.txt says which parts run: windows (without Kamil), focus, win-d, usb, front, system, memory,
-# start, early, race, dialog, lan, inside.
+# start, early, race, dialog (and ways), lan, inside.
 $ErrorActionPreference = 'Continue'
 $out = Join-Path (Get-Location) 'out'; New-Item -ItemType Directory -Force $out | Out-Null
 $lab = (Get-ChildItem -Recurse -Filter desktop_lab.exe | Select-Object -First 1).FullName
@@ -171,7 +171,7 @@ function Keys($k, $wait) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -
 function Log-Lines($pattern) { Get-Content "$dir\data\cache\kamil.log" -Encoding utf8 -ErrorAction SilentlyContinue | Select-String $pattern | ForEach-Object { Say "       $($_.Line)" } }
 
 # ---- the windows in which programs ask for a file (dialog_lab.cpp)
-if ('dialog' -in $parts) {
+if ('dialog' -in $parts -or 'ways' -in $parts) {
   Say '== windows for opening and saving'
   $dlg = (Get-ChildItem lab -Recurse -Filter dialog_lab.exe | Select-Object -First 1).FullName
   New-Item -ItemType Directory -Force 'C:\Lab\proje\src', 'C:\Lab\baska klasor' | Out-Null
@@ -182,6 +182,16 @@ if ('dialog' -in $parts) {
     Start-Process $dlg -ArgumentList 'show', $kind, 'C:\Lab\proje', "`"$name`"", 'C:\Lab\result.txt'; Start-Sleep 3
   }
   function Result($how) { Keys $how 1200; Say "   result: $(Get-Content C:\Lab\result.txt -Encoding utf8 -ErrorAction SilentlyContinue)"; Get-Process dialog_lab -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 400 }
+  if ('ways' -in $parts) {  # which way does it go, and what comes of the name?
+    foreach ($kind in 'save', 'open', 'folder') {
+      foreach ($way in 'hidden', 'click', 'keys', 'replace', 'notify') {
+        if ($kind -ne 'save' -and $way -in 'replace', 'notify') { continue }
+        Say "---- $kind, $way"
+        Show-Dialog $kind $(if ($kind -eq 'save') { "yeni-$way.txt" } else { '' }); Dlg try $way 'C:\Lab\baska klasor'; Shot "way-$kind-$way"; Result '{ENTER}'; Keys '{ESC}' 300
+      }
+    }
+  }
+  if ('dialog' -in $parts) {
   foreach ($kind in 'open', 'save', 'folder', 'old', 'tree') {
     $name = if ($kind -in 'save', 'old') { 'rapor.txt' } else { '' }
     Say "---- $kind"
@@ -190,8 +200,17 @@ if ('dialog' -in $parts) {
   }
   Show-Dialog open ''; Dlg file 'C:\Lab\baska klasor\not.txt'; Result '{ESC}'
   Start-Process explorer.exe 'C:\Lab\proje\src'; Start-Sleep 3; Start-Process explorer.exe '"C:\Lab\baska klasor"'; Start-Sleep 4; Dlg explorer
+  # Kamil itself over them: the first row is the folder that is open in Explorer
+  Start-Kamil $new ($base + "dev:`n  project_roots: ['C:\Lab']`n") $false
+  foreach ($kind in 'open', 'save', 'folder', 'old') {
+    Say "---- Kamil over $kind"
+    Show-Dialog $kind $(if ($kind -in 'save', 'old') { 'rapor.txt' } else { '' }); Keys '^%k' 1300; Shot "dialog-$kind-kamil"; Keys '{ENTER}' 2000; Shot "dialog-$kind-kamil-2"; Dlg where; Result '{ENTER}'
+  }
+  Show-Dialog save 'rapor.txt'; Keys '^%k' 900; Keys 'proje' 1200; Shot 'dialog-typed'; Keys '{ENTER}' 2000; Dlg where; Result '{ENTER}'
+  Log-Lines '\[(dialog|ui)\]'; Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Process notepad; Start-Sleep 4; Keys '^o' 2500; Shot 'dialog-notepad'; Dlg where; Dlg go 'C:\Lab\proje'; Shot 'dialog-notepad-gone'; Keys '{ESC}' 500
   Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+  }
 }
 
 # ---- who is in the network: the computer's own, and one that is made for it (system_lab.cpp)
@@ -203,13 +222,14 @@ if ('lan' -in $parts) {
   $image = if ($os.Caption -match '2022') { 'mcr.microsoft.com/windows/nanoserver:ltsc2022' } elseif ($os.Caption -match '2025') { 'mcr.microsoft.com/windows/nanoserver:ltsc2025' }
   if ($image -and (Get-Command docker -ErrorAction SilentlyContinue)) {
     Say "docker: $(docker pull -q $image 2>&1)"
-    docker run -d --name kart1 $image ping -t 127.0.0.1 | Out-Null; Start-Sleep 5
+    docker network create -d nat --subnet 192.168.77.0/24 -o com.docker.network.windowsshim.networkname=lab24 lab24 | Out-Null; Start-Sleep 3; Ask net
+    docker run -d --name kart1 --network lab24 $image ping -t 127.0.0.1 | Out-Null; Start-Sleep 5
     Say "kart1: $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{.MacAddress}}{{end}}' kart1)"
-    Ask lan nat; docker stop -t 1 kart1 | Out-Null; Say 'kart1 is stopped'; Ask lan nat; docker start kart1 | Out-Null; Start-Sleep 5
+    Ask lan lab24; docker stop -t 1 kart1 | Out-Null; Say 'kart1 is stopped'; Ask lan lab24; docker start kart1 | Out-Null; Start-Sleep 5
     # Kamil itself, for that network: a second one comes while the list is open, and goes
     Start-Kamil $new $base $false
-    Keys '^%k' 900; Keys 'vethernet' 900; Keys '{ENTER}' 600; Keys 'bilgisayar' 500; Shot 'lan-adapter'; Keys '{ENTER}' 4500; Shot 'lan-list'
-    docker run -d --name kart2 $image ping -t 127.0.0.1 | Out-Null; Start-Sleep 9; Shot 'lan-new'
+    Keys '^%k' 900; Keys 'vethernet lab24' 900; Keys '{ENTER}' 600; Keys 'bilgisayar' 500; Shot 'lan-adapter'; Keys '{ENTER}' 4500; Shot 'lan-list'
+    docker run -d --name kart2 --network lab24 $image ping -t 127.0.0.1 | Out-Null; Start-Sleep 9; Shot 'lan-new'
     docker stop -t 1 kart2 | Out-Null; Start-Sleep 9; Shot 'lan-gone'; Keys '{ESC}' 300; Keys '{ESC}' 300; Keys '{ESC}' 300
     Keys '^%k' 900; Keys 'ip tara' 5000; Shot 'lan-hardware'; Keys '{ESC}' 300; Keys '{ESC}' 300
     Log-Lines '\[(lan|net)\]'

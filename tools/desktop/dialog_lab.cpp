@@ -2,6 +2,7 @@
 //   show <kind> <folder> <name> <out>   opens one and writes what was chosen; kinds: open save folder old tree
 //   tree                                the parts of the one in front
 //   trace <folder>                      types the folder and presses the button, then says what changes and when
+//   try <way> <folder>                  other ways to make it go there: hidden click keys replace notify
 //   where                               what it shows
 //   go <folder> | file <file>           what Kamil does
 //   explorer                            the folders that are open in Explorer
@@ -103,6 +104,95 @@ void tree(HWND parent, int depth) {
 
 const wchar_t* answer(DialogAnswer a) { return a == DialogAnswer::Done ? L"done" : a == DialogAnswer::NotAllowed ? L"not allowed" : a == DialogAnswer::Gone ? L"gone" : L"silent"; }
 
+HWND find(HWND parent, const wchar_t* cls, bool hidden_too) {
+    struct Look {
+        const wchar_t* cls;
+        bool hidden_too;
+        HWND found;
+    } look{cls, hidden_too, nullptr};
+    EnumChildWindows(
+        parent,
+        [](HWND w, LPARAM lp) -> BOOL {
+            auto& l = *reinterpret_cast<Look*>(lp);
+            if ((!l.hidden_too && !IsWindowVisible(w)) || class_of(w) != l.cls) return TRUE;
+            l.found = w;
+            return FALSE;
+        },
+        reinterpret_cast<LPARAM>(&look));
+    return look.found;
+}
+
+std::wstring focus_of(HWND w) {
+    GUITHREADINFO g{sizeof(g)};
+    if (!GetGUIThreadInfo(GetWindowThreadProcessId(w, nullptr), &g)) return L"?";
+    return class_of(g.hwndFocus) + L" #" + std::to_wstring(GetDlgCtrlID(g.hwndFocus));
+}
+
+// What changes, and when.
+void watch(const FileDialog& d, DWORD ms) {
+    const ULONGLONG t = GetTickCount64();
+    std::wstring last;
+    while (GetTickCount64() - t < ms) {
+        const std::wstring now = L"place \"" + dialog_place(d) + L"\", name \"" + text_of(d.name) + L"\", focus " + focus_of(d.window) + (IsWindow(d.window) ? IsWindowEnabled(d.window) ? L"" : L", ASKS SOMETHING" : L", closed");
+        if (now != last) print(L"    " + std::to_wstring(GetTickCount64() - t) + L" ms: " + now);
+        last = now;
+        Sleep(10);
+    }
+}
+
+void key(WORD vk, bool up) {
+    INPUT i{};
+    i.type = INPUT_KEYBOARD;
+    i.ki.wVk = vk;
+    i.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+    SendInput(1, &i, sizeof(i));
+}
+
+void attempt(const FileDialog& d, const std::wstring& way, const std::wstring& folder) {
+    const LPARAM text = reinterpret_cast<LPARAM>(folder.c_str());
+    const HWND ok = GetDlgItem(d.window, IDOK), band = find(d.window, L"Address Band Root", true);
+    auto press = [&] { PostMessageW(d.window, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), reinterpret_cast<LPARAM>(ok)); };
+    if (way == L"replace") {
+        SendMessageW(d.name, EM_SETSEL, 0, -1);
+        SendMessageW(d.name, EM_REPLACESEL, TRUE, text);
+        press();
+    } else if (way == L"notify") {
+        SendMessageW(d.name, WM_SETTEXT, 0, text);
+        const HWND combo = GetParent(d.name);
+        SendMessageW(GetParent(combo), WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(combo), CBN_EDITCHANGE), reinterpret_cast<LPARAM>(combo));
+        press();
+    } else {
+        HWND edit = band ? find(band, L"Edit", true) : nullptr;
+        print(L"    the address bar " + std::wstring(edit ? IsWindowVisible(edit) ? L"has a box" : L"has a hidden box" : L"has no box") + L", focus " + focus_of(d.window));
+        if (way == L"click") {
+            const HWND crumbs = find(band, L"ToolbarWindow32", false);
+            RECT r{};
+            GetClientRect(crumbs, &r);
+            const LPARAM at = MAKELPARAM(r.right - 4, r.bottom / 2);
+            PostMessageW(crumbs, WM_LBUTTONDOWN, MK_LBUTTON, at);
+            PostMessageW(crumbs, WM_LBUTTONUP, 0, at);
+        } else if (way == L"keys") {
+            SetForegroundWindow(d.window);
+            Sleep(60);
+            key(VK_CONTROL, false), key('L', false), key('L', true), key(VK_CONTROL, true);
+        }
+        const ULONGLONG t = GetTickCount64();
+        for (edit = nullptr; GetTickCount64() - t < 1000; Sleep(5)) {
+            edit = band ? find(band, L"Edit", way == L"hidden") : nullptr;
+            if (edit) break;
+        }
+        if (!edit) return print(L"    no box to type in"), watch(d, 300);
+        print(L"    the box is there after " + std::to_wstring(GetTickCount64() - t) + L" ms: \"" + text_of(edit) + L"\", focus " + focus_of(d.window));
+        SendMessageW(edit, WM_SETTEXT, 0, text);
+        PostMessageW(edit, WM_KEYDOWN, VK_RETURN, 0x001C0001);
+        PostMessageW(edit, WM_KEYUP, VK_RETURN, 0xC01C0001);
+    }
+    watch(d, 1500);
+    PostMessageW(d.window, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(d.name), TRUE);
+    Sleep(150);
+    print(L"    the name again: focus " + focus_of(d.window) + L", name \"" + text_of(d.name) + L"\"");
+}
+
 void state(const FileDialog& d) {
     static const wchar_t* const kinds[] = {L"open", L"save", L"folder"};
     print(std::wstring(L"  ") + kinds[static_cast<int>(d.kind)] + L" \"" + d.title + L"\", place \"" + dialog_place(d) + L"\", name \"" + text_of(d.name) + L"\"");
@@ -156,6 +246,8 @@ int wmain(int argc, wchar_t** argv) {
             place = p, name = n;
             Sleep(10);
         }
+    } else if (what == L"try" && argc > 3) {
+        attempt(*d, argv[2], argv[3]);
     } else if ((what == L"go" || what == L"file") && argc > 2) {
         const ULONGLONG t = GetTickCount64();
         const DialogAnswer r = what == L"go" ? dialog_go_to(*d, argv[2]) : dialog_open(*d, argv[2]);

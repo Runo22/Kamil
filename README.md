@@ -11,6 +11,7 @@ Tasarım ve yol haritası: [`docs/TASARIM.md`](docs/TASARIM.md)
 [Başlarken](#başlarken) ·
 [Açma kısayolu](#açma-kısayolu-altspace--winspace) ·
 [Arama penceresi](#arama-penceresi) ·
+[Dosyaların içinde arama, hariç tutulanlar](#dosyaların-içinde-arama-ctrlf) ·
 [Projeler](#projeler-cmake--visual-studio) ·
 [Özel komutlar](#özel-komutlar) ·
 [Kamil Console](#kamil-console) ·
@@ -85,6 +86,7 @@ Yazmaya başla: sonuçlar her tuşta güncellenir. Boş pencerede en sık / son 
 | `Ctrl+K` veya metnin sonunda `→` | **Eylem paneli**: seçili öğe için yapılabilecek her şey, pencerenin sağ yarısında; sonuçlar ve seçili satır solda görünür kalır |
 | `Esc` veya boş filtrede `←` | Eylem panelinden geri dön; ana listede pencereyi kapat |
 | `Ctrl+I` | **Önizleme paneli** aç / kapat (bkz. [Önizleme](#önizleme-ctrli)) |
+| `Ctrl+F` | **Dosyaların içinde ara**: seçili projede, klasörde ya da dosyanın projesinde; seçili bir şey yoksa bütün projelerde (bkz. [aşağıda](#dosyaların-içinde-arama-ctrlf)) |
 | `Ctrl+N` | **Notlar**: yazı varsa onu yapılacaklara ekler, yoksa notlar sayfasını açar (bkz. [Notlar ve yapılacaklar](#notlar-ve-yapılacaklar-ctrln)) |
 | `Ctrl+P` / `Ctrl+Shift+P` | **Tür filtresi**: Tümü → Uygulamalar → Projeler → Dosyalar → Klasörler → Komutlar (geri) |
 | `F1` | **Kısayol sayfası**: seçili öğenin tuşları en üstte, sonra hepsi; `Esc` ile geri |
@@ -165,6 +167,32 @@ Kamil seçimlerinden öğrenir: bir yazışta sık seçtiğin sonuç o yazışta
 bu bilgisayarda, `usage.tsv`). Sıfırlamak için *Kamil: Forget what was learned*. Takma ad tanımlayabilirsin:
 `search.aliases` (ör. `code` → *Visual Studio Code*).
 
+### Dosyaların içinde arama (`Ctrl+F`)
+
+Projeyi, bir klasörünü ya da dosyasını seç, `Ctrl+F`, yaz: satırlar yazdıkça gelir, `Enter` dosyayı **o satırda** açar. Boş pencerede
+`Ctrl+F`, tür menüsündeki *Dosyaların içinde* ya da `bul uart_init` bütün projelerde arar. Ada göre hiçbir şey bulunmazsa *Dosyaların
+içinde ara* satırı kendiliğinden çıkar.
+
+- Kamil yeniden açılınca ilk satır aynı aramaya, kaldığın satıra döner: sonuçları tek tek dolaşmak için `Kısayol` `Enter` `↓` `Enter` yeter.
+- Soldaki etiket nerede arandığını söyler: `Tab` bu projeyle bütün projeler arasında geçer, etikete tıklamak başka proje seçtirir, `×` ya da
+  `Esc` ada göre aramaya döner.
+- Birden çok sözcük: hepsinin geçtiği satırlar. Tırnak içinde: aynen yazıldığı gibi. `sicaklik`, *Sıcaklık*'ı da bulur.
+- `Ctrl+I` satırın çevresini gösterir; `Ctrl+C` `dosya:satır` kopyalar.
+- Hiçbir şey indekslenmez, dosyalar o anda okunur: az önce kaydettiğin bulunur. Kod önce, belgeler sonra gelir.
+
+### Aramalarda hariç tutulanlar
+
+Gürültü çıkaran bir sonuç seçiliyken alttaki **Hariç tut** (`Alt+X`): klasörlerini, dosyasını ve türünü, kaç satırı götüreceğiyle listeler;
+bir tık onu hariç tutar. Sağ üstteki **Hariç** düğmesi listenin tamamıdır, *En çok satır buralarda* bölümü gürültünün nereden geldiğini
+söyler. Yazarak da eklenir: bir ad (`third_party`), tür (`*.map`) ya da tek projenin klasörü (`SensorBoard/Drivers`).
+
+- İşaretli olan **her yerde** hariçtir, ada göre aramada da. İşareti kalkan listede durur: bir dahaki sefere tek tık.
+- Hiçbir şey gizlice kaybolmaz: listenin sonunda *Hariç tutulan yerlerde 60 satır daha* yazar, `Enter` gösterir. *Bütün disklerde ara* ise her
+  yere bakar.
+- Derleme klasörlerine ve `.gitignore`'dakilere bakılmaz; aynı listede bunun, tam sözcüğün ve büyük/küçük harfin de işareti var.
+- Ada göre aramada bir dosya ya da klasörde `Ctrl+K` → *Aramalarda hariç tut…*. Liste `hariç` yazınca da gelir.
+- `settings.yaml`'da `search.ignore` ve `search.gitignore`. Neden böyle: [alternatifler](docs/arama/METIN_ARAMA.md).
+
 ### Klasörde gezinme (`\`)
 
 Seçili sonuç bir klasörse (yer imi, proje, bilinen klasör, aranan klasör) `\` tuşu arama metnini o klasörün yoluyla
@@ -205,6 +233,17 @@ olarak gelir (alt satırda *Kopyalandı*): `Enter` klasörü açar, dosyayı aç
 - Bir kez açılan öneri tekrar gösterilmez. Var olmayan yollar önerilmez; ağ yolları denetlenmeden önerilir.
 - Pano yalnızca pencere açılırken ve yeni bir şey kopyalandıysa okunur; parola yöneticilerinin "izlenmesin" diye
   işaretlediği içerik okunmaz. Kapatmak için: `search.clipboard_suggestion: false`.
+
+### Aç / Kaydet penceresinde
+
+Bir program dosya sorarken (*Aç*, *Farklı Kaydet*, *Klasör Seç*) Kamil'i her zamanki gibi aç: pencereyi tanır, adı arama kutusunun başında
+durur (`Farklı Kaydet ×`). Bir klasör ya da proje seçince **o pencere oraya gider**; yazdığın dosya adı yerinde kalır.
+
+- Boş listede önce **Gezgin'de açık klasörler**, sonra en çok kullandıkların ve projelerin: çoğu zaman `Alt+Space` `Enter` yeter.
+- Dosya seçersen: *Aç* penceresi onu açar, *Kaydet* penceresi klasörüne gider.
+- `×`, `Backspace`: her zamanki Kamil. `Ctrl+Enter` yine Gezgin'de gösterir, `Ctrl+K` bütün eylemleri.
+- Windows'un kendi pencereleri içindir; kendi penceresini çizen programlarda olmaz. Yönetici olarak çalışan bir programın penceresine Windows
+  başkasını yazdırmaz: Kamil yolu kopyalar, sen yapıştırırsın.
 
 ### Açık programı getir
 
@@ -407,6 +446,7 @@ workspaces:
 | Yaz | Gelen | `Enter` |
 |---|---|---|
 | `ip`, `ethernet` | Ağ bağdaştırıcıları, adresleri ve durumları | IP'yi ayarla |
+| `ip tara` | Ağdaki kartlar ve bilgisayarlar, yeni takılan en üstte | IP'sini kopyalar |
 | `path` | Ortam değişkenleri ve PATH'teki klasörler | Windows'un penceresini / klasörü açar |
 | `kill`, `kill sensor`, `kill 8080` | Çalışan programlar; ada, komut satırına ya da dinlediği porta göre | Kapatır |
 | `pc` | Ad, Windows, işlemci, bellek, diskler, IP, model ve seri no, ekranlar, açık kalma süresi | Kopyalar (diski açar) |
@@ -426,6 +466,19 @@ kendi `netsh`'i yapar), sonucu bir kart söyler; karttaki *Geri al* öncekine d�
 - Kart adres çakışmasını (başka bir cihazda var), kablonun takılı olmadığını ve ağın adres vermediğini söyler.
 - `Ctrl+C` ya da alt çubuktaki **Kopyala** adresi kopyalar; `Ctrl+I` MAC, DNS, ağ geçidi ve hızı gösterir.
 - `remote.devices` varsa `ip` önce onları listeler, bu bilgisayar altta durur (bkz. aşağısı).
+
+### Ağdaki kartlar (`ip tara`)
+
+`ip tara` ya da `ip` listesindeki *Ağdaki kartları bul*: bu bilgisayarın ağında yanıt verenler; IP'si, üreticisi, MAC adresi ve söylüyorsa adı.
+
+- **Liste canlıdır:** açık kaldıkça birkaç saniyede bir yeniden bakar. Kartı tak: en üstte **yeni** diye belirir; çek: **yanıt yok** olur.
+  Daha önce hiç görülmemiş bir kart, sonraki açılışta da bir saat boyunca yenidir.
+- `Enter` IP'yi kopyalar. **Ad ver** (`Alt+A`) karta ad verir; ad MAC adresiyle saklanır, sonra `motor kartı` yazmak yeter, IP'si değişse bile.
+- `Ctrl+K`: tarayıcıda aç, ping, bağlan (TeamViewer, Uzak Masaüstü, klasörler), MAC'i kopyala.
+- *MAC'i yazılımla verilmiş*: geliştirilmekte olan kartların çoğu böyledir. Üretici tablosu IEEE listesinden, 144 üretici.
+- Kart başka bir ağdaysa (bilgisayar `10.0.0.5`, kart `192.168.1.50`) buradan görünmez: önce `ip` `Enter` ile bu bilgisayara o ağdan bir adres ver.
+- Yalnız sorulunca ve yalnız bilgisayarın kendi özel ağında, adres başına tek bir ARP sorusu; port denenmez. `/22`'den büyük ağda yalnız
+  yakındaki 256 adrese bakılır. VirtualBox, Hyper-V gibi sanal bir ağ için: `ip` → o bağdaştırıcı → *Kartları ve bilgisayarları bul*.
 
 ### PATH
 
@@ -810,6 +863,9 @@ Aramada yazarak bulunur (İngilizce veya Türkçe adıyla):
 | Kamil: Open settings folder / *Ayar klasörünü aç* | Ayar, öğrenme ve önbellek dosyalarının klasörü |
 | Kamil: Reload settings / *Ayarları yeniden yükle* | `settings.yaml`'ı yeniden okur (normalde kaydedince otomatik) |
 | Kamil: Rescan / *Yeniden tara* | Uygulamaları, projeleri ve dosyaları yeniden tarar |
+| Search inside files / *Dosyaların içinde ara* | Projelerin dosyalarında metin; kısaca `bul`, bir projede `Ctrl+F` (bkz. [yukarıda](#dosyaların-içinde-arama-ctrlf)) |
+| Left out of searches / *Aramalarda hariç tutulanlar* | Ada göre ve dosya içinde aramada görünmeyenler; kısaca `hariç` |
+| Find boards on the network / *Ağdaki kartları bul* | Kartların ve bilgisayarların IP'si; kısaca `ip tara` |
 | Close a program / *Program kapat* | Çalışan programları listeler; kısaca `kill` (bkz. [Program kapatmak](#program-kapatmak-kill)) |
 | This computer / *Bu bilgisayar* | Bilgisayarın özeti; kısaca `pc` |
 | Plugged-in devices / *Takılı aygıtlar* | USB aygıtları ve COM portları; kısaca `aygıt`, `com` |
@@ -895,6 +951,8 @@ search:
     - alias: code
       target: Visual Studio Code
   clipboard_suggestion: true  # kopyalanan yol / konum ilk sonuç olur
+  ignore: [third_party, '*.map', SensorBoard/Drivers]  # aramalarda hariç; Hariç menüsü de değiştirir
+  gitignore: true           # dosya içinde ararken .gitignore'dakilere ve derleme klasörlerine bakma
   bookmarks:                # yukarıda (Yer imleri)
     - { name: Conan cache, path: '~\.conan', keyword: conan }
 dev:

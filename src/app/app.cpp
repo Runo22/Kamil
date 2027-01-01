@@ -187,7 +187,12 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
         if (copy_to_clipboard(hwnd_, text)) launcher_.flash(fmt(loc(L"Copied: {}", L"Kopyalandı: {}"), text));
         else launcher_.flash(loc(L"Not copied: another program is using the clipboard", L"Kopyalanamadı: panoyu başka bir program kullanıyor"), false);
     };
-    cb.actions_for = [this](const Item& item) { return item.kind == ItemKind::Note ? note_actions(item) : actions_for(item); };
+    cb.actions_for = [this](const Item& item) {
+        if (item.kind == ItemKind::Note) return note_actions(item);
+        std::vector<Item> list = actions_for(item);
+        if (const std::wstring go = dialog_action_name(item); !go.empty()) list.insert(list.begin(), make_action(L"dialog-go", go, {}, kGlyphPlay, dialog_->title));
+        return list;
+    };
     cb.run_action = [this](const Item& parent, const Item& action) { run_action(parent, action.target); };
     cb.own_list = [this](const Item& item) { return own_list(item); };
     cb.footer = [this](const Item* selected, const Item* parent) { return footer_for(selected, parent); };
@@ -243,6 +248,7 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     };
     cb.scope = [this](ScopeAction action, const Item* selected) { on_scope(action, selected); };
     cb.hidden = [this] { on_hidden(); };
+    cb.chip_closed = [this] { leave_dialog(); };
     cb.run_command = [this](const std::wstring& id) {  // the ⚙ menu: as the same command from the list
         if (id == L"settings-page") {
             open_settings();
@@ -951,6 +957,7 @@ void App::run_query(const std::wstring& query, bool extended) {
             }
             // The type filter (Ctrl+P) is part of the search, so that it finds as much as "All" does.
             SearchOptions options = search_options_;
+            if (dialog_ && empty_query && filter == TypeFilter::All) options.kinds = kind_bit(ItemKind::Folder) | kind_bit(ItemKind::Repo) | kind_bit(ItemKind::File);
             if (filter != TypeFilter::All) {
                 options.kinds = 0;
                 for (const ItemKind k : {ItemKind::App, ItemKind::File, ItemKind::Folder, ItemKind::Command, ItemKind::Repo})
@@ -971,7 +978,8 @@ void App::run_query(const std::wstring& query, bool extended) {
             order_usb_hits(hits);
             order_system_hits(query, hits);
         }
-        if (plain_search) add_install_hit(hits);
+        if (plain_search && !dialog_) add_install_hit(hits);
+        if (dialog_ && !empty_query) order_for_dialog(hits);
         if (plain_search && looks_like_error_code(query)) add_error_hits(*parse_error_code(query), false, hits);
     }
     QueryPerformanceCounter(&t1);
@@ -1009,7 +1017,8 @@ void App::run_query(const std::wstring& query, bool extended) {
     std::vector<ListSection> sections;
     if (empty_query) {
         size_t start = 0;
-        if (filter == TypeFilter::All)
+        if (dialog_ && filter == TypeFilter::All) start = add_dialog_hits(hits, sections);
+        else if (filter == TypeFilter::All)
             if (const Item* last = last_inside_row()) {
                 hits.insert(hits.begin(), Hit{last, 0, {}});
                 sections.push_back({start, loc(L"Your last search inside files", L"Dosya içinde son arama")});
@@ -1030,6 +1039,7 @@ void App::run_query(const std::wstring& query, bool extended) {
         const size_t split = order_recent(hits, usage_, start, 5);
         if (split > start) sections.push_back({start, loc(L"Frequently used", L"Sık kullanılanlar")});
         if (split < hits.size()) sections.push_back({split, loc(L"Recently used", L"Son kullanılanlar")});
+        if (dialog_ && filter == TypeFilter::All) add_dialog_projects(hits, sections);
     } else if (!hits.empty()) {
         const size_t first = card ? 1 : 0;
         if (card) sections.push_back({0, card->calculation ? loc(L"Calculation", L"Hesap") : loc(L"Conversion", L"Dönüşüm")});
@@ -1118,6 +1128,7 @@ void App::on_activate(const Item& item, LaunchMode mode) {
         usage_.record(item.key, fold(trim(std::wstring_view(launcher_.query()))), now_unix());
         schedule_usage_save();
     }
+    if (mode == LaunchMode::Normal && go_in_dialog(item)) return;
     if (workspace_of(item)) {
         open_workspace(item, true);
         return;
@@ -1217,6 +1228,7 @@ void App::show_launcher() {
     if (!launcher_.visible()) {
         remember_foreground();
         before_show();
+        look_at_dialog();
     }
     launcher_.show();
 }
@@ -1385,6 +1397,8 @@ std::vector<std::wstring> App::action_keys(const Item& parent, const Item& actio
     if (parent.kind == ItemKind::Note) return note_action_keys(parent, t);
     const std::wstring enter = L"↵";
     if (t == L"inside") return {L"Ctrl", L"F"};
+    if (t == L"dialog-go") return {enter};
+    if (!dialog_action_name(parent).empty() && (t == L"open" || t == L"file-open" || t == default_repo_action())) return {};  // Enter is for that window now
     if (parent.code) {
         if (t == L"inside-open") return {enter};
         if (t == L"inside-leave-out") return {L"Alt", L"X"};
@@ -1547,6 +1561,10 @@ std::vector<Item> App::actions_for(const Item& item) const {
 }
 
 void App::run_action(const Item& parent, const std::wstring& action) {
+    if (action == L"dialog-go") {
+        go_in_dialog(parent);
+        return;
+    }
     if (run_inside_action(parent, action)) return;
     usb_opened(parent);
     if (is_disk_row(parent)) {
@@ -1771,6 +1789,11 @@ Footer App::footer_for(const Item* selected, const Item* parent) {
     }
     if (selected->kind == ItemKind::Note) return note_footer(*selected);
     if (inside_footer(*selected, f)) return f;
+    if (const std::wstring go = dialog_action_name(*selected); !go.empty()) {
+        f.left = with_job(selected->path);
+        f.hints = {{L"Enter", go, Do::Activate}, more};
+        return f;
+    }
     if (system_footer(*selected, f)) {
         f.left = with_job(f.left);
         return f;
@@ -1956,6 +1979,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 if (!launcher_.visible()) {
                     remember_foreground();
                     before_show();
+                    look_at_dialog();
                 }
                 launcher_.toggle();
             } else if (wp == kSpellHotkeyId) {

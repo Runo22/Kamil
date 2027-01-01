@@ -111,6 +111,10 @@ Seçim mantığı (`index.full_disk = "auto"`): K3 kuruluysa K3 → değilse Eve
 - Her sonuçta `Tab` → **"Aramadan çıkar"** (öğeyi / klasörünü / uzantısını seçerek).
 - Hariç tutma değişince indeks sadece etkilenen kısımda güncellenir, tam tarama gerekmez.
 
+> Uygulanan (2027-01-01): `search.ignore`, ada göre aramada ve dosyaların içinde aramada geçen tek liste. Hariç tutulan indekste kalır,
+> yalnız gösterilmez: işaret kalkınca anında geri gelir. Alternatifler ve neden bu yol: [arama/METIN_ARAMA.md](arama/METIN_ARAMA.md).
+> `exclude_dirs` (hiç taranmayanlar) ve `last_dirs` (en sonda çıkanlar) ayrı ve eskisi gibi.
+
 ### 2.4 Üçüncü parti (hepsi repoda, offline derlenir)
 
 SQLite (geçmiş/öğrenme), rapidyaml (ayarlar), Dear ImGui (çalışma alanı pencereleri), FreeType
@@ -259,6 +263,9 @@ Başlat Menüsü `.lnk`, Masaüstü, `PATH` exe'leri, UWP (`shell:AppsFolder`), 
 | Aramadan çıkar | `Tab` menüsü |
 | Özel eylemler (§5.10) | `Tab` menüsü |
 
+**Dosyaların içinde arama** (yapıldı, 2027-01-01): `Ctrl+F`, `src/core/text_search.h`, `src/app/app_inside.cpp`. İndekssiz, sorulunca okur;
+ayrıntısı [arama/METIN_ARAMA.md](arama/METIN_ARAMA.md).
+
 "Birlikte aç" kuralları uzantıya/klasör desenine göre (`*.py → code`, `CMakeLists.txt içeren klasör → vs2022`).
 
 ### 5.3 Sık kullanılanlar, LAN ve intranet
@@ -307,6 +314,10 @@ meta ile başlık, kısayol, çalışma modu, Python yorumlayıcısı belirlenir
 
 - `ip`: bağdaştırıcılar ve adresleri. Değiştirmek Windows'un `netsh`'iyle, izni Windows sorar; Kamil yönetici olarak çalışmaz.
   Kullanılan sabit adresler `ui-state.tsv`'de (`ip<TAB>{GUID}<TAB>192.168.1.10/24 gw=…`).
+- `ip tara` (`src/app/app_lan.cpp`, `src/platform/lan_scan.h`): kendi özel ağındaki her adrese bir ARP sorusu (`ResolveIpNetEntry2`: Windows'un
+  bildiğini unutup yeniden sorar, yönetici istemez). ARP güvenlik duvarından etkilenmez; kartların çoğu `ping`e yanıt vermez ama buna verir.
+  Liste açıkken üç saniyede bir, en çok 15 kez; kapalıyken hiç. Görülenler MAC adresiyle `ui-state.tsv`'de (`lan<TAB>…`).
+  Üretici tablosu `tools/gen_mac_vendors.py` ile IEEE listesinden üretilir.
 - `path`: yalnız kullanıcının PATH'i yazılır (`HKCU\Environment`), girdiler yazıldıkları gibi kalır. `WM_SETTINGCHANGE` gelince Kamil kendi
   ortamını da günceller: başlattığı programlar eskiden Kamil'in açıldığı günkü PATH'i alıyordu.
 - `pc`, `com`, `aygıt`: arka planda okunur, sürekli izlenen bir şey yok (H4).

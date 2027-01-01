@@ -277,6 +277,7 @@ public:
         std::function<void(const std::wstring& id)> run_command;  // a command of the ⚙ menu ("settings-page", "quit")
         std::function<void(ScopeAction action, const Item* selected)> scope;
         std::function<void()> hidden;  // the window has closed
+        std::function<void()> chip_closed;  // the × of set_chip(), or Backspace before it
     };
 
     bool create(HINSTANCE instance, Callbacks callbacks);
@@ -344,6 +345,8 @@ public:
     void refresh_footer();  // re-query the footer (e.g. git status arrived)
     void set_scope(std::optional<SearchScope> scope);  // call before type()
     bool scoped() const { return scope_.has_value(); }
+    // Before the text, without a place to search in: what Enter is for now ("Save As"), and what to type. Empty: nothing.
+    void set_chip(std::wstring label, std::wstring placeholder);
 
     // Settings page in place of the results (opens the window if needed); `key` is selected.
     void show_settings(SettingsPage page, const std::string& key = {});
@@ -434,7 +437,7 @@ private:
     void draw_fade(ID2D1DeviceContext* dc, D2D1_RECT_F rect, D2D1_COLOR_F color);
     float draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
     void draw_type_menu(ID2D1DeviceContext* dc);
-    float draw_scope_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float left, float mid);      // returns its right edge
+    float draw_scope_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::wstring& label, float left, float mid);  // returns its right edge
     float draw_ignore_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
     enum class ScopePart : uint8_t { None, Chip, Close, Ignore };
     ScopePart scope_part_at(int x_px, int y_px) const;
@@ -584,6 +587,7 @@ private:
     std::wstring empty_hint_, empty_title_;
     std::optional<SearchScope> scope_;
     std::wstring scope_query_;  // what was typed, while the notes page is open
+    std::wstring chip_, chip_placeholder_;
     D2D1_RECT_F scope_chip_{}, scope_close_{}, ignore_button_{};  // DIPs, as last drawn
     ScopePart scope_hover_ = ScopePart::None;
     bool app_menu_open_ = false;

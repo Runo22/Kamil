@@ -880,6 +880,14 @@ void LauncherWindow::set_scope(std::optional<SearchScope> scope) {
     render();
 }
 
+void LauncherWindow::set_chip(std::wstring label, std::wstring placeholder) {
+    if (label == chip_) return;
+    chip_ = std::move(label);
+    chip_placeholder_ = std::move(placeholder);
+    scope_hover_ = ScopePart::None;
+    if (visible()) render();
+}
+
 void LauncherWindow::scope_action(ScopeAction action) {
     if (!cb_.scope) return;
     const std::optional<Item> item = selected_ < hits_.size() ? std::optional<Item>(*hits_[selected_].item) : std::nullopt;  // the list may be built anew
@@ -1203,6 +1211,7 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
             return true;
         case VK_BACK:
             if (mode_ == Mode::Results && scope_ && edit.text().empty()) scope_action(ScopeAction::Leave);  // as if the chip was a letter
+            else if (mode_ == Mode::Results && !chip_.empty() && edit.text().empty() && cb_.chip_closed) cb_.chip_closed();
             else if (edit.backspace(ctrl)) text_changed();
             return true;
         case VK_DELETE:
@@ -1540,6 +1549,8 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             if (const ScopePart part = scope_part_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); part != ScopePart::None) {
                 if (part == ScopePart::Ignore) {
                     scope_action(ScopeAction::Ignore);
+                } else if (!scope_) {
+                    if (part == ScopePart::Close && cb_.chip_closed) cb_.chip_closed();
                 } else {
                     if (mode_ == Mode::Actions) close_actions();
                     scope_action(part == ScopePart::Close ? ScopeAction::Leave : ScopeAction::Pick);
@@ -1773,11 +1784,12 @@ void LauncherWindow::render() {
             type_button_ = {};
             notes_button_ = {};
             header_right = draw_ignore_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
-            text_x = draw_scope_chip(dc, brush.Get(), x0 + 48.f, y0 + input_h_ / 2.f) + 10.f;
+            text_x = draw_scope_chip(dc, brush.Get(), scope_->label, x0 + 48.f, y0 + input_h_ / 2.f) + 10.f;
         } else {
             header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f);
             const float notes = draw_notes_button(dc, brush.Get(), header_right - 6.f, y0 + input_h_ / 2.f);
             header_right = (nt_.view.notes.empty() ? header_right : notes) - 4.f;  // no button before the first note
+            if (!chip_.empty()) text_x = draw_scope_chip(dc, brush.Get(), chip_, x0 + 48.f, y0 + input_h_ / 2.f) + 10.f;
         }
     } else {
         type_button_ = {};
@@ -1823,6 +1835,7 @@ void LauncherWindow::render() {
                                   : notes_page_             ? std::wstring(nt_.tab == NoteTab::Tasks  ? loc(L"New task, or search…", L"Yeni iş ya da ara…")
                                                                            : nt_.tab == NoteTab::Info ? loc(L"New note, or search…", L"Yeni bilgi notu ya da ara…")
                                                                                                       : loc(L"Search what is done…", L"Bitenlerde ara…"))
+                                  : !chip_.empty()          ? chip_placeholder_
                                                             : std::wstring(loc(L"Search apps, projects, files or commands…",
                                                                                L"Uygulama, proje, dosya veya komut ara…"));
         if (help) {
@@ -2365,16 +2378,16 @@ float LauncherWindow::draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBr
 // Search inside: where (a chip before the text), and what is left out (a button behind it)
 
 LauncherWindow::ScopePart LauncherWindow::scope_part_at(int x_px, int y_px) const {
-    if (!scope_) return ScopePart::None;
+    if (!scope_ && chip_.empty()) return ScopePart::None;
     const float x = static_cast<float>(x_px) * 96.f / dpi_, y = static_cast<float>(y_px) * 96.f / dpi_;
     auto in = [&](const D2D1_RECT_F& r) { return r.right > r.left && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
     return in(scope_close_) ? ScopePart::Close : in(scope_chip_) ? ScopePart::Chip : in(ignore_button_) ? ScopePart::Ignore : ScopePart::None;
 }
 
-float LauncherWindow::draw_scope_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float left, float mid) {
+float LauncherWindow::draw_scope_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const std::wstring& label, float left, float mid) {
     IDWriteFactory* dw = renderer_.dwrite();
     ComPtr<IDWriteTextLayout> tl;
-    if (dw && fmt_subtitle_) dw->CreateTextLayout(scope_->label.c_str(), static_cast<UINT32>(scope_->label.size()), fmt_subtitle_.Get(), s(170.f), 40.f, &tl);
+    if (dw && fmt_subtitle_) dw->CreateTextLayout(label.c_str(), static_cast<UINT32>(label.size()), fmt_subtitle_.Get(), s(170.f), 40.f, &tl);
     if (!tl) return left;
     DWRITE_TEXT_METRICS m{};
     tl->GetMetrics(&m);
@@ -2384,7 +2397,7 @@ float LauncherWindow::draw_scope_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBru
     scope_close_ = D2D1::RectF(left + w - close, top, left + w, top + h);
     brush->SetColor(pal_.accent_tint);
     dc->FillRoundedRectangle(D2D1::RoundedRect(scope_chip_, 8.f, 8.f), brush);
-    if (scope_hover_ == ScopePart::Chip) {
+    if (scope_ && scope_hover_ == ScopePart::Chip) {
         brush->SetColor(pal_.hover);
         dc->FillRoundedRectangle(D2D1::RoundedRect(scope_chip_, 8.f, 8.f), brush);
     }

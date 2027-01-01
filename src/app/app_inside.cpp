@@ -138,6 +138,7 @@ void App::leave_inside() {
 void App::on_hidden() {
     stop_lan();
     if (inside_) leave_inside();
+    leave_dialog();
 }
 
 void App::on_scope(ScopeAction action, const Item* selected) {

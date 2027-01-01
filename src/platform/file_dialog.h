@@ -16,6 +16,7 @@ struct FileDialog {
     Kind kind = Kind::Save;
     HWND window = nullptr;
     HWND name = nullptr;  // the box with the file name
+    bool modern = true;   // since Windows Vista; else with the looks of Windows XP, and then `kind` is Save
     std::wstring title;   // "Farklı Kaydet"
 };
 

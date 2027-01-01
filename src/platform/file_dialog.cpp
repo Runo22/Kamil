@@ -74,6 +74,7 @@ std::optional<FileDialog> file_dialog_of(HWND window) {
     if (!modern && !below(window, L"SHELLDLL_DefView")) return std::nullopt;
     FileDialog d;
     d.window = window;
+    d.modern = modern;
     if (const HWND combo = GetDlgItem(window, kNameCombo); combo && IsWindowVisible(combo)) {
         d.name = below(combo, L"Edit");
         d.kind = modern ? FileDialog::Kind::Open : FileDialog::Kind::Save;  // the old ones do not say which one they are
@@ -104,6 +105,9 @@ DialogAnswer dialog_go_to(const FileDialog& d, const std::wstring& folder) {
     if (!IsWindow(d.window)) return DialogAnswer::Gone;
     const DWORD attributes = GetFileAttributesW(folder.c_str());
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) return DialogAnswer::Gone;
+    // "Save As" shows what is typed for it here but goes by what the user typed: with its button pressed it would save the file
+    // under the old name in the old folder (seen on Windows 10 and 11, 2027-01-01). Never press it.
+    if (d.modern && d.kind == FileDialog::Kind::Save) return DialogAnswer::Silent;
     const std::wstring typed = text_of(d.name);
     SetLastError(0);
     const std::wstring path = d.kind == FileDialog::Kind::Folder || folder.ends_with(L'\\') ? folder : folder + L"\\";

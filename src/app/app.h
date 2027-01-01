@@ -35,6 +35,7 @@
 #include "platform/com_ports.h"
 #include "platform/devices.h"
 #include "platform/environment.h"
+#include "platform/file_dialog.h"
 #include "platform/file_watcher.h"
 #include "platform/icon_loader.h"
 #include "platform/key_hook.h"
@@ -290,6 +291,19 @@ private:
     void add_disk_hits(const std::wstring& query, TypeFilter filter, bool only_notes, std::vector<Hit>& hits, std::vector<ListSection>& sections);
     static bool is_disk_row(const Item& item);  // the row that starts it or says how it is going
     void add_search_folder(const std::wstring& path);
+
+    // Kamil over a window for opening or saving a file (app_dialog.cpp)
+    std::optional<FileDialog> dialog_;
+    std::vector<std::wstring> dialog_folders_;  // open in Explorer
+    std::vector<Item> dialog_rows_;             // hits point into it
+    void look_at_dialog();
+    void leave_dialog();
+    size_t add_dialog_hits(std::vector<Hit>& hits, std::vector<ListSection>& sections);
+    void add_dialog_projects(std::vector<Hit>& hits, std::vector<ListSection>& sections);
+    void order_for_dialog(std::vector<Hit>& hits) const;
+    std::wstring dialog_action_name(const Item& item) const;
+    bool go_in_dialog(const Item& item);
+    void on_dialog_answer(const FileDialog& d, const std::wstring& path, DialogAnswer answer);
 
     // "ip tara" (app_lan.cpp): who is in this computer's own networks. Asked when the list is opened, and again while it is open.
     struct LanNet {

@@ -7,10 +7,13 @@
 **Ölçüt:** internetsiz çalışır, C++/CMake ve kartlarla geçen günde işe yarar, yazmadan ya da bir iki kelimeyle biter, tek exe'yi ve
 boştaki sıfır yükü bozmaz. Büyüklük: K küçük, O orta.
 
-## Yapıldı (2026-12-31)
+## Yapıldı
 
-USB sürücüler; `kill`, dosyayı kim kullanıyor, `LNK1168` kartı, `port`; `ip` ile IP değiştirme; `path`; `pc`, `com`, `aygıt`; Windows ayar
-sayfaları. Anlatımı: [README](../README.md#bu-bilgisayar-ip-path-kill-pc-com).
+**2026-12-31:** USB sürücüler; `kill`, dosyayı kim kullanıyor, `LNK1168` kartı, `port`; `ip` ile IP değiştirme; `path`; `pc`, `com`, `aygıt`;
+Windows ayar sayfaları. Anlatımı: [README](../README.md#bu-bilgisayar-ip-path-kill-pc-com).
+
+**2027-01-01:** kartın IP'sini bulmak ([`ip tara`](../README.md#ağdaki-kartlar-ip-tara)),
+[Aç / Kaydet penceresinde Kamil](../README.md#aç--kaydet-penceresinde), [dosyaların içinde arama ve hariç tutulanlar](arama/METIN_ARAMA.md).
 
 Kullanıcı eledi: Bluetooth ve indirilenler (PC internetsiz), kilitle ve uyut (`Win+L` var).
 
@@ -18,19 +21,15 @@ Kullanıcı eledi: Bluetooth ve indirilenler (PC internetsiz), kilitle ve uyut (
 
 | # | Ne | Kamil'de nasıl olur | Neden | İş |
 |---|---|---|---|---|
-| 1 | **COM port takılınca kart** | *COM7 takıldı, CP2102N*, düğmesi *Kopyala*. Yeni takılan kart Kamil açılınca ilk satır | Yalnız bunun için yazılmış ayrı araçlar var (PopCom, poe_folk). Kart ve port listesi artık hazır | K |
-| 2 | **COM7'yi kim tutuyor?** | `com` satırında `Ctrl+K` → *Kim kullanıyor?* → kapat. Aynı yol *bu klasörü kim tutuyor?* için de çalışır | *Access denied*'ın ilacı; bugün ayrı araç (Process Explorer) öneriliyor. Yolu belgelenmemiş bir Windows arayüzü, ayrı bir süreçte çalıştırılıp denenmeli | O |
-| 3 | **Kartın IP'sini bul** | `ip tara`: bu ağda yanıt verenler, MAC adresi ve üreticisiyle; `Enter` kopyalar | IP'si bilinmeyen kart için; Angry IP Scanner'ın yaptığı işin küçüğü. Yalnız kendi ağında ve istenince | K-O |
-| 4 | **Aç / Kaydet penceresinde Kamil** | Bir programda *Aç* ya da *Farklı kaydet* açıkken Kamil'den klasör seçince o pencere oraya gider | En çok fare tıklamasını kısaltan iş. Listary'nin öne çıkan özelliği; özel pencere kullanan programlarda çalışmaz | O |
-| 5 | **Projede metin ara** | Projede `Ctrl+K` → *İçinde ara*; sonuç `dosya:satır`, `Enter` satırı açar | Flow *GrepFlow*. VS Code kuruluysa onun `rg.exe`'siyle | O |
-| 6 | **Uyanık tut** | Uzun test ya da flash sürerken bilgisayar uyumaz: *build bitene kadar*, *kapatana kadar* | Raycast *Coffee* 176 bin; PowerToys *Awake* | K |
-| 7 | **Kopyalanan baytlar** | `01 02 FF` kopyalıysa C dizisi, CRC-16/32, toplam; JSON ise biçimlendir | DevToys *Smart Detection*; Raycast *Format JSON* 113 bin | O |
-| 8 | **Koddaki TODO'lar** | Projelerdeki `TODO` / `FIXME` satırları notların yanında bir liste ([Notlar belgesinden](notlar/NOTLAR.md#sonra-eklenebilecekler)) | Bizim fikrimiz | O |
-| 9 | **Açık pencereye geç** | Program adını yazınca açık penceresi de sonuçtur | PowerToys ve Fluent Search'te var. `kill` listesinde *Penceresini öne getir* şimdiden var | K |
+| 1 | **Koddaki TODO'lar** | Projelerdeki `TODO` / `FIXME` satırları notların yanında bir liste ([Notlar belgesinden](notlar/NOTLAR.md#sonra-eklenebilecekler)) | Metin araması artık hazır: aynı motor, aynı *Hariç* listesi | K |
+| 2 | **Uyanık tut** | Uzun test ya da flash sürerken bilgisayar uyumaz: *build bitene kadar*, *kapatana kadar* | Raycast *Coffee* 176 bin; PowerToys *Awake* | K |
+| 3 | **Açık pencereye geç** | Program adını yazınca açık penceresi de sonuçtur | PowerToys ve Fluent Search'te var. `kill` listesinde *Penceresini öne getir* şimdiden var | K |
+| 4 | **Kopyalanan baytlar** | `01 02 FF` kopyalıysa C dizisi, CRC-16/32, toplam; JSON ise biçimlendir | DevToys *Smart Detection*; Raycast *Format JSON* 113 bin | O |
+| 5 | **COM port takılınca kart** | *COM7 takıldı, CP2102N*, düğmesi *Kopyala*. Yeni takılan kart Kamil açılınca ilk satır | Kullanıcı "çok port kullanmam" dedi: ihtiyaç doğarsa | K |
+| 6 | **COM7'yi kim tutuyor?** | `com` satırında `Ctrl+K` → *Kim kullanıyor?* → kapat | *Access denied*'ın ilacı; aynı nedenle sona kaldı. Yolu belgelenmemiş bir Windows arayüzü, ayrı bir süreçte denenmeli | O |
 
-**Neden bu sıra:** 1-3 kart ve seri portla çalışanın sık yaşadığı şeyler; taranan listelerde bunlara rastlanmadı. 4 her programda yarar.
-5 ve 8 VS Code'da da yapılabiliyor. Küçükler: pencereyi üstte tut (PowerToys *Always On Top*), ekrandan renk al (Raycast'te ikinci sırada, 726 bin;
-işin arayüz çizimi değilse az lazım olur).
+Küçükler: pencereyi üstte tut (PowerToys *Always On Top*), ekrandan renk al (Raycast'te ikinci sırada, 726 bin; işin arayüz çizimi değilse
+az lazım olur).
 
 ## Bakıldı, olmasın
 

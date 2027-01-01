@@ -107,6 +107,7 @@ if(WIN32)
         src/app/app_spell.cpp
         src/app/app_system.cpp
         src/app/app_diagnostics.cpp
+        src/app/app_dialog.cpp
         src/app/app_disks.cpp
         src/app/app_install.cpp
         src/app/app_notes.cpp
