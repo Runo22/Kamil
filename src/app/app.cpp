@@ -190,7 +190,10 @@ int App::run(HINSTANCE instance, bool autostart, bool after_install, bool instal
     cb.actions_for = [this](const Item& item) {
         if (item.kind == ItemKind::Note) return note_actions(item);
         std::vector<Item> list = actions_for(item);
-        if (const std::wstring go = dialog_action_name(item); !go.empty()) list.insert(list.begin(), make_action(L"dialog-go", go, {}, kGlyphPlay, dialog_->title));
+        if (const std::wstring go = dialog_action_name(item); !go.empty()) {
+            if (dialog_->kind == FileDialog::Kind::Folder) list.insert(list.begin(), make_action(L"dialog-look", loc(L"Only go there", L"Yalnız oraya git"), {}, kGlyphFolder, loc(L"without choosing it", L"seçmeden")));
+            list.insert(list.begin(), make_action(L"dialog-go", go, {}, kGlyphPlay, dialog_->title));
+        }
         return list;
     };
     cb.run_action = [this](const Item& parent, const Item& action) { run_action(parent, action.target); };
@@ -1561,8 +1564,8 @@ std::vector<Item> App::actions_for(const Item& item) const {
 }
 
 void App::run_action(const Item& parent, const std::wstring& action) {
-    if (action == L"dialog-go") {
-        go_in_dialog(parent);
+    if (action == L"dialog-go" || action == L"dialog-look") {
+        go_in_dialog(parent, action == L"dialog-go");
         return;
     }
     if (run_inside_action(parent, action)) return;

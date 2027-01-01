@@ -91,12 +91,12 @@ appearance:
     {"dialog", "In windows for opening and saving", "Aç / Kaydet penceresinde",
      R"(While a program asks for a file (*Open*, *Save As*, *Select Folder*), open Kamil as always: it knows that window, its name stands before the search.
 - First come the folders that are open in Explorer, then those you use most and your projects. `Enter` or a click, and the window goes there; the file name you typed stays.
-- A file in an *Open* window is opened at once; in a *Save* window it leads to its folder.
+- A file in an *Open* window is opened at once; in a *Save* window it leads to its folder. *Select Folder* takes the folder and closes; `Ctrl+K` has *Only go there*.
 - × beside the name (or `Backspace`): Kamil as it always is.
 - Not for programs with windows of their own. Into the window of a program that runs as administrator nobody else may type: Kamil copies the path then.)",
      R"(Bir program dosya sorarken (*Aç*, *Farklı Kaydet*, *Klasör Seç*) Kamil'i her zamanki gibi aç: o pencereyi tanır, adı aramanın başında durur.
 - Önce Gezgin'de açık klasörler, sonra en çok kullandıkların ve projelerin gelir. `Enter` ya da bir tık: pencere oraya gider, yazdığın dosya adı kalır.
-- *Aç* penceresinde seçilen dosya hemen açılır; *Kaydet* penceresinde o dosyanın klasörüne gidilir.
+- *Aç* penceresinde seçilen dosya hemen açılır; *Kaydet* penceresinde o dosyanın klasörüne gidilir. *Klasör Seç* seçtiğin klasörle kapanır; yalnız gitmek için `Ctrl+K` → *Yalnız oraya git*.
 - Adın yanındaki × (ya da `Backspace`): her zamanki Kamil.
 - Kendi penceresini kullanan programlarda olmaz. Yönetici olarak çalışan programın penceresine başka program yazamaz: Kamil o zaman yolu kopyalar.)",
      nullptr},

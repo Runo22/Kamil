@@ -240,7 +240,8 @@ Bir program dosya sorarken (*Aç*, *Farklı Kaydet*, *Klasör Seç*) Kamil'i her
 durur (`Farklı Kaydet ×`). Bir klasör ya da proje seçince **o pencere oraya gider**; yazdığın dosya adı yerinde kalır.
 
 - Boş listede önce **Gezgin'de açık klasörler**, sonra en çok kullandıkların ve projelerin: çoğu zaman `Alt+Space` `Enter` yeter.
-- Dosya seçersen: *Aç* penceresi onu açar, *Kaydet* penceresi klasörüne gider.
+- Dosya seçersen: *Aç* penceresi onu açar, *Kaydet* penceresi klasörüne gider. *Klasör Seç* penceresi seçtiğin klasörle kapanır (yalnız oraya
+  gitmek için `Ctrl+K` → *Yalnız oraya git*).
 - `×`, `Backspace`: her zamanki Kamil. `Ctrl+Enter` yine Gezgin'de gösterir, `Ctrl+K` bütün eylemleri.
 - Windows'un kendi pencereleri içindir; kendi penceresini çizen programlarda olmaz. Yönetici olarak çalışan bir programın penceresine Windows
   başkasını yazdırmaz: Kamil yolu kopyalar, sen yapıştırırsın.

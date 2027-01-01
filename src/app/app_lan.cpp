@@ -211,7 +211,7 @@ Item App::lan_item(const LanRow& r) const {
     if (what.empty() && is_software_mac(r.device.mac)) what = loc(L"address set by its software", L"MAC'i yazılımla verilmiş");
     for (const std::wstring& part : {r.host, what, mac_text(r.device.mac)})
         if (!part.empty()) it.subtitle += (it.subtitle.empty() ? L"" : L"  ·  ") + part;
-    it.glyph = r.gateway ? kGlyphNetwork : r.maker.board || (r.maker.name.empty() && is_software_mac(r.device.mac)) ? kGlyphChip : !r.host.empty() ? kGlyphComputer : kGlyphDevice;
+    it.glyph = r.gateway ? kGlyphNetwork : r.maker.board || (r.maker.name.empty() && is_software_mac(r.device.mac)) ? kGlyphChip : kGlyphComputer;
     it.prepare();
     return it;
 }
@@ -260,7 +260,8 @@ bool App::lan_query(const std::wstring& query, std::vector<Hit>& hits) {
             rows.push_back(std::move(h));
         }
         if (rows.size() > first)
-            system_sections_.push_back({first, n.name + L"  ·  " + (n.range.part ? ipv4_text(n.range.first & ~255u) + L"/24" : n.network), fmt(loc(L"{} devices", L"{} cihaz"), std::to_wstring(all))});
+            system_sections_.push_back({first, n.name + L"  ·  " + (n.range.part ? ipv4_text(n.range.first & ~255u) + loc(L"/24, the near part of the network", L"/24, ağın yakın bölümü") : n.network),
+                                        fmt(loc(L"{} devices", L"{} cihaz"), std::to_wstring(all))});
     }
     if (rows.empty()) {
         const bool connected = std::any_of(lan_->nets.begin(), lan_->nets.end(), [](const LanNet& n) { return n.connected; });
@@ -415,7 +416,7 @@ bool App::lan_row_info(const Item& item, RowInfo& info) const {
     const LanRow& r = at->second;
     if (r.gone) info.tags.push_back({loc(L"○ no answer", L"○ yanıt yok"), RowTag::Tone::Orange});
     else if (r.arrived) info.tags.push_back({loc(L"● new", L"● yeni"), RowTag::Tone::Green});
-    info.kind = r.gateway ? loc(L"Gateway", L"Ağ geçidi") : item.glyph == kGlyphChip ? loc(L"Board", L"Kart") : item.glyph == kGlyphComputer ? loc(L"Computer", L"Bilgisayar") : loc(L"Device", L"Cihaz");
+    info.kind = r.gateway ? loc(L"Gateway", L"Ağ geçidi") : item.glyph == kGlyphChip ? loc(L"Board", L"Kart") : !r.host.empty() ? loc(L"Computer", L"Bilgisayar") : loc(L"Device", L"Cihaz");
     return true;
 }
 

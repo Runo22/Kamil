@@ -177,9 +177,9 @@ if ('dialog' -in $parts -or 'ways' -in $parts) {
   New-Item -ItemType Directory -Force 'C:\Lab\proje\src', 'C:\Lab\baska klasor' | Out-Null
   Set-Content 'C:\Lab\proje\rapor.txt', 'C:\Lab\baska klasor\not.txt' 'x'
   function Dlg { Say "-- $args"; Say ((& $dlg @args 2>&1) -join "`n") }
-  function Show-Dialog($kind, $name) {
+  function Show-Dialog($kind, $name, $from = 'C:\Lab\proje') {
     Remove-Item C:\Lab\result.txt -ErrorAction SilentlyContinue
-    Start-Process $dlg -ArgumentList 'show', $kind, 'C:\Lab\proje', "`"$name`"", 'C:\Lab\result.txt'; Start-Sleep 3
+    Start-Process $dlg -ArgumentList 'show', $kind, "`"$from`"", "`"$name`"", 'C:\Lab\result.txt'; Start-Sleep 3
   }
   function Result($how) { Keys $how 1200; Say "   result: $(Get-Content C:\Lab\result.txt -Encoding utf8 -ErrorAction SilentlyContinue)"; Get-Process dialog_lab -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 400 }
   if ('ways' -in $parts) {  # which way does it go, and what comes of the name?
@@ -192,13 +192,17 @@ if ('dialog' -in $parts -or 'ways' -in $parts) {
     }
   }
   if ('dialog' -in $parts) {
-  foreach ($kind in 'open', 'save', 'folder', 'old', 'tree') {
-    $name = if ($kind -in 'save', 'old') { 'rapor.txt' } else { '' }
+  Show-Dialog save 'rapor.txt'; Shot 'dialog-save'; Dlg tree; Result '{ESC}'
+  foreach ($kind in 'open', 'save', 'folder', 'old') {
     Say "---- $kind"
-    Show-Dialog $kind $name; Shot "dialog-$kind"; Dlg tree; Dlg trace 'C:\Lab\baska klasor\'; Shot "dialog-$kind-traced"; Result '{ESC}'
-    Show-Dialog $kind $name; Dlg go 'C:\Lab\baska klasor'; Shot "dialog-$kind-gone"; Result '{ENTER}'
+    Show-Dialog $kind $(if ($kind -in 'save', 'old') { "yeni-$kind.txt" } else { '' }); Dlg go 'C:\Lab\baska klasor'; Shot "dialog-$kind-gone"; Result '{ENTER}'
   }
+  Say '---- from a folder with a long path, to one with a long path'
+  $deep = 'C:\Lab\proje\cok uzun bir klasor adi buraya yazilir\ikinci uzun klasor adi da burada\ucuncu uzun klasor adi'; New-Item -ItemType Directory -Force $deep | Out-Null
+  Show-Dialog save 'yeni-derin.txt' $deep; Shot 'dialog-deep'; Dlg go 'C:\Lab\baska klasor'; Dlg go $deep; Shot 'dialog-deep-gone'; Result '{ENTER}'
+  Show-Dialog folder ''; Dlg look 'C:\Lab\baska klasor'; Result '{ESC}'
   Show-Dialog open ''; Dlg file 'C:\Lab\baska klasor\not.txt'; Result '{ESC}'
+  Say "not where it was: $((Get-ChildItem C:\Lab\proje -Filter yeni*).Name -join ', ')"
   Start-Process explorer.exe 'C:\Lab\proje\src'; Start-Sleep 3; Start-Process explorer.exe '"C:\Lab\baska klasor"'; Start-Sleep 4; Dlg explorer
   # Kamil itself over them: the first row is the folder that is open in Explorer
   Start-Kamil $new ($base + "dev:`n  project_roots: ['C:\Lab']`n") $false
@@ -207,8 +211,10 @@ if ('dialog' -in $parts -or 'ways' -in $parts) {
     Show-Dialog $kind $(if ($kind -in 'save', 'old') { 'rapor.txt' } else { '' }); Keys '^%k' 1300; Shot "dialog-$kind-kamil"; Keys '{ENTER}' 2000; Shot "dialog-$kind-kamil-2"; Dlg where; Result '{ENTER}'
   }
   Show-Dialog save 'rapor.txt'; Keys '^%k' 900; Keys 'proje' 1200; Shot 'dialog-typed'; Keys '{ENTER}' 2000; Dlg where; Result '{ENTER}'
+  # a real program: what is written in Notepad is saved where Kamil says
+  Start-Process notepad; Start-Sleep 4; Keys 'merhaba' 400; Keys '^s' 3000; Shot 'dialog-notepad'; Dlg where; Keys 'notum.txt' 500; Keys '^%k' 1300; Keys '{ENTER}' 2000; Shot 'dialog-notepad-2'; Dlg where; Keys '{ENTER}' 1500
+  Say "saved by Notepad: $((Get-ChildItem C:\Lab -Recurse -Filter notum*).FullName -join ', ')"
   Log-Lines '\[(dialog|ui)\]'; Get-Process Kamil -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Process notepad; Start-Sleep 4; Keys '^o' 2500; Shot 'dialog-notepad'; Dlg where; Dlg go 'C:\Lab\proje'; Shot 'dialog-notepad-gone'; Keys '{ESC}' 500
   Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
   }
 }

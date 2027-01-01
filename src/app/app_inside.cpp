@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <thread>
 
 #include "app/action_item.h"
@@ -109,7 +110,9 @@ void App::enter_inside(InsidePlace place, std::wstring text) {
     stop_disk_search();
     InsideSearch s;
     s.place = std::move(place);
+    std::vector<Item> shown;  // the window draws them until type() has brought others
     if (inside_) {  // from one place to another: Esc leads to where it began
+        shown = std::move(inside_->rows);
         s.back_query = inside_->back_query;
         s.back_key = inside_->back_key;
         stop_inside();
@@ -335,10 +338,14 @@ void App::show_inside(bool extended) {
         return only_phrase ? static_cast<size_t>(std::count_if(f.hits.begin(), f.hits.end(), [](const TextHit& h) { return h.phrase; })) : f.hits.size();
     };
     s.lines = s.in_files = s.hidden_lines = 0;
+    std::set<std::wstring_view> seen;
+    s.twice.clear();
     for (const size_t i : shown)
         if (const size_t n = lines_of(s.files[i], phrase)) {
             s.lines += n;
             ++s.in_files;
+            const std::wstring_view name = std::wstring_view(s.folded[i].first).substr(s.folded[i].first.rfind(L'\\') + 1);
+            if (!seen.insert(name).second) s.twice.emplace(name);
         }
     for (const size_t i : hidden) s.hidden_lines += lines_of(s.files[i], phrase || hidden_phrase);
 
@@ -618,8 +625,17 @@ bool App::inside_row_info(const Item& item, RowInfo& info) const {
     if (!is_inside_row(item)) return false;
     if (!item.code) {
         info.kind = L" ";
-    } else if (inside_ && inside_->place.root.empty()) {  // "sensor" of "sensor\\src\\uart.c"
-        info.kind = item.subtitle.substr(0, item.subtitle.find(L'\\'));
+    } else if (inside_) {
+        const std::wstring& where = item.subtitle;  // "sensor\\src\\uart.c"; of one project: "src\\uart.c"
+        if (inside_->place.root.empty()) info.kind = where.substr(0, where.find(L'\\'));
+        // One of ten files called CMakeLists.txt: which one. "src" does not say much, "uart\\src" does.
+        if (const size_t name = where.rfind(L'\\'); name != std::wstring::npos && inside_->twice.contains(fold(where.substr(name + 1)))) {
+            size_t from = where.rfind(L'\\', name - 1) + 1;
+            while (from > 0 && common_name(fold(where.substr(from, where.find(L'\\', from) - from)))) from = from > 1 ? where.rfind(L'\\', from - 2) + 1 : 0;
+            const std::wstring folder = where.substr(from, name - from);
+            if (from == 0 || info.kind.empty()) info.kind = folder;
+            else info.kind += (where.find(L'\\') + 1 == from ? L"\\" : L"\\…\\") + folder;
+        }
     }
     return true;
 }

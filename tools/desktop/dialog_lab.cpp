@@ -4,7 +4,7 @@
 //   trace <folder>                      types the folder and presses the button, then says what changes and when
 //   try <way> <folder>                  other ways to make it go there: hidden click keys replace notify
 //   where                               what it shows
-//   go <folder> | file <file>           what Kamil does
+//   go <folder> | look <folder> | file <file>   what Kamil does; look: without choosing the folder
 //   explorer                            the folders that are open in Explorer
 #include "platform/win.h"
 
@@ -248,9 +248,9 @@ int wmain(int argc, wchar_t** argv) {
         }
     } else if (what == L"try" && argc > 3) {
         attempt(*d, argv[2], argv[3]);
-    } else if ((what == L"go" || what == L"file") && argc > 2) {
+    } else if ((what == L"go" || what == L"look" || what == L"file") && argc > 2) {
         const ULONGLONG t = GetTickCount64();
-        const DialogAnswer r = what == L"go" ? dialog_go_to(*d, argv[2]) : dialog_open(*d, argv[2]);
+        const DialogAnswer r = what == L"file" ? dialog_open(*d, argv[2]) : dialog_go_to(*d, argv[2], what == L"go");
         print(std::wstring(L"  ") + answer(r) + L" in " + std::to_wstring(GetTickCount64() - t) + L" ms");
         Sleep(300);
         if (IsWindow(w)) state(*d);

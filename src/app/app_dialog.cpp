@@ -114,15 +114,15 @@ std::wstring App::dialog_action_name(const Item& item) const {
     return choose ? loc(L"Choose its folder", L"Klasörünü seç") : loc(L"Go to its folder", L"Klasörüne git");
 }
 
-bool App::go_in_dialog(const Item& item) {
+bool App::go_in_dialog(const Item& item, bool choose) {
     if (dialog_action_name(item).empty()) return false;
     const FileDialog d = *dialog_;
     const bool open = item.kind == ItemKind::File && d.kind == FileDialog::Kind::Open;
     const std::wstring path = item.kind == ItemKind::File && !open ? item.path.substr(0, item.path.find_last_of(L"\\/")) : item.path;
     launcher_.hide();
     SetForegroundWindow(d.window);
-    in_background([this, d, path, open] {
-        return [this, d, path, a = open ? dialog_open(d, path) : dialog_go_to(d, path)] { on_dialog_answer(d, path, a); };
+    in_background([this, d, path, open, choose] {
+        return [this, d, path, a = open ? dialog_open(d, path) : dialog_go_to(d, path, choose)] { on_dialog_answer(d, path, a); };
     });
     return true;
 }

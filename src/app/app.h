@@ -302,7 +302,7 @@ private:
     void add_dialog_projects(std::vector<Hit>& hits, std::vector<ListSection>& sections);
     void order_for_dialog(std::vector<Hit>& hits) const;
     std::wstring dialog_action_name(const Item& item) const;
-    bool go_in_dialog(const Item& item);
+    bool go_in_dialog(const Item& item, bool choose = true);
     void on_dialog_answer(const FileDialog& d, const std::wstring& path, DialogAnswer answer);
 
     // "ip tara" (app_lan.cpp): who is in this computer's own networks. Asked when the list is opened, and again while it is open.
@@ -376,6 +376,7 @@ private:
         std::wstring opened;        // the line that was opened last
         ULONGLONG opened_at = 0, started = 0;
         std::vector<Item> rows;     // hits point into it
+        std::set<std::wstring> twice;  // names that several of the files have, folded: their folders are named as well
     };
     std::optional<InsideSearch> inside_, last_inside_;
     struct Find {

@@ -30,8 +30,8 @@ enum class DialogAnswer {
     Silent,      // it did not do what it was told
 };
 // These wait for that program: not on the UI thread.
-// Shows the folder; a name that was typed already stays. Kind::Folder: that is the choice, the window closes.
-DialogAnswer dialog_go_to(const FileDialog& dialog, const std::wstring& folder);
+// Shows the folder; a name that was typed already stays. `choose`, Kind::Folder: that is the choice, the window closes.
+DialogAnswer dialog_go_to(const FileDialog& dialog, const std::wstring& folder, bool choose);
 // Kind::Open: this file, the window closes.
 DialogAnswer dialog_open(const FileDialog& dialog, const std::wstring& file);
 // The folder that it shows now, or the name of a place that is no folder ("Bu bilgisayar"); empty: it does not say.
