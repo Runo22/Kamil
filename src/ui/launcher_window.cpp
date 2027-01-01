@@ -318,7 +318,8 @@ void LauncherWindow::layout() {
     // The action pane takes the right side of the window; the results keep their place at the left.
     if (mode_ == Mode::Actions && !preview_shown()) list_w_ = panel_w_ - std::round(std::min(s(480.f), panel_w_ * 0.62f));
     input_h_ = std::round(s(60.f));
-    row_h_ = std::round(s(44.f));
+    const float full_row = std::round(s(44.f));
+    row_h_ = scope_ ? std::round(s(34.f)) : full_row;  // lines of code stand closer together
     pad_ = 8.f;
     section_h_ = std::round(s(32.f));
     const size_t max_rows = static_cast<size_t>(std::max(1, style_.max_rows));
@@ -329,7 +330,7 @@ void LauncherWindow::layout() {
             if (hits_[i].item->key == kNewNoteKey) card_row_ = i, card_h_ = std::round(s(80.f));
     content_h_ = build_list(hits_.size(), sections_, row_h_, section_h_, section_h_, entries_, row_entry_, card_h_, card_row_);
     // At most max_rows rows plus two section headings are visible; the rest scrolls.
-    const float max_view = static_cast<float>(max_rows) * row_h_ + 2.f * section_h_ + (card_h_ > 0.f ? card_h_ - row_h_ : 0.f);
+    const float max_view = static_cast<float>(max_rows) * full_row + 2.f * section_h_ + (card_h_ > 0.f ? card_h_ - row_h_ : 0.f);
     footer_h_ = style_.footer ? std::round(s(44.f)) : 0.f;
     // The window never reaches below the work area (1280x720 DIP, i.e. 1080p at 150%, cannot hold
     // 8 rows and the headings): the list gets shorter and scrolls; the window does not move.
@@ -345,8 +346,8 @@ void LauncherWindow::layout() {
     visible_rows_ = hits_.empty() ? 0 : std::max<size_t>(1, static_cast<size_t>(view_h_ / row_h_));
     scroll_y_ = std::clamp(scroll_y_, 0.f, std::max(0.f, content_h_ - view_h_));
     panel_h_ = input_h_ + (view_h_ > 0 ? 1.f + 2.f * pad_ + view_h_ : 0.f) + footer_h_;
-    // The preview needs room even for a single result.
-    if (preview_shown()) panel_h_ = std::max(panel_h_, input_h_ + 1.f + 2.f * pad_ + fit_view + footer_h_);
+    // The preview needs room even for a single result. A search in files comes in piece by piece: the window keeps its size.
+    if (preview_shown() || scope_) panel_h_ = std::max(panel_h_, input_h_ + 1.f + 2.f * pad_ + fit_view + footer_h_);
     if (mode_ == Mode::Help) {
         // The prototype's spacing when it fits the monitor's work area, else tighter rows
         // (1280x720 DIP, i.e. 1080p at 150%, cannot hold the full page otherwise).
@@ -370,7 +371,7 @@ void LauncherWindow::layout() {
         const float pane_w = panel_w_ - list_w_ - 2.f;
         // The item's name on top: beside the preview (where it already stood), and when no selected row says it.
         const bool in_list = notes_page_ || (selected_ < hits_.size() && hits_[selected_].item->key == action_parent_.key);
-        ap_.head_h = preview_shown() || !in_list ? 14.f + item_head(nullptr, nullptr, action_parent_, 0.f, 0.f, pane_w - 32.f) + 12.f : 0.f;
+        ap_.head_h = preview_shown() || !in_list ? 14.f + item_head(nullptr, nullptr, action_parent_.code ? code_head(action_parent_) : action_parent_, 0.f, 0.f, pane_w - 32.f) + 12.f : 0.f;
         const float above = ap_.head_h + ap_.filter_h + 1.f + 4.f;
         // As tall as all the actions need, at most as a full result list: typing in the filter does not resize the window.
         const float all = build_list(ap_.items.size(), ap_.sections, ap_.row_h, ap_section, ap_section + 9.f, ap_.entries, ap_.row_entry);
@@ -394,7 +395,7 @@ void LauncherWindow::layout() {
         ap_.scroll_y = std::clamp(ap_.scroll_y, 0.f, std::max(0.f, ap_.content_h - ap_.view_h));
     }
     // Type filter menu below its button; the window grows to fit it.
-    const float menu_h = 12.f + static_cast<float>(kTypeFilters) * std::round(s(32.f)) + std::round(s(34.f));
+    const float menu_h = 12.f + static_cast<float>(kTypeFilters + 1) * std::round(s(32.f)) + 7.f + std::round(s(34.f));
     if (type_menu_open_) {
         panel_h_ = std::max(panel_h_, input_h_ - 6.f + menu_h + 10.f + footer_h_);
         // Under its button, which stands left of the ⚙ button.
@@ -458,6 +459,7 @@ void LauncherWindow::show() {
     if (FAILED(GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dx, &dy))) dx = 96;
     update_dpi(static_cast<float>(dx));
 
+    if (scope_ && cb_.hidden) cb_.hidden();  // asked for while it was open: as if it had been closed in between
     bool stale = type_filter_ != TypeFilter::All;  // the list was built for another filter
     type_filter_ = TypeFilter::All;  // a filter left on would hide what the user looks for next time
     if (mode_ == Mode::Help) {
@@ -575,9 +577,11 @@ void LauncherWindow::hide() {
     KillTimer(hwnd_, kFrontTimer);
     flash_.clear();
     wheel_ = 0;
-    if (IsWindowVisible(hwnd_)) hidden_at_ = GetTickCount64();
+    const bool was_visible = IsWindowVisible(hwnd_);
+    if (was_visible) hidden_at_ = GetTickCount64();
     ShowWindow(hwnd_, SW_HIDE);
     if (notes && cb_.query_changed) cb_.query_changed(edit_.text());  // the results again, for the next time
+    if (was_visible && cb_.hidden) cb_.hidden();
 }
 
 bool LauncherWindow::motion() const {
@@ -618,6 +622,22 @@ void LauncherWindow::restart_caret() {
 // Results
 
 void LauncherWindow::set_results(std::vector<Hit> hits, std::vector<ListSection> sections, std::optional<Conversion> card, bool extended) {
+    if (mode_ == Mode::Actions && scope_ && !notes_page_) {  // what is left out is being chosen in the pane: its effect is seen at once
+        std::vector<Item> items;
+        items.reserve(hits.size());
+        for (const Hit& h : hits) items.push_back(*h.item);
+        for (size_t i = 0; i < hits.size(); ++i) hits[i].item = &items[i];
+        backdrop_items_ = std::move(items);  // its elements stay where they are
+        backdrop_hits_ = std::move(hits);
+        backdrop_sections_ = std::move(sections);
+        hits_ = backdrop_hits_;
+        sections_ = backdrop_sections_;
+        selected_ = saved_selected_ = std::min(saved_selected_, hits_.empty() ? 0 : hits_.size() - 1);
+        layout();
+        saved_scroll_ = scroll_y_;
+        render();
+        return;
+    }
     if (mode_ == Mode::Actions || mode_ == Mode::Input || notes_page_) return;  // refreshed when the action panel or the page closes
     if (!note_card_) nt_.body.clear();  // lines pasted into a quick note that was given up do not go to the next one
     // A list that grew: the selected row stays in view if it was (a new heading may push it down), but nobody who
@@ -824,6 +844,48 @@ void LauncherWindow::show_list(const Item& parent_ref, std::vector<Item> items, 
     render();
 }
 
+void LauncherWindow::update_list(std::vector<Item> items, std::vector<ListSection> sections, const std::wstring& select) {
+    if (mode_ != Mode::Actions) return;
+    const size_t index = ap_.selected;
+    const std::wstring target = !select.empty() ? select : index < ap_.hits.size() ? ap_.hits[index].item->target : std::wstring();
+    const float scroll = ap_.scroll_y;
+    for (auto& a : items) a.prepare();
+    ap_.hits.clear();
+    ap_.items = std::move(items);
+    ap_.sections = std::move(sections);
+    ap_.edit.clear();
+    ap_.edit_scroll = 0;
+    filter_actions();
+    // The same row; when it has gone to another place, the one that is now where it was (under the mouse).
+    size_t at = std::min(index, ap_.hits.empty() ? 0 : ap_.hits.size() - 1);
+    for (size_t i = 0; i < ap_.hits.size(); ++i)
+        if (ap_.hits[i].item->target == target) at = i;
+    ap_.selected = at;
+    ap_.scroll_y = std::clamp(scroll, 0.f, std::max(0.f, ap_.content_h - ap_.view_h));
+    ensure_visible();
+    restart_caret();
+    render();
+}
+
+void LauncherWindow::set_scope(std::optional<SearchScope> scope) {
+    if (scope.has_value() != scope_.has_value()) {
+        type_menu_open_ = false;
+        type_filter_ = TypeFilter::All;
+        scope_hover_ = ScopePart::None;
+    }
+    scope_ = std::move(scope);
+    if (!visible()) return;
+    layout();
+    place_window();
+    render();
+}
+
+void LauncherWindow::scope_action(ScopeAction action) {
+    if (!cb_.scope) return;
+    const std::optional<Item> item = selected_ < hits_.size() ? std::optional<Item>(*hits_[selected_].item) : std::nullopt;  // the list may be built anew
+    cb_.scope(action, item ? &*item : nullptr);
+}
+
 void LauncherWindow::prompt(const Item& parent_ref, std::wstring placeholder, std::wstring initial, std::wstring help,
                             std::function<void(const std::wstring&)> done) {
     const Item parent = parent_ref;
@@ -916,6 +978,10 @@ void LauncherWindow::filter_actions() {
 
 void LauncherWindow::complete() {
     if (mode_ == Mode::Input) return;
+    if (mode_ == Mode::Results && scope_) {
+        if (!scope_->other.empty()) scope_action(ScopeAction::Switch);
+        return;
+    }
     if (mode_ == Mode::Results && note_card_) {  // Tab on a quick note: task or plain note
         if (cb_.note_kind) cb_.note_kind(!note_card_->info);
         return;
@@ -943,7 +1009,7 @@ void LauncherWindow::on_char(wchar_t ch) {
         return;
     }
     // '\' at the end of the search steps into the selected folder (its contents are listed).
-    if (ch == L'\\' && mode_ == Mode::Results && cb_.step_into && selected_ < hits_.size() && !edit_.has_selection() &&
+    if (ch == L'\\' && mode_ == Mode::Results && !scope_ && cb_.step_into && selected_ < hits_.size() && !edit_.has_selection() &&
         edit_.caret() == edit_.text().size()) {
         if (auto text = cb_.step_into(*hits_[selected_].item, edit_.text())) {
             if (*text != edit_.text()) {
@@ -1039,6 +1105,10 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
             hide();
             return true;
         }
+        if (scope_ && vk == 'X' && (panel || (mode_ == Mode::Results && selected_ >= hits_.size()))) {  // else it is about the selected line
+            scope_action(ScopeAction::Ignore);
+            return true;
+        }
         if (mode_ == Mode::Results && vk >= 'A' && vk <= 'Z' && selected_ < hits_.size() && cb_.quick_action) {
             const Item item = *hits_[selected_].item;
             if (cb_.quick_action(item, static_cast<wchar_t>(vk))) return true;
@@ -1068,6 +1138,8 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
         case VK_ESCAPE:
             if (mode_ != Mode::Results) {
                 close_actions();
+            } else if (scope_) {
+                scope_action(ScopeAction::Leave);
             } else if (edit_.has_selection() && style_.remember_query) {
                 edit_.end(false);
                 render();
@@ -1130,7 +1202,8 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
             }
             return true;
         case VK_BACK:
-            if (edit.backspace(ctrl)) text_changed();
+            if (mode_ == Mode::Results && scope_ && edit.text().empty()) scope_action(ScopeAction::Leave);  // as if the chip was a letter
+            else if (edit.backspace(ctrl)) text_changed();
             return true;
         case VK_DELETE:
             if (edit.del(ctrl)) text_changed();
@@ -1157,9 +1230,21 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
                     text_changed();
                 }
                 return true;
+            case 'F':  // what the files say, and not what they are called: of the selected project, of all
+                if (panel) close_actions();
+                if (mode_ != Mode::Results) return true;
+                if (scope_) {
+                    edit_.select_all();
+                    render();
+                } else {
+                    scope_action(ScopeAction::Enter);
+                }
+                return true;
             case 'N':  // the notes; what is typed becomes one
                 if (mode_ != Mode::Results) return true;
-                if (note_card_) {
+                if (scope_) {  // what is typed is looked for
+                    if (cb_.open_notes) cb_.open_notes(NoteTab::Tasks);
+                } else if (note_card_) {
                     activate(card_row_, LaunchMode::Normal);
                 } else if (const std::wstring_view typed = trim(std::wstring_view(edit_.text())); !typed.empty()) {
                     if (cb_.note_add) cb_.note_add(read_note(typed, local_now(), nt_.view.projects), false, {}, false, false);
@@ -1186,7 +1271,7 @@ bool LauncherWindow::on_key(WPARAM vk, bool alt) {
                 move_selection(1);
                 return true;
             case 'P':
-                if (mode_ == Mode::Results) cycle_type_filter(shift ? -1 : 1);
+                if (mode_ == Mode::Results && !scope_) cycle_type_filter(shift ? -1 : 1);
                 return true;
             case 'I':
                 toggle_preview();
@@ -1364,6 +1449,10 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 render();
             }
             if (type_menu_open_ || app_menu_open_) return 0;  // the list under the menu keeps its selection
+            if (const ScopePart part = scope_part_at(p.x, p.y); part != scope_hover_) {
+                scope_hover_ = part;
+                render();
+            }
             const int hint = hint_at(p.x, p.y);
             if (hint != hover_hint_) {
                 hover_hint_ = hint;
@@ -1389,7 +1478,7 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_SETCURSOR:
-            if (LOWORD(lp) == HTCLIENT && (hover_hint_ >= 0 || type_button_hover_ || type_menu_hover_ >= 0 || gear_hover_ ||
+            if (LOWORD(lp) == HTCLIENT && (hover_hint_ >= 0 || scope_hover_ != ScopePart::None || type_button_hover_ || type_menu_hover_ >= 0 || gear_hover_ ||
                                            app_menu_mouse_ || notes_button_hover_ || (mode_ == Mode::Results && mark_hover_) || (mode_ == Mode::Settings && st_.hand) ||
                                            (mode_ == Mode::Notes && nt_.hand && !nt_.dragging))) {
                 SetCursor(LoadCursorW(nullptr, IDC_HAND));
@@ -1442,8 +1531,19 @@ LRESULT LauncherWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (type_menu_open_) {
-                if (const int row = type_menu_row_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); row >= 0) set_type_filter(static_cast<TypeFilter>(row));
+                const int row = type_menu_row_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+                if (row >= 0 && row < static_cast<int>(kTypeFilters)) set_type_filter(static_cast<TypeFilter>(row));
                 set_type_menu(false);
+                if (row == static_cast<int>(kTypeFilters)) scope_action(ScopeAction::Enter);  // "Inside files"
+                return 0;
+            }
+            if (const ScopePart part = scope_part_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); part != ScopePart::None) {
+                if (part == ScopePart::Ignore) {
+                    scope_action(ScopeAction::Ignore);
+                } else {
+                    if (mode_ == Mode::Actions) close_actions();
+                    scope_action(part == ScopePart::Close ? ScopeAction::Leave : ScopeAction::Pick);
+                }
                 return 0;
             }
             if (const int hint = hint_at(GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); hint >= 0) {
@@ -1664,13 +1764,21 @@ void LauncherWindow::render() {
         dc->DrawLine(D2D1::Point2F(cx + r * 0.72f, ccy + r * 0.72f), D2D1::Point2F(lx + 19.f, cy + 8.f), brush.Get(), 2.f,
                      round_cap());
     }
-    const float text_x = x0 + 52.f;
+    float text_x = x0 + 52.f;
+    scope_chip_ = scope_close_ = ignore_button_ = {};
     float header_right = x0 + panel_w_ - 12.f;  // right end of the header's own controls
     if (mode_ != Mode::Input && mode_ != Mode::Help && mode_ != Mode::Settings && !notes_page_) {
         header_right = draw_gear_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 6.f;
-        header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f);
-        const float notes = draw_notes_button(dc, brush.Get(), header_right - 6.f, y0 + input_h_ / 2.f);
-        header_right = (nt_.view.notes.empty() ? header_right : notes) - 4.f;  // no button before the first note
+        if (scope_) {
+            type_button_ = {};
+            notes_button_ = {};
+            header_right = draw_ignore_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f) - 4.f;
+            text_x = draw_scope_chip(dc, brush.Get(), x0 + 48.f, y0 + input_h_ / 2.f) + 10.f;
+        } else {
+            header_right = draw_type_button(dc, brush.Get(), header_right, y0 + input_h_ / 2.f);
+            const float notes = draw_notes_button(dc, brush.Get(), header_right - 6.f, y0 + input_h_ / 2.f);
+            header_right = (nt_.view.notes.empty() ? header_right : notes) - 4.f;  // no button before the first note
+        }
     } else {
         type_button_ = {};
         gear_button_ = {};
@@ -1710,6 +1818,7 @@ void LauncherWindow::render() {
         // In Input mode the search box edits the prompt's text; with the action panel open it
         // shows the search behind the panel (the panel has its own filter field).
         const std::wstring hint = mode_ == Mode::Input      ? placeholder_
+                                  : scope_ && !notes_page_ && mode_ != Mode::Settings ? scope_->placeholder
                                   : mode_ == Mode::Settings ? std::wstring(loc(L"Search settings…", L"Ayarlarda ara…"))
                                   : notes_page_             ? std::wstring(nt_.tab == NoteTab::Tasks  ? loc(L"New task, or search…", L"Yeni iş ya da ara…")
                                                                            : nt_.tab == NoteTab::Info ? loc(L"New note, or search…", L"Yeni bilgi notu ya da ara…")
@@ -1765,8 +1874,8 @@ void LauncherWindow::render() {
         draw_settings(dc, y0 + input_h_ + 1.f, y0 + panel_h_ - footer_h_, frame_now, &moving);
     }
     const float list_top = y0 + input_h_ + 1.f + pad_;
-    if (!page && empty_notice() && fmt_title_ && dw) {
-        std::wstring msg = loc(L"No results", L"Sonuç yok");
+    if (!page && empty_notice() && !(scope_ && mode_ == Mode::Actions) && fmt_title_ && dw) {
+        std::wstring msg = !empty_title_.empty() ? empty_title_ : loc(L"No results", L"Sonuç yok");
         if (type_filter_ != TypeFilter::All)
             msg += fmt(loc(L"  ·  filter: {} (Ctrl+P changes it)", L"  ·  filtre: {} (Ctrl+P ile değiştir)"), type_filter_name(type_filter_));
         brush->SetColor(pal_.text_secondary);
@@ -2010,7 +2119,7 @@ bool LauncherWindow::draw_panel(ID2D1DeviceContext* dc, double now) {
     if (!brush || !accent || !dw || !fmt_action_ || !fmt_tag_) return false;
     bool moving = false;
     const D2D1_RECT_F r = ap_.rect;
-    if (ap_.head_h > 0.f) item_head(dc, brush.Get(), action_parent_, r.left + 16.f, r.top + 14.f, r.right - r.left - 32.f);
+    if (ap_.head_h > 0.f) item_head(dc, brush.Get(), action_parent_.code ? code_head(action_parent_) : action_parent_, r.left + 16.f, r.top + 14.f, r.right - r.left - 32.f);
 
     // The filter above the actions, as the search box is above the results.
     const float ftop = r.top + ap_.head_h;
@@ -2022,7 +2131,7 @@ bool LauncherWindow::draw_panel(ID2D1DeviceContext* dc, double now) {
 
     const float list_top = ap_.list_top;
     if (ap_.hits.empty()) {
-        const std::wstring msg = loc(L"No matching action", L"Eylem bulunamadı");
+        const std::wstring msg = ap_.edit.text().empty() ? loc(L"Nothing here yet", L"Henüz bir şey yok") : loc(L"No matching action", L"Eylem bulunamadı");
         ComPtr<IDWriteTextLayout> tl;
         dw->CreateTextLayout(msg.c_str(), static_cast<UINT32>(msg.size()), fmt_action_.Get(), r.right - r.left, ap_.row_h, &tl);
         if (tl) {
@@ -2172,7 +2281,9 @@ int LauncherWindow::type_menu_row_at(int x_px, int y_px) const {
     const float row_h = std::round(s(32.f));
     if (x < r.left + 6.f || x > r.right - 6.f || y < r.top + 6.f) return -1;
     const int row = static_cast<int>((y - r.top - 6.f) / row_h);
-    return row < static_cast<int>(kTypeFilters) ? row : -1;
+    if (row < static_cast<int>(kTypeFilters)) return row;
+    const float below = y - r.top - 6.f - static_cast<float>(kTypeFilters) * row_h - 7.f;  // behind a line: "Inside files"
+    return below >= 0.f && below < row_h ? static_cast<int>(kTypeFilters) : -1;
 }
 
 // The lower edge of a list that goes on below: from transparent at the top of `r` to `color` at its bottom.
@@ -2247,6 +2358,80 @@ float LauncherWindow::draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBr
     brush->SetColor(with_alpha(color, color.a * 0.8f));
     dc->DrawLine(D2D1::Point2F(cx - 3.f, mid - 1.5f), D2D1::Point2F(cx, mid + 1.5f), brush, 1.4f, round_cap());
     dc->DrawLine(D2D1::Point2F(cx, mid + 1.5f), D2D1::Point2F(cx + 3.f, mid - 1.5f), brush, 1.4f, round_cap());
+    return r.left;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Search inside: where (a chip before the text), and what is left out (a button behind it)
+
+LauncherWindow::ScopePart LauncherWindow::scope_part_at(int x_px, int y_px) const {
+    if (!scope_) return ScopePart::None;
+    const float x = static_cast<float>(x_px) * 96.f / dpi_, y = static_cast<float>(y_px) * 96.f / dpi_;
+    auto in = [&](const D2D1_RECT_F& r) { return r.right > r.left && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+    return in(scope_close_) ? ScopePart::Close : in(scope_chip_) ? ScopePart::Chip : in(ignore_button_) ? ScopePart::Ignore : ScopePart::None;
+}
+
+float LauncherWindow::draw_scope_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float left, float mid) {
+    IDWriteFactory* dw = renderer_.dwrite();
+    ComPtr<IDWriteTextLayout> tl;
+    if (dw && fmt_subtitle_) dw->CreateTextLayout(scope_->label.c_str(), static_cast<UINT32>(scope_->label.size()), fmt_subtitle_.Get(), s(170.f), 40.f, &tl);
+    if (!tl) return left;
+    DWRITE_TEXT_METRICS m{};
+    tl->GetMetrics(&m);
+    const float h = std::round(s(28.f)), close = 24.f, top = std::round(mid - h / 2.f);
+    const float w = 11.f + m.widthIncludingTrailingWhitespace + 2.f + close;
+    scope_chip_ = D2D1::RectF(left, top, left + w, top + h);
+    scope_close_ = D2D1::RectF(left + w - close, top, left + w, top + h);
+    brush->SetColor(pal_.accent_tint);
+    dc->FillRoundedRectangle(D2D1::RoundedRect(scope_chip_, 8.f, 8.f), brush);
+    if (scope_hover_ == ScopePart::Chip) {
+        brush->SetColor(pal_.hover);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(scope_chip_, 8.f, 8.f), brush);
+    }
+    brush->SetColor(pal_.accent_text);
+    dc->DrawTextLayout(D2D1::Point2F(left + 11.f, mid - m.height / 2.f), tl.Get(), brush);
+    brush->SetColor(with_alpha(pal_.accent_text, scope_hover_ == ScopePart::Close ? 1.f : 0.6f));
+    const float cx = (scope_close_.left + scope_close_.right) / 2.f - 1.f, k = 3.6f;
+    dc->DrawLine(D2D1::Point2F(cx - k, mid - k), D2D1::Point2F(cx + k, mid + k), brush, 1.4f, round_cap());
+    dc->DrawLine(D2D1::Point2F(cx - k, mid + k), D2D1::Point2F(cx + k, mid - k), brush, 1.4f, round_cap());
+    return scope_chip_.right;
+}
+
+float LauncherWindow::draw_ignore_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid) {
+    // [⊘ Left out 3 ▾]: like the type filter's, tinted while something is left out.
+    IDWriteFactory* dw = renderer_.dwrite();
+    ComPtr<IDWriteTextLayout> tl;
+    if (dw && fmt_subtitle_) dw->CreateTextLayout(scope_->ignore.c_str(), static_cast<UINT32>(scope_->ignore.size()), fmt_subtitle_.Get(), 300.f, 40.f, &tl);
+    if (!tl) return right;
+    DWRITE_TEXT_METRICS m{};
+    tl->GetMetrics(&m);
+    const float h = std::round(s(30.f)), icon = 14.f, chevron = 12.f, top = std::round(mid - h / 2.f);
+    const float w = 10.f + icon + 6.f + m.widthIncludingTrailingWhitespace + 6.f + chevron + 8.f;
+    const D2D1_RECT_F r = ignore_button_ = D2D1::RectF(right - w, top, right, top + h);
+    if (scope_->ignoring) {
+        brush->SetColor(pal_.accent_tint);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(r, 8.f, 8.f), brush);
+    }
+    if (scope_hover_ == ScopePart::Ignore) {
+        brush->SetColor(pal_.hover);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(r, 8.f, 8.f), brush);
+    }
+    if (!scope_->ignoring) {
+        brush->SetColor(pal_.divider);
+        dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 8.f, 8.f), brush, 1.f);
+    }
+    const D2D1_COLOR_F color = scope_->ignoring ? pal_.accent_text : pal_.text_secondary;
+    brush->SetColor(with_alpha(color, color.a * 0.85f));
+    const float cx = r.left + 10.f + icon / 2.f, k = 5.6f;
+    dc->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, mid), k, k), brush, 1.4f);
+    dc->DrawLine(D2D1::Point2F(cx - k * 0.7f, mid - k * 0.7f), D2D1::Point2F(cx + k * 0.7f, mid + k * 0.7f), brush, 1.4f, round_cap());
+    brush->SetColor(color);
+    const float tx = r.left + 10.f + icon + 6.f;
+    dc->DrawTextLayout(D2D1::Point2F(tx, mid - m.height / 2.f), tl.Get(), brush);
+    const float vx = tx + m.widthIncludingTrailingWhitespace + 6.f + chevron / 2.f;
+    brush->SetColor(with_alpha(color, color.a * 0.8f));
+    dc->DrawLine(D2D1::Point2F(vx - 3.f, mid - 1.5f), D2D1::Point2F(vx, mid + 1.5f), brush, 1.4f, round_cap());
+    dc->DrawLine(D2D1::Point2F(vx, mid + 1.5f), D2D1::Point2F(vx + 3.f, mid - 1.5f), brush, 1.4f, round_cap());
     return r.left;
 }
 
@@ -2422,8 +2607,29 @@ void LauncherWindow::draw_type_menu(ID2D1DeviceContext* dc) {
                                brush.Get());
         }
     }
+    {  // behind a line: not what the files are called, but what they say
+        const float line = r.top + 6.f + static_cast<float>(kTypeFilters) * row_h + 3.f, y = line + 4.f;
+        brush->SetColor(pal_.divider);
+        dc->FillRectangle(D2D1::RectF(r.left + 1.f, line, r.right - 1.f, line + 1.f), brush.Get());
+        const D2D1_RECT_F row = D2D1::RectF(r.left + 6.f, y, r.right - 6.f, y + row_h);
+        if (type_menu_hover_ == static_cast<int>(kTypeFilters)) {
+            brush->SetColor(pal_.hover);
+            dc->FillRoundedRectangle(D2D1::RoundedRect(row, 6.f, 6.f), brush.Get());
+        }
+        const std::wstring label = loc(L"Inside files", L"Dosyaların içinde");
+        ComPtr<IDWriteTextLayout> tl;
+        dw->CreateTextLayout(label.c_str(), static_cast<UINT32>(label.size()), fmt_action_.Get(), r.right - r.left, row_h, &tl);
+        if (tl) {
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            brush->SetColor(pal_.text);
+            dc->DrawTextLayout(D2D1::Point2F(row.left + 10.f, y + (row_h - m.height) / 2.f), tl.Get(), brush.Get());
+        }
+        const std::vector<std::wstring> keys{L"Ctrl", L"F"};
+        draw_keys(dc, brush.Get(), keys, row.right - 10.f - keys_width(keys), y + row_h / 2.f, false);
+    }
     // Footer: "[Ctrl][P] next type".
-    const float ftop = r.top + 6.f + static_cast<float>(kTypeFilters) * row_h + 6.f;
+    const float ftop = r.top + 6.f + static_cast<float>(kTypeFilters + 1) * row_h + 7.f + 6.f;
     brush->SetColor(pal_.divider);
     dc->FillRectangle(D2D1::RectF(r.left + 1.f, ftop, r.right - 1.f, ftop + 1.f), brush.Get());
     const float mid = (ftop + r.bottom) / 2.f;
@@ -2440,7 +2646,7 @@ void LauncherWindow::draw_type_menu(ID2D1DeviceContext* dc) {
 }
 
 bool LauncherWindow::empty_notice() const {
-    return hits_.empty() && (!trim(std::wstring_view(edit_.text())).empty() || type_filter_ != TypeFilter::All);
+    return hits_.empty() && (scope_ || !trim(std::wstring_view(edit_.text())).empty() || type_filter_ != TypeFilter::All);
 }
 
 void LauncherWindow::toggle_preview() {
@@ -2524,7 +2730,7 @@ void LauncherWindow::draw_preview(ID2D1DeviceContext* dc, float top, float botto
     dc->PushAxisAlignedClip(D2D1::RectF(margin_ + list_w_ + 1.f, top, margin_ + panel_w_ - 1.f, bottom), D2D1_ANTIALIAS_MODE_ALIASED);
     float y = top + 14.f;
 
-    y += item_head(dc, brush.Get(), *item, left, y, width) + 12.f;
+    y += item_head(dc, brush.Get(), item->code ? code_head(*item) : *item, left, y, width) + 12.f;
 
     // Status strip: a coloured bar at the left, the job in semibold, the counts below, the first
     // error in the monospaced font.
@@ -2577,6 +2783,54 @@ void LauncherWindow::draw_preview(ID2D1DeviceContext* dc, float top, float botto
             dc->DrawTextLayout(D2D1::Point2F(inner_l, sy), st_code.Get(), brush.Get());
         }
         y += h + 10.f;
+    }
+
+    // The lines around one that was found, as many as there is room for, with their numbers; the one itself is tinted.
+    if (pv.around && fmt_code_ && !pv.around->lines.empty()) {
+        const PreviewCode& c = *pv.around;
+        auto probe = make(L"0", fmt_code_.Get(), 100.f);
+        const float line_h = std::max(8.f, height(probe.Get()));
+        const int room = std::max(1, static_cast<int>((bottom - y - 14.f - 16.f) / line_h));
+        const int count = static_cast<int>(c.lines.size()), at = std::clamp(c.line - c.first, 0, count - 1);
+        const int from = std::clamp(at - room / 2, 0, std::max(0, count - room)), to = std::min(count, from + room);
+        const D2D1_RECT_F box = D2D1::RectF(left, y, right, y + static_cast<float>(to - from) * line_h + 16.f);
+        brush->SetColor(pal_.hover);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(box, 8.f, 8.f), brush.Get());
+        dc->PushAxisAlignedClip(D2D1::RectF(box.left + 1.f, box.top, box.right - 1.f, box.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+        const float numbers = text_width(make(std::to_wstring(c.first + to), fmt_code_.Get(), 200.f).Get());
+        // Code that lies deep inside blocks is moved to the left: its beginning is seen.
+        size_t indent = std::wstring::npos;
+        for (int i = from; i < to; ++i)
+            if (const size_t n = c.lines[static_cast<size_t>(i)].find_first_not_of(L' '); n != std::wstring::npos) indent = std::min(indent, n);
+        if (indent == std::wstring::npos) indent = 0;
+        ComPtr<ID2D1SolidColorBrush> accent;
+        dc->CreateSolidColorBrush(pal_.accent_text, &accent);
+        for (int i = from; i < to; ++i) {
+            const float ly = box.top + 8.f + static_cast<float>(i - from) * line_h;
+            if (i == at) {
+                brush->SetColor(pal_.accent_tint);
+                dc->FillRectangle(D2D1::RectF(box.left, ly, box.right, ly + line_h), brush.Get());
+            }
+            if (auto n = make(std::to_wstring(c.first + i), fmt_code_.Get(), 200.f)) {
+                brush->SetColor(i == at ? pal_.accent_text : pal_.text_tertiary);
+                dc->DrawTextLayout(D2D1::Point2F(box.left + 10.f + numbers - text_width(n.Get()), ly), n.Get(), brush.Get());
+            }
+            const std::wstring& line = c.lines[static_cast<size_t>(i)];
+            auto tl = make(line.size() > indent ? line.substr(indent, 400) : std::wstring(), fmt_code_.Get(), 10000.f);
+            if (!tl) continue;
+            if (i == at && accent)
+                for (const uint16_t p : c.positions)
+                    if (p >= indent) {
+                        const DWRITE_TEXT_RANGE one{static_cast<UINT32>(p - indent), 1};
+                        tl->SetDrawingEffect(accent.Get(), one);
+                        tl->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, one);
+                    }
+            brush->SetColor(with_alpha(pal_.text, i == at ? 1.f : 0.82f));
+            dc->DrawTextLayout(D2D1::Point2F(box.left + 10.f + numbers + 12.f, ly), tl.Get(), brush.Get());
+        }
+        dc->PopAxisAlignedClip();
+        dc->PopAxisAlignedClip();
+        return;
     }
 
     // First lines of a text file: monospace on a light fill, at most 190 high, fading out.
@@ -2949,10 +3203,118 @@ void LauncherWindow::draw_card(ID2D1DeviceContext* dc, size_t index, float y) {
     }
 }
 
+Item LauncherWindow::code_head(const Item& item) {
+    Item head = item;
+    const size_t slash = item.path.find_last_of(L"\\/") + 1;
+    head.title = item.path.substr(slash) + L":" + std::to_wstring(item.line);
+    head.subtitle = item.path.substr(0, slash ? slash - 1 : 0);
+    return head;
+}
+
+// A line that was found: [icon] uart.c   48   uart_init(&huart2, 115200); the name of the file only where it begins.
+void LauncherWindow::draw_code_row(ID2D1DeviceContext* dc, size_t index, float y) {
+    const Hit& hit = hits_[index];
+    const Item& item = *hit.item;
+    IDWriteFactory* dw = renderer_.dwrite();
+    ComPtr<ID2D1SolidColorBrush> brush, accent;
+    dc->CreateSolidColorBrush(pal_.text, &brush);
+    dc->CreateSolidColorBrush(pal_.accent_text, &accent);
+    if (!brush || !accent || !dw || !fmt_subtitle_ || !fmt_code_) return;
+    const float row_l = margin_ + 8.f, row_r = margin_ + list_w_ - 8.f, mid = y + row_h_ / 2.f;
+    if (index == selected_ && !glide_drawn_) {
+        brush->SetColor(pal_.selection);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(row_l, y, row_r, y + row_h_), 8.f, 8.f), brush.Get());
+    }
+    const Item* above = index > 0 ? hits_[index - 1].item : nullptr;
+    const bool heads = !above || !above->code || above->path != item.path || index == first_visible_row();
+    const bool narrow = split();  // beside a pane: the name once, then what the lines say
+
+    const float to_dip = 96.f / dpi_;
+    const float icon = std::round(px(s(20.f))) * to_dip;
+    const float ix = std::round(px(row_l + 10.f)) * to_dip;
+    if (heads) draw_icon(dc, brush.Get(), item, ix, std::round(px(mid - icon / 2.f)) * to_dip, icon);
+
+    float right = row_r - 10.f;
+    const size_t first = first_numbered_row();
+    if (alt_held_ && mode_ == Mode::Results && index >= first && index - first < 9) {
+        const std::vector<std::wstring> keys{L"Alt", std::to_wstring(index - first + 1)};
+        const float kw = keys_width(keys);
+        draw_keys(dc, brush.Get(), keys, right - kw, mid, false);
+        right -= kw + 10.f;
+    } else if (heads && !narrow && cb_.row_info && fmt_kind_) {
+        if (const std::wstring kind = cb_.row_info(item).kind; !kind.empty()) {  // its project, when all are searched
+            ComPtr<IDWriteTextLayout> tl;
+            dw->CreateTextLayout(kind.c_str(), static_cast<UINT32>(kind.size()), fmt_kind_.Get(), s(140.f), row_h_, &tl);
+            if (tl) {
+                DWRITE_TEXT_METRICS m{};
+                tl->GetMetrics(&m);
+                brush->SetColor(pal_.text_tertiary);
+                dc->DrawTextLayout(D2D1::Point2F(right - m.widthIncludingTrailingWhitespace, mid - m.height / 2.f), tl.Get(), brush.Get());
+                right -= m.widthIncludingTrailingWhitespace + 12.f;
+            }
+        }
+    }
+
+    const float name_x = ix + icon + 10.f, number_w = s(40.f);
+    const float code_x = narrow ? right : name_x + s(150.f) + 6.f + number_w + 12.f;
+    const float number_r = narrow ? right : code_x - 12.f;
+    float base = mid;  // all three stand on one line
+    auto baseline = [](IDWriteTextLayout* tl) { return baseline_of(tl); };
+    if (heads) {
+        const std::wstring_view path = item.path;
+        const std::wstring_view name = path.substr(path.find_last_of(L"\\/") + 1);
+        ComPtr<IDWriteTextLayout> tl;
+        dw->CreateTextLayout(name.data(), static_cast<UINT32>(name.size()), fmt_subtitle_.Get(), std::max(10.f, number_r - number_w - 6.f - name_x), row_h_, &tl);
+        if (tl) {
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            const float top = std::round(mid - m.height / 2.f);
+            base = top + baseline(tl.Get());
+            brush->SetColor(pal_.text);
+            dc->DrawTextLayout(D2D1::Point2F(name_x, top), tl.Get(), brush.Get());
+        }
+    } else {
+        ComPtr<IDWriteTextLayout> tl;  // where the name would stand
+        dw->CreateTextLayout(L"x", 1, fmt_subtitle_.Get(), 100.f, row_h_, &tl);
+        DWRITE_TEXT_METRICS m{};
+        if (tl) tl->GetMetrics(&m);
+        base = std::round(mid - m.height / 2.f) + baseline(tl.Get());
+    }
+    const std::wstring number = std::to_wstring(item.line);
+    ComPtr<IDWriteTextLayout> nl;
+    dw->CreateTextLayout(number.c_str(), static_cast<UINT32>(number.size()), fmt_code_.Get(), 200.f, row_h_, &nl);
+    if (nl) {
+        brush->SetColor(pal_.text_tertiary);
+        dc->DrawTextLayout(D2D1::Point2F(number_r - text_width(nl.Get()), base - baseline(nl.Get())), nl.Get(), brush.Get());
+    }
+    if (narrow && heads) return;
+    const float cx = narrow ? name_x : code_x, cw = narrow ? number_r - number_w - 4.f - name_x : right - code_x;
+    ComPtr<IDWriteTextLayout> code;
+    dw->CreateTextLayout(item.title.c_str(), static_cast<UINT32>(item.title.size()), fmt_code_.Get(), std::max(10.f, cw), row_h_, &code);
+    if (!code) return;
+    DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+    ComPtr<IDWriteInlineObject> dots;
+    if (SUCCEEDED(dw->CreateEllipsisTrimmingSign(fmt_code_.Get(), &dots))) code->SetTrimming(&trim, dots.Get());
+    for (size_t i = 0; i < hit.positions.size();) {
+        size_t j = i + 1;
+        while (j < hit.positions.size() && hit.positions[j] == hit.positions[j - 1] + 1) ++j;
+        const DWRITE_TEXT_RANGE range{hit.positions[i], static_cast<UINT32>(j - i)};
+        code->SetDrawingEffect(accent.Get(), range);
+        code->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, range);
+        i = j;
+    }
+    brush->SetColor(with_alpha(pal_.text, narrow ? 0.6f : 0.86f));
+    dc->DrawTextLayout(D2D1::Point2F(cx, base - baseline(code.Get())), code.Get(), brush.Get());
+}
+
 void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     if (index >= hits_.size()) return;
     const Hit& hit = hits_[index];
     const Item& item = *hit.item;
+    if (item.code) {
+        draw_code_row(dc, index, y);
+        return;
+    }
     IDWriteFactory* dw = renderer_.dwrite();
     const float x0 = margin_;
     const bool selected = index == selected_;
@@ -2972,7 +3334,7 @@ void LauncherWindow::draw_row(ID2D1DeviceContext* dc, size_t index, float y) {
     // icon
     // Icons are drawn 1:1 on whole device pixels: no resampling blur at fractional DPI scales.
     const float to_dip = 96.f / dpi_;
-    const float icon = std::round(px(s(24.f))) * to_dip;
+    const float icon = std::round(px(s(scope_ ? 20.f : 24.f))) * to_dip;
     const float ix = std::round(px(row_l + 10.f)) * to_dip;
     const float iy = std::round(px(y + (row_h_ - icon) / 2.f)) * to_dip;
     const Note* note = nullptr;  // its state in place of an icon
@@ -3204,6 +3566,11 @@ void LauncherWindow::set_alt_held(bool held) {
 }
 
 std::wstring LauncherWindow::header_hint(std::vector<std::wstring>* keys) const {
+    if (scope_ && mode_ == Mode::Results) {
+        if (scope_->other.empty() || (scope_->other_of_row && (selected_ >= hits_.size() || hits_[selected_].item->path.empty()))) return {};
+        *keys = {L"Tab"};
+        return scope_->other;
+    }
     // What Tab or '\' would do with the selected result.
     if (mode_ != Mode::Results || selected_ >= hits_.size()) return {};
     if (note_card_) {  // the other kind of note

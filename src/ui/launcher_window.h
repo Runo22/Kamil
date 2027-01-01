@@ -91,8 +91,15 @@ struct PreviewStatus {
     std::wstring detail;  // "1 error · 0 warnings · 3 s · today 19:10"
     std::wstring code;    // the first error, in the monospaced font
 };
+struct PreviewCode {  // the lines of a file around one that was found
+    int first = 0;                    // number of lines[0]
+    int line = 0;                     // the one that was found
+    std::vector<std::wstring> lines;
+    std::vector<uint16_t> positions;  // of what was found in it
+};
 struct Preview {
     PreviewStatus status;
+    std::optional<PreviewCode> around;
     std::wstring code;                 // first lines of a text file
     std::vector<PreviewMeta> meta;     // "Details"
     std::wstring list_title;           // "Contents" ...
@@ -116,6 +123,18 @@ inline TypeFilter type_filter_of(ItemKind kind) {
     }
 }
 const wchar_t* type_filter_name(TypeFilter filter);
+
+// "Search inside": the search box looks into the files of one place and not for names. A chip at the left says where, a
+// button at the right what is left out.
+struct SearchScope {
+    std::wstring label;        // "sensor", "All projects"
+    std::wstring placeholder;
+    std::wstring other;        // what Tab does: "All projects"; empty: nothing
+    bool other_of_row = false;  // ... and only with a file selected: "Only its project"
+    std::wstring ignore;       // the button: "Left out 3"
+    bool ignoring = false;     // something is left out
+};
+enum class ScopeAction { Enter, Leave, Switch, Pick, Ignore };  // Ctrl+F; Esc, ×; Tab; the chip; the button, Alt+X
 
 // A list as drawn: section headings and rows, with their offset from the top of the list.
 struct LauncherEntry {
@@ -256,6 +275,8 @@ public:
         std::function<void()> note_undo;
         std::function<void(bool info)> note_kind;  // Tab on the card: task or plain note
         std::function<void(const std::wstring& id)> run_command;  // a command of the ⚙ menu ("settings-page", "quit")
+        std::function<void(ScopeAction action, const Item* selected)> scope;
+        std::function<void()> hidden;  // the window has closed
     };
 
     bool create(HINSTANCE instance, Callbacks callbacks);
@@ -284,8 +305,11 @@ public:
     uint64_t hidden_at() const { return hidden_at_; }
     const std::wstring& query() const { return edit_.text(); }
     TypeFilter type_filter() const { return type_filter_; }
-    // A second line under "No results", e.g. which folders were searched; call before set_results().
-    void set_empty_hint(std::wstring text) { empty_hint_ = std::move(text); }
+    // A second line under "No results", e.g. which folders were searched, and other words for the first; call before set_results().
+    void set_empty_hint(std::wstring text, std::wstring title = {}) {
+        empty_hint_ = std::move(text);
+        empty_title_ = std::move(title);
+    }
     void type(std::wstring text, size_t caret = std::wstring::npos);  // as if it was typed into the empty search
     // Number of results per type, shown in the filter menu; call before set_results().
     void set_type_counts(const TypeCounts& counts) { type_counts_ = counts; }
@@ -308,6 +332,9 @@ public:
     using TypedRow = std::function<std::optional<Item>(const std::wstring& text)>;
     // `selected`: the row that Enter takes at first.
     void show_list(const Item& parent, std::vector<Item> items, std::wstring placeholder, std::vector<ListSection> sections = {}, TypedRow typed = {}, size_t selected = 0);
+    // New rows for the list that is open: one of them was switched on or off. The scroll position stays, and the selection,
+    // or the row `select` (its target) has it.
+    void update_list(std::vector<Item> items, std::vector<ListSection> sections, const std::wstring& select = {});
     // Re-opens the action panel of `parent` (e.g. after a choice was made in a list).
     void reopen_actions(const Item& parent);
     // Lets the user edit one line of text; Enter calls `done`, Esc returns to the results.
@@ -315,6 +342,8 @@ public:
                 std::function<void(const std::wstring&)> done);
     void back_to_results() { close_actions(); }  // from a panel, a list or a prompt
     void refresh_footer();  // re-query the footer (e.g. git status arrived)
+    void set_scope(std::optional<SearchScope> scope);  // call before type()
+    bool scoped() const { return scope_.has_value(); }
 
     // Settings page in place of the results (opens the window if needed); `key` is selected.
     void show_settings(SettingsPage page, const std::string& key = {});
@@ -388,6 +417,7 @@ private:
     void place_window();
     void render();
     void draw_row(ID2D1DeviceContext* dc, size_t index, float y);
+    void draw_code_row(ID2D1DeviceContext* dc, size_t index, float y);  // Item::code
     void draw_card(ID2D1DeviceContext* dc, size_t index, float y);
     // The note that Enter would add; `tint`: its box is the selected one.
     void draw_note_card(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const NoteCard& card, const std::wstring& body, float left, float right, float y,
@@ -404,6 +434,12 @@ private:
     void draw_fade(ID2D1DeviceContext* dc, D2D1_RECT_F rect, D2D1_COLOR_F color);
     float draw_type_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
     void draw_type_menu(ID2D1DeviceContext* dc);
+    float draw_scope_chip(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float left, float mid);      // returns its right edge
+    float draw_ignore_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
+    enum class ScopePart : uint8_t { None, Chip, Close, Ignore };
+    ScopePart scope_part_at(int x_px, int y_px) const;
+    void scope_action(ScopeAction action);
+    static Item code_head(const Item& item);  // a line that was found, by its place: "uart.c:48"
     // The ⚙ button at the right of the search box and its menu: Kamil's own commands (what the
     // tray menu used to hold), drawn like the type menu.
     float draw_gear_button(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, float right, float mid);  // returns its left edge
@@ -545,7 +581,11 @@ private:
 
     TypeFilter type_filter_ = TypeFilter::All;
     TypeCounts type_counts_{};
-    std::wstring empty_hint_;
+    std::wstring empty_hint_, empty_title_;
+    std::optional<SearchScope> scope_;
+    std::wstring scope_query_;  // what was typed, while the notes page is open
+    D2D1_RECT_F scope_chip_{}, scope_close_{}, ignore_button_{};  // DIPs, as last drawn
+    ScopePart scope_hover_ = ScopePart::None;
     bool app_menu_open_ = false;
     int app_menu_sel_ = -1;      // highlighted command (keyboard or mouse); -1: none
     bool gear_hover_ = false;

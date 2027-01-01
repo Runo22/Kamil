@@ -116,7 +116,8 @@ TEST(text_search_what_is_ignored_comes_last) {
 TEST(text_search_gitignore) {
     TextSearchRequest r = ask(L"uart_init");
     r.gitignore = false;
-    CHECK_EQ(find(sensor(), r).text(), std::string("main.c:3 | uart_gen.c:1 | uart.c:1 | uart.c:3,5 | uart.h:1 | README.md:3 | run.log:1"));
+    // Build folders of CMake, too; `skip` is another matter.
+    CHECK_EQ(find(sensor(), r).text(), std::string("main.c:3 | uart_gen.c:1 | uart.c:1 | x.c:1 | uart.c:3,5 | uart.h:1 | README.md:3 | run.log:1 | CMakeCache.txt:1"));
     // A folder in the repository: what the .gitignore above it says is still true.
     Disk d = sensor();
     d.files[L"D:\\src\\sensor\\src\\x.log"] = "uart_init";

@@ -194,15 +194,16 @@ void App::open_in_code(const std::wstring& file, int line, int column) {
     });
 }
 
-void App::goto_in_vs(const std::wstring& root, const std::wstring& file, int line) {
+void App::goto_in_vs(const std::wstring& root, const std::wstring& file, int line, int column) {
     VsJob job;
     job.kind = VsJob::Kind::GoTo;
     job.folder = root;
     job.dte_version = vs_choice() == "vs2022" ? L"17.0" : L"18.0";
     job.file = file;
     job.line = line;
+    job.column = column;
     const uint64_t id = vs_->submit(std::move(job));
-    pending_goto_[id] = {file, line};  // no Visual Studio has it open: VS Code
+    pending_goto_[id] = {file, line, column};  // no Visual Studio has it open: VS Code
 }
 
 void App::open_at_line(const std::wstring& file, int line, int column) {
@@ -216,7 +217,7 @@ void App::open_at_line(const std::wstring& file, int line, int column) {
             best = &r;
     }
     if (best && is_project(best->path)) {
-        goto_in_vs(best->path, file, line);
+        goto_in_vs(best->path, file, line, column);
         return;
     }
     open_in_code(file, line, column);

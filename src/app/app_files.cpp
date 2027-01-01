@@ -152,6 +152,7 @@ void App::scan_files() {
             in.read(data.data(), static_cast<std::streamsize>(data.size()));
             if (auto cached = in ? FileIndex::deserialize(data, hash, roots, opt) : std::nullopt) {
                 file_index_ = std::make_unique<FileIndex>(std::move(*cached));
+                file_index_->set_ignore(ignore_rules_);
                 log_line("[files] cached index loaded: " + std::to_string(file_index_->size()) + " entries");
             }
         }
@@ -282,6 +283,7 @@ void App::on_files_ready(std::unique_ptr<FilesReady> ready) {
     if (ready->scan != file_scan_) return;  // of a scan that was given up
     if (ready->more) {
         file_index_ = std::make_unique<FileIndex>(std::move(ready->index));
+        file_index_->set_ignore(ignore_rules_);
         log_line("[files] first " + std::to_string(file_index_->size()) + " entries after " + std::to_string(GetTickCount64() - files_scanned_at_) + " ms");
         if (launcher_.visible() && !launcher_.in_action_panel() && !launcher_.query().empty()) run_query(launcher_.query());
         return;
@@ -290,6 +292,7 @@ void App::on_files_ready(std::unique_ptr<FilesReady> ready) {
     files_scan_ms_ = GetTickCount64() - files_scanned_at_;
     const bool first = !file_index_;
     file_index_ = std::make_unique<FileIndex>(std::move(ready->index));
+    file_index_->set_ignore(ignore_rules_);
     log_line("[files] scan: " + std::to_string(file_index_->size()) + " entries in " + std::to_string(files_scan_ms_) + " ms, watching " +
              std::to_string(fs_watcher_.watched()) + " of " + std::to_string(index_watches_) + " folders" +
              (file_index_->truncated() ? " (truncated at search.max_files)" : ""));
@@ -734,6 +737,7 @@ void App::on_files_checked(std::unique_ptr<FileChecks> checks) {
 }
 
 void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_card, std::vector<Hit>& hits, TypeCounts& counts) {
+    names_left_out_ = 0;
     query_items_.clear();
     const size_t limit = search_options_.limit;
     const FuzzyMatcher matcher(query);
@@ -783,7 +787,9 @@ void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_c
     const bool nothing_wanted = filter == TypeFilter::App || filter == TypeFilter::Command;  // only the numbers for the menu
     const size_t shown = filter == TypeFilter::File ? std::max(limit, kFilesShown) : limit;
     FileIndex::Totals totals;
-    std::vector<Match> matches = file_index_->search(matcher, nothing_wanted ? 0 : all ? shown * 4 : shown, &file_search_, want, &totals);
+    const bool with_left_out = !show_hidden_for_.empty() && show_hidden_for_ == trim(std::wstring_view(query));
+    std::vector<Match> matches = file_index_->search(matcher, nothing_wanted ? 0 : all ? shown * 4 : shown, &file_search_, want, &totals, with_left_out);
+    names_left_out_ = totals.ignored;
     counts[static_cast<size_t>(TypeFilter::File)] += totals.files;
     counts[static_cast<size_t>(TypeFilter::Folder)] += totals.folders;
     if (nothing_wanted) return;
@@ -795,7 +801,7 @@ void App::add_file_hits(const std::wstring& query, TypeFilter filter, bool has_c
         for (const auto& key : used_keys) {
             if (key.rfind(L"file:", 0) != 0) continue;
             const auto e = file_index_->lookup(std::wstring_view(key).substr(5));
-            if (!e || (want != Want::All && file_index_->is_dir(*e) != (want == Want::Folders))) continue;
+            if (!e || (want != Want::All && file_index_->is_dir(*e) != (want == Want::Folders)) || (!with_left_out && file_index_->ignored(*e))) continue;
             if (std::none_of(matches.begin(), matches.end(), [&](const Match& m) { return m.entry == *e; })) used.push_back(*e);
         }
         for (const auto& m : file_index_->match(matcher, used)) matches.push_back(m);
@@ -1060,6 +1066,8 @@ std::vector<Item> App::file_actions(const Item& item) const {
         add_solution_actions(item.path, list);
         list.push_back(make_action(L"file-terminal", loc(L"Open in terminal", L"Terminalde aç"), {}, kGlyphTerminal, item.path));
         list.push_back(make_action(L"file-copy", loc(L"Copy path", L"Yolu kopyala"), {}, kGlyphCopy, item.path));
+        list.push_back(make_action(L"inside", loc(L"Search inside…", L"İçinde ara…"), {}, kGlyphInside, loc(L"text and file names", L"metin ve dosya adı")));
+        list.push_back(make_action(L"inside-leave-out", loc(L"Leave out of searches…", L"Aramalarda hariç tut…"), {}, kGlyphIgnore));
         if (bool user = false; !in_path(item.path, &user)) list.push_back(make_action(L"path-add", loc(L"Add to PATH", L"PATH'e ekle"), {}, kGlyphPathAdd));
         else if (user) list.push_back(make_action(L"path-remove", loc(L"Take out of PATH", L"PATH'ten çıkar"), {}, kGlyphDelete));
         if (file_index_ && !file_index_->is_indexed_dir(item.path))  // its files are not found yet
@@ -1088,6 +1096,7 @@ std::vector<Item> App::file_actions(const Item& item) const {
     list.push_back(make_action(L"file-terminal", loc(L"Terminal in this folder", L"Bu klasörde terminal"), {}, kGlyphTerminal, dir));
     list.push_back(make_action(L"file-copy", loc(L"Copy path", L"Yolu kopyala"), {}, kGlyphCopy, item.path));
     if ((ext == L".exe" || ext == L".lnk") && can_close(item)) list.push_back(make_action(L"app-close", loc(L"Close", L"Kapat"), {}, kGlyphEnd, loc(L"it is running", L"çalışıyor")));
+    list.push_back(make_action(L"inside-leave-out", loc(L"Leave out of searches…", L"Aramalarda hariç tut…"), {}, kGlyphIgnore));
     list.push_back(make_action(L"who-uses", loc(L"Who is using it?", L"Kim kullanıyor?"), {}, kGlyphLock));
     if (ext == L".exe" && !in_path(dir)) list.push_back(make_action(L"path-add", loc(L"Add its folder to PATH", L"Klasörünü PATH'e ekle"), {}, kGlyphPathAdd, dir));
     if (file_index_ && !file_index_->is_indexed_dir(dir))  // found on the disks: the others beside it are not known yet

@@ -42,4 +42,10 @@ std::wstring format_args(std::wstring_view pattern, const std::wstring_view* arg
     return out;
 }
 
+std::wstring grouped(size_t n) {
+    std::wstring s = std::to_wstring(n);
+    for (size_t at = s.size(); at > 3;) s.insert(at -= 3, 1, language() == Lang::Tr ? L'.' : L',');
+    return s;
+}
+
 }  // namespace kamil

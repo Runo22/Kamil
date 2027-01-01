@@ -69,6 +69,25 @@ appearance:
     - alias: code
       target: Visual Studio Code
 )"},
+    {"inside", "Search inside files", "Dosyaların içinde arama",
+     R"(`Ctrl+F` looks for a text in the files of a project: select the project, a folder or a file of it first. With nothing selected, or typed as `bul uart_init`, it looks into all projects.
+- The lines come while you type, code before documents. `Enter` opens the file at that line. When Kamil opens again, its first row takes you back to the other lines.
+- `Tab` goes from this project to all of them and back; a click on the name at the left picks another one. × or `Esc` goes back to the search by name.
+- Several words: lines that have all of them. In quotation marks: exactly as it is written.
+- **Leave out** at the bottom (`Alt+X`): the folder, the file or the type of the selected line goes from the results with one click. The button at the top right has the whole list. What is ticked there is left out everywhere, by name too, until you take the tick away; then it stays in the list for the next time.
+- Nothing is lost unseen: the last row says how many lines there are in what is left out, `Enter` shows them.
+- Build folders and what `.gitignore` names are not looked into; the same list has a tick for that, for whole words and for upper and lower case.)",
+     R"(`Ctrl+F` bir metni projenin dosyalarında arar: önce projeyi, bir klasörünü ya da dosyasını seç. Seçili bir şey yokken ya da `bul uart_init` yazınca bütün projelerde arar.
+- Satırlar yazdıkça gelir, kod belgelerden öncedir. `Enter` dosyayı o satırda açar. Kamil'i yeniden açtığında ilk satır seni öteki sonuçlara geri götürür.
+- `Tab` bu projeyle bütün projeler arasında gidip gelir; soldaki ada tıklayınca başka proje seçilir. × ya da `Esc` ada göre aramaya döner.
+- Birden çok sözcük: hepsinin geçtiği satırlar. Tırnak içinde: aynen yazıldığı gibi.
+- Alttaki **Hariç tut** (`Alt+X`): seçili satırın klasörü, dosyası ya da türü tek tıkla sonuçlardan çıkar. Listenin tamamı sağ üstteki düğmede: orada işaretli olan her yerde, ada göre aramada da hariç kalır; işaretini kaldırırsan sonraki sefer için listede durur.
+- Hiçbir şey gizlice kaybolmaz: son satır, hariç tutulan yerlerde kaç satır olduğunu söyler, `Enter` gösterir.
+- Derleme klasörlerine ve `.gitignore`'dakilere bakılmaz; aynı listede bunun, tam sözcüğün ve büyük/küçük harfin de işareti var.)",
+     R"(search:
+  ignore: ['third_party', '*.map', 'SensorBoard/Drivers']
+  gitignore: true
+)"},
     {"browse", "Browse into a folder", "Klasörde gezinme",
      R"(With a folder selected, press `\`: its contents are listed (hidden ones too). Typing filters, `\` on a sub folder goes deeper, `Backspace` goes back up.
 - You can also type or paste a path: `C:\`, `~\.conan\`, `%APPDATA%\`.)",
@@ -339,6 +358,8 @@ constexpr Shortcut kShortcuts[] = {
     {0, "Copy the path", "Yolu kopyala", "Ctrl C"},
     {0, "Complete", "Tamamla", "Tab"},
     {0, "Notes; a typed text becomes a task", "Notlar; yazılanı işe çevirir", "Ctrl N"},
+    {0, "Search inside files", "Dosyaların içinde ara", "Ctrl F"},
+    {0, "… leave something out", "… bir şeyi hariç tut", "Alt X"},
     {0, "Back / close", "Geri / kapat", "Esc"},
     {1, "Select a row", "Satır seç", "↑ ↓"},
     {1, "Open the n-th row", "n. satırı aç", "Alt 1…9"},

@@ -26,6 +26,8 @@ inline const char* loc(const char* en, const char* tr) noexcept { return languag
 // freely: fmt(loc(L"{} could not be opened", L"{} açılamadı"), title).
 std::wstring format_args(std::wstring_view pattern, const std::wstring_view* args, size_t count);
 
+std::wstring grouped(size_t n);  // 1234567: "1.234.567" in Turkish, "1,234,567" in English
+
 template <class... A>
 std::wstring fmt(std::wstring_view pattern, const A&... args) {
     const std::array<std::wstring_view, sizeof...(A)> list{std::wstring_view(args)...};

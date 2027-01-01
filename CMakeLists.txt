@@ -99,6 +99,7 @@ if(WIN32)
         src/app/app_preview.cpp
         src/app/app_usb.cpp
         src/app/app_git.cpp
+        src/app/app_inside.cpp
         src/app/app_processes.cpp
         src/app/app_projects.cpp
         src/app/app_spell.cpp

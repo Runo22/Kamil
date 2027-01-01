@@ -22,13 +22,6 @@ constexpr UINT kAutoStartMs = 600;           // with the type filter on Files or
 constexpr ULONGLONG kRefreshMs = 400;        // while nothing new is found only the counter changes
 constexpr const wchar_t* kDiskSearchKey = L"disk:search";
 
-// "1234567" -> "1.234.567" (Turkish) / "1,234,567"
-std::wstring grouped(size_t n) {
-    std::wstring s = std::to_wstring(n);
-    for (size_t at = s.size(); at > 3;) s.insert(at -= 3, 1, language() == Lang::Tr ? L'.' : L',');
-    return s;
-}
-
 }  // namespace
 
 bool App::is_disk_row(const Item& item) { return item.key.rfind(L"disk:", 0) == 0; }

@@ -914,7 +914,15 @@ void goto_location(const Context& ctx, VsEvent& result) {
     if (job.line > 0) {
         const Variant line = Variant::i4(job.line);
         const Variant select = Variant::i4(0);
-        dte.get(L"ActiveDocument").get(L"Selection").invoke(L"GotoLine", {&line, &select}, DISPATCH_METHOD);
+        Disp selection = dte.get(L"ActiveDocument").get(L"Selection");
+        selection.invoke(L"GotoLine", {&line, &select}, DISPATCH_METHOD);
+        if (job.column > 0) {
+            try {  // onto the word; the line alone will do
+                const Variant offset = Variant::i4(job.column);
+                selection.invoke(L"MoveToLineAndOffset", {&line, &offset}, DISPATCH_METHOD);
+            } catch (const ComError&) {
+            }
+        }
     }
     activate(dte);
     result.ok = true;

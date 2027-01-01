@@ -101,7 +101,10 @@ std::wstring clean_ignore_pattern(std::wstring_view typed) {
 
 IgnoreRules::IgnoreRules(const std::vector<std::wstring>& patterns) {
     for (const std::wstring& typed : patterns)
-        if (std::vector<std::wstring> parts = split(fold(clean_ignore_pattern(typed)), L'/'); !parts.empty()) rules_.push_back(std::move(parts));
+        if (std::vector<std::wstring> parts = split(fold(clean_ignore_pattern(typed)), L'/'); !parts.empty()) {
+            paths_ |= parts.size() > 1;
+            rules_.push_back(std::move(parts));
+        }
 }
 
 bool IgnoreRules::names(std::wstring_view path, size_t name) const {

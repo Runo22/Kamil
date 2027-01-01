@@ -5,6 +5,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <map>
 #include <system_error>
 #include <thread>
 
@@ -193,7 +194,60 @@ uint32_t FileIndex::add_dir(std::wstring_view path, uint16_t root, bool last, si
     d.root = root;
     d.last = last;
     d.left = static_cast<uint8_t>(std::min<size_t>(left, 255));
+    if (!ignore_.empty()) {
+        ignored_dirs_.resize(dirs_.size());
+        ignored_dirs_[slot - 1] = dir_ignored(slot - 1);
+    }
     return slot - 1;
+}
+
+bool FileIndex::dir_ignored(uint32_t d) const {
+    return ignore_.covers(key(d), dir_key(roots_[dirs_[d].root].path.wstring()).size() + 1);  // what is above the root says nothing
+}
+
+void FileIndex::set_ignore(IgnoreRules rules) {
+    ignore_ = std::move(rules);
+    ignored_dirs_.clear();
+    if (!ignore_.empty()) {
+        ignored_dirs_.resize(dirs_.size());
+        for (uint32_t d = 0; d < dirs_.size(); ++d) ignored_dirs_[d] = dir_ignored(d);
+    }
+}
+
+std::vector<FileIndex::NamedFolder> FileIndex::folders_named(std::span<const std::wstring_view> globs) const {
+    std::map<std::wstring, NamedFolder, std::less<>> found;
+    for (uint32_t d = 0; d < dirs_.size(); ++d) {
+        const Dir& dir = dirs_[d];
+        if (dir.gone || dir.last) continue;
+        const std::wstring_view folded = key(d), path = dir_path(d);
+        for (size_t at = dir_key(roots_[dir.root].path.wstring()).size() + 1; at < folded.size();) {
+            const size_t end = std::min(folded.find(L'\\', at), folded.size());
+            const std::wstring_view name = folded.substr(at, end - at);
+            if (std::any_of(globs.begin(), globs.end(), [&](std::wstring_view g) { return glob_match(g, name); })) {
+                auto it = found.find(name);
+                if (it == found.end()) it = found.emplace(name, NamedFolder{std::wstring(path.substr(at, end - at)), 0}).first;
+                for_each_child(d, [&](uint32_t e) { it->second.files += !is_dir(e); });
+                break;
+            }
+            at = end + 1;
+        }
+    }
+    std::vector<NamedFolder> out;
+    for (auto& [name, folder] : found) out.push_back(std::move(folder));
+    std::stable_sort(out.begin(), out.end(), [](const NamedFolder& a, const NamedFolder& b) { return a.files > b.files; });
+    return out;
+}
+
+bool FileIndex::ignored(uint32_t e) const {
+    if (ignore_.empty()) return false;
+    const Entry& x = entries_[e];
+    if (ignored_dirs_[x.dir]) return true;
+    if (!ignore_.has_paths()) return ignore_.names(folded_name(e), 0);
+    std::wstring path(key(x.dir));
+    path += L'\\';
+    const size_t name = path.size();
+    path += folded_name(e);
+    return ignore_.names(path, name);
 }
 
 std::optional<uint32_t> FileIndex::dir_id(std::wstring_view path) const {
@@ -442,7 +496,7 @@ std::vector<FileIndex::Match> FileIndex::match(const FuzzyMatcher& matcher, std:
 }
 
 std::vector<FileIndex::Match> FileIndex::search(const FuzzyMatcher& matcher, size_t limit, SearchState* state, Want want,
-                                                Totals* totals) const {
+                                                Totals* totals, bool with_ignored) const {
     std::vector<Match> matches;
     if (matcher.empty()) return matches;
     const std::wstring& query = matcher.folded_query();
@@ -456,7 +510,9 @@ std::vector<FileIndex::Match> FileIndex::search(const FuzzyMatcher& matcher, siz
     struct Part {
         std::vector<Match> matches;
         std::vector<uint32_t> hidden;  // not shown, but a longer query may match them ("12" -> "12a")
+        size_t ignored = 0;
     };
+    const bool leave_out = !ignore_.empty() && !with_ignored;
     auto scan = [&](const FuzzyMatcher& m, size_t from, size_t to, Part& out) {
         Words words(m, *this);
         for (size_t k = from; k < to; ++k) {
@@ -465,6 +521,10 @@ std::vector<FileIndex::Match> FileIndex::search(const FuzzyMatcher& matcher, siz
             bool hidden = false;
             const auto hit = score(m, words, i, &hidden);
             if (!hit) continue;
+            if (!hidden && leave_out && ignored(i)) {
+                hidden = true;
+                if (!hit->scattered && (want == Want::All || is_dir(i) == (want == Want::Folders))) ++out.ignored;
+            }
             if (hidden) out.hidden.push_back(i);
             else out.matches.push_back(*hit);
         }
@@ -500,6 +560,7 @@ std::vector<FileIndex::Match> FileIndex::search(const FuzzyMatcher& matcher, siz
 
     if (totals) {
         *totals = {};
+        for (const auto& p : parts) totals->ignored += p.ignored;
         for (const auto& m : matches)
             if (!m.scattered) ++(is_dir(m.entry) ? totals->folders : totals->files);
     }

@@ -225,6 +225,15 @@ Schema build() {
         d.apply = Apply::Reindex;
         s.add(std::move(d));
     }
+    s.add(def(keys::kIgnore, Kind::GlobList, Value::List{}, {"Left out of searches", "Aramalarda hariç tutulanlar"},
+              {"Folders and files that the search by name and the search inside files do not show: a name (third_party), a type (*.map), a "
+               "folder of one project (sensor/Drivers). The list behind the button Left out changes it, too; what is switched off there is "
+               "remembered",
+               "Ada göre aramada ve dosyaların içinde aramada gösterilmeyen klasör ve dosyalar: ad (third_party), tür (*.map), tek bir "
+               "projenin klasörü (sensor/Drivers). Arama penceresindeki Hariç menüsü de bunu değiştirir; orada işareti kaldırılan hatırlanır"}));
+    s.add(def(keys::kGitignore, Kind::Bool, true, {"Inside files: follow .gitignore", "Dosya içinde: .gitignore'a uy"},
+              {"The search inside files looks neither into what the .gitignore files of a project name nor into build folders (last_dirs)",
+               "Dosyaların içinde ararken projenin .gitignore dosyalarındakilere ve derleme klasörlerine (last_dirs) bakılmaz"}));
     {
         auto d = ranged(keys::kMaxFiles, 300000, 1000, 2000000, {"Maximum files", "En fazla dosya"},
                         {"Upper limit of the index (memory: ~100 bytes per file)", "İndeksin üst sınırı (bellek: ~100 bayt/dosya)"});

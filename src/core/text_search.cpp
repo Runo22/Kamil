@@ -240,14 +240,6 @@ bool is_binary(std::wstring_view ext) {
     return one_of(ext, kList);
 }
 
-bool is_code(std::wstring_view name) {
-    static constexpr std::wstring_view kList[] = {
-        L"c",   L"cc",  L"cpp", L"cxx", L"c++", L"h",   L"hh",  L"hpp", L"hxx", L"inl", L"ipp", L"tpp", L"ino", L"s",    L"asm",  L"ld",   L"icf",  L"sct",  L"dts",   L"dtsi",  L"overlay", L"cs",
-        L"java", L"kt", L"py",  L"pyw", L"pyi", L"js",  L"jsx", L"ts",  L"tsx", L"mjs", L"go",  L"rs",  L"swift", L"m",  L"mm",   L"lua",  L"pl",   L"rb",   L"php",   L"sh",    L"bash",    L"bat",
-        L"cmd", L"ps1", L"psm1", L"cmake", L"qml", L"vhd", L"vhdl", L"v", L"sv",  L"svh", L"cl",  L"hlsl", L"glsl", L"vert", L"frag", L"comp", L"proto", L"fbs", L"idl", L"rc", L"def", L"mk", L"vue", L"sql"};
-    return one_of(extension(name), kList) || name == L"cmakelists.txt" || name == L"makefile" || name == L"kconfig";
-}
-
 enum Tier : uint8_t { kCode, kOther, kIgnored, kTiers };
 
 struct Slot {
@@ -344,7 +336,7 @@ private:
             if (e.is_dir && e.link) return;
             (e.is_dir ? folders : files).push_back({std::wstring(e.name), fold(e.name), e.size});
         });
-        if (built && depth > 0) return;  // a build folder, whatever it is called
+        if (built && depth > 0 && r_.gitignore) return;  // a build folder, whatever it is called
         if (r_.gitignore) {
             if (has_git) git = read_git(path + L"\\.git\\info\\exclude", path.size() + 1, nullptr);  // a repository of its own
             if (has_rules) git = read_git(path + L"\\.gitignore", path.size() + 1, std::move(git));
@@ -361,7 +353,7 @@ private:
             below += f.folded;
             if (git && git_ignores(git, below, false)) continue;
             const bool out = ignored || r_.ignore.names(below, base);
-            add(out ? kIgnored : is_code(f.folded) ? kCode : kOther, path + L'\\' + f.name);
+            add(out ? kIgnored : is_code_file(f.folded) ? kCode : kOther, path + L'\\' + f.name);
             if (!out) name(f, path);
         }
         flush();
@@ -417,6 +409,14 @@ private:
 };
 
 }  // namespace
+
+bool is_code_file(std::wstring_view name) {
+    static constexpr std::wstring_view kList[] = {
+        L"c",   L"cc",  L"cpp", L"cxx", L"c++", L"h",   L"hh",  L"hpp", L"hxx", L"inl", L"ipp", L"tpp", L"ino", L"s",    L"asm",  L"ld",   L"icf",  L"sct",  L"dts",   L"dtsi",  L"overlay", L"cs",
+        L"java", L"kt", L"py",  L"pyw", L"pyi", L"js",  L"jsx", L"ts",  L"tsx", L"mjs", L"go",  L"rs",  L"swift", L"m",  L"mm",   L"lua",  L"pl",   L"rb",   L"php",   L"sh",    L"bash",    L"bat",
+        L"cmd", L"ps1", L"psm1", L"cmake", L"qml", L"vhd", L"vhdl", L"v", L"sv",  L"svh", L"cl",  L"hlsl", L"glsl", L"vert", L"frag", L"comp", L"proto", L"fbs", L"idl", L"rc", L"def", L"mk", L"vue", L"sql"};
+    return one_of(extension(name), kList) || name == L"cmakelists.txt" || name == L"makefile" || name == L"kconfig";
+}
 
 bool text_as_utf8(std::string& bytes) {
     const auto at = [&](size_t i) { return static_cast<unsigned char>(bytes[i]); };

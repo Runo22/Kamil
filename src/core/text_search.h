@@ -26,7 +26,7 @@ struct TextSearchRequest {
     std::vector<Root> roots;         // in this order
     std::vector<std::wstring> skip;  // folders that are never entered, folded globs: build outputs, node_modules
     IgnoreRules ignore;              // the user's list: searched after everything else
-    bool gitignore = true;           // what .gitignore files name is not searched
+    bool gitignore = true;           // neither what .gitignore files name is searched, nor build folders of CMake
     size_t limit = 2000;             // lines; as many again in what `ignore` names
     size_t per_file = 100;
     uint64_t max_bytes = 8u << 20;   // larger files are not read
@@ -75,6 +75,9 @@ struct TextSource {
 // `report` is called by the calling thread, a few times a second with what is new and a last time when it is done. Returns
 // early, without that, once `cancel` is true.
 void search_text(const TextSearchRequest& request, const TextSource& source, const std::atomic<bool>& cancel, const std::function<void(TextBatch&& batch)>& report);
+
+// Source code, as opposed to documents, data and lists. `name`: folded.
+bool is_code_file(std::wstring_view name);
 
 // Parts of it, for the tests and for the preview of a hit.
 // The file as UTF-8, whatever it was (UTF-8, UTF-16 with a mark, else Windows-1254); false: it is no text.

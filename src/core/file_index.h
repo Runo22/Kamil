@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/fuzzy.h"
+#include "core/ignore.h"
 
 namespace kamil {
 
@@ -104,6 +105,17 @@ public:
     // The entry of a full path (folded compare), if it is in the index: no disk access.
     std::optional<uint32_t> lookup(std::wstring_view path) const { return find_entry(path); }
 
+    // What the user does not want to see (search.ignore). It stays in the index: switched off again, it is there at once.
+    void set_ignore(IgnoreRules rules);
+    bool ignored(uint32_t e) const;
+    // Folders of these names (folded globs) and how many files are below them, most first. Of one in another only the outer
+    // one, of the same name in several places the sum.
+    struct NamedFolder {
+        std::wstring name;
+        size_t files = 0;
+    };
+    std::vector<NamedFolder> folders_named(std::span<const std::wstring_view> globs) const;
+
     // Disk cache: the index is shown right after start, before the rescan finishes. The hash of
     // roots + options is stored; a cache built with other settings is not loaded.
     static uint64_t config_hash(const std::vector<IndexRoot>& roots, const IndexOptions& options);
@@ -128,13 +140,14 @@ public:
     enum class Want { All, Files, Folders };
     struct Totals {  // every match, also those beyond the limit; scattered ones are not counted
         size_t files = 0, folders = 0;
+        size_t ignored = 0;  // of those that were asked for, left out by set_ignore()
     };
     // Best `limit` entries for the query: fuzzy score on the name + folder priority + a small bonus for
     // runnable scripts. Of several words some may be in the folders above instead ("sensor main" finds
     // sensor\main.cpp). Sorted best first, then the shorter name, then the shorter path; scattered matches
     // come last. Large indexes are searched on several threads.
     std::vector<Match> search(const FuzzyMatcher& matcher, size_t limit, SearchState* state = nullptr, Want want = Want::All,
-                              Totals* totals = nullptr) const;
+                              Totals* totals = nullptr, bool with_ignored = false) const;
     // The same for some entries only, unsorted: files that are used often must not get lost among many of
     // their name.
     std::vector<Match> match(const FuzzyMatcher& matcher, std::span<const uint32_t> entries) const;
@@ -200,6 +213,9 @@ private:
     std::unordered_map<uint32_t, std::vector<uint32_t>> extra_;     // entries of a folder that were added later
     std::vector<IndexRoot> roots_;
     std::vector<std::wstring> exclude_dirs_, last_dirs_;
+    IgnoreRules ignore_;
+    std::vector<uint8_t> ignored_dirs_;  // by folder: it, or one above it
+    bool dir_ignored(uint32_t dir) const;
     size_t removed_ = 0;
     static uint64_t new_generation();
     uint64_t generation_ = new_generation();  // changes whenever the entries change (invalidates SearchState)

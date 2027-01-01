@@ -48,7 +48,7 @@ struct VsJob {
     // GoTo: open a file at a line in the instance that has `folder` open (never opens a new one).
     // OpenSolution: bring the instance that has the .sln `file` open to the front (ok = false: none has).
     std::wstring file;
-    int line = 0;
+    int line = 0, column = 0;
 
     // Diagnose
     std::filesystem::path report_file;

@@ -111,6 +111,7 @@ void LauncherWindow::enter_notes(NoteTab tab, uint64_t select) {
         if (select) notes_keep_draft();
     } else {
         saved_query_.clear();
+        scope_query_ = scope_ ? edit_.text() : std::wstring();
         edit_.set_text(std::exchange(nt_.draft, {}));  // typed but not added the last time
         nt_.body = std::exchange(nt_.draft_body, {});
         input_scroll_ = 0;
@@ -178,7 +179,7 @@ void LauncherWindow::leave_notes(bool keep_draft) {
     notes_reset();
     if (!keep_draft) nt_.draft.clear(), nt_.draft_body.clear();  // Esc emptied it already
     mode_ = Mode::Results;
-    edit_.clear();
+    edit_.set_text(std::exchange(scope_query_, {}));
     input_scroll_ = 0;
     hits_.clear();
     sections_.clear();

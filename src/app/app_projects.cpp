@@ -492,6 +492,11 @@ std::vector<Item> App::project_actions(const Item& repo) {
 }
 
 bool App::quick_action(const Item& item, wchar_t key) {
+    if (inside_ && key == L'X') {
+        show_left_out(&item);
+        return true;
+    }
+    if (item.code && key == L'E') return activate_inside(item, LaunchMode::Normal);
     if (system_quick_action(item, key)) return true;
     if (item.kind == ItemKind::File || item.kind == ItemKind::Folder) {
         if (key == L'X' && usb_of(item)) return run_usb_action(item, L"usb-eject");
@@ -809,9 +814,9 @@ void App::on_vs_event(const VsEvent& e) {
     if (e.kind == VsJob::Kind::GoTo) {
         auto it = pending_goto_.find(e.job);
         if (it == pending_goto_.end()) return;
-        const auto [file, line] = it->second;
+        const auto [file, line, column] = it->second;
         pending_goto_.erase(it);
-        if (!e.ok) open_in_code(file, line);  // no Visual Studio has the project open
+        if (!e.ok) open_in_code(file, line, column);  // no Visual Studio has the project open
         return;
     }
     if (e.kind == VsJob::Kind::OpenSolution) {

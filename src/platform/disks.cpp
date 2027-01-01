@@ -36,4 +36,28 @@ void list_folder(const std::wstring& dir, const std::function<void(const FolderE
     FindClose(find);
 }
 
+TextSource disk_text_source() {
+    return {list_folder, [](const std::wstring& path, uint64_t max_bytes, std::string& bytes) {
+                const std::wstring long_path = path.starts_with(L"\\\\") ? path : L"\\\\?\\" + path;
+                const HANDLE h = CreateFileW(long_path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+                if (h == INVALID_HANDLE_VALUE) return TextSource::Read::Failed;
+                LARGE_INTEGER size{};
+                auto result = TextSource::Read::Failed;
+                if (GetFileSizeEx(h, &size)) {
+                    if (static_cast<uint64_t>(size.QuadPart) > max_bytes) {
+                        result = TextSource::Read::Large;
+                    } else {
+                        bytes.resize(static_cast<size_t>(size.QuadPart));
+                        DWORD got = 0;
+                        if (bytes.empty() || ReadFile(h, bytes.data(), static_cast<DWORD>(bytes.size()), &got, nullptr)) {
+                            bytes.resize(got);
+                            result = TextSource::Read::Ok;
+                        }
+                    }
+                }
+                CloseHandle(h);
+                return result;
+            }};
+}
+
 }  // namespace kamil

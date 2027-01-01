@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <thread>
+#include <tuple>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -26,6 +27,7 @@
 #include "core/disk_search.h"
 #include "core/search.h"
 #include "core/settings.h"
+#include "core/text_search.h"
 #include "core/version.h"
 #include "core/usage.h"
 #include "platform/child_process.h"
@@ -256,7 +258,7 @@ private:
     void on_vs_job_console(const VsEvent& e);
     void open_location(const ConsoleTab& tab, const std::wstring& file, int line);
     void open_in_code(const std::wstring& file, int line, int column = 0);
-    void goto_in_vs(const std::wstring& root, const std::wstring& file, int line);
+    void goto_in_vs(const std::wstring& root, const std::wstring& file, int line, int column = 0);
 
     // Diagnostics (app_diagnostics.cpp)
     void report_crashes();
@@ -287,6 +289,101 @@ private:
     void add_disk_hits(const std::wstring& query, TypeFilter filter, bool only_notes, std::vector<Hit>& hits, std::vector<ListSection>& sections);
     static bool is_disk_row(const Item& item);  // the row that starts it or says how it is going
     void add_search_folder(const std::wstring& path);
+
+    // "Search inside" (app_inside.cpp): a text in the files of one place, or the name of one, without what is left out.
+    struct InsidePlace {
+        std::wstring root, label;  // root empty: all projects
+    };
+    struct InsideSearch {
+        InsidePlace place;
+        std::wstring back_query, back_key;          // where Esc leads
+        std::wstring asked, text;                   // typed; what the files below were searched for
+        std::shared_ptr<std::atomic<bool>> cancel;  // of the search that is running
+        std::vector<TextSearchRequest::Root> roots;
+        std::vector<TextFile> files;
+        std::vector<std::pair<std::wstring, size_t>> folded;  // their paths as IgnoreRules wants them, and where the parts begin that count
+        std::vector<TextName> names;
+        size_t read = 0, large = 0;
+        bool main_done = false, done = false, full = false;
+        bool waiting = false;       // the first lines of a new search have not come yet: `files` are those of the one before
+        bool stale = false;         // an option was changed: the same text again
+        bool show_ignored = false;  // for this text
+        size_t lines = 0, in_files = 0, hidden_lines = 0;  // as listed
+        std::wstring keep;          // the row to select when the lines are there
+        std::wstring opened;        // the line that was opened last
+        ULONGLONG opened_at = 0, started = 0;
+        std::vector<Item> rows;     // hits point into it
+    };
+    std::optional<InsideSearch> inside_, last_inside_;
+    struct Find {
+        std::wstring root, text;
+    };
+    std::vector<Find> finds_;  // newest first; ui-state.tsv: "find<TAB>root or *<TAB>text"
+    std::optional<Item> last_row_;
+    std::vector<Item> inside_items_;
+    std::wstring show_hidden_for_;  // the search by name shows what is left out for this text
+    size_t names_left_out_ = 0;     // by the last search by name
+    bool inside_case_ = false, inside_word_ = false;
+    static bool is_inside_row(const Item& item);
+    InsidePlace all_projects() const;
+    InsidePlace inside_place(const Item& item) const;
+    std::vector<TextSearchRequest::Root> inside_roots() const;
+    SearchScope inside_scope() const;
+    void enter_inside(InsidePlace place, std::wstring text);
+    void leave_inside();
+    void on_hidden();
+    void on_scope(ScopeAction action, const Item* selected);
+    void show_places();
+    bool inside_query(const std::wstring& query);
+    void start_inside();
+    void stop_inside();
+    void on_inside(const std::shared_ptr<std::atomic<bool>>& search, TextBatch& batch);
+    void show_inside(bool extended);
+    void select_inside(const std::wstring& key);
+    void show_earlier_finds();
+    void remember_find();
+    const Item* last_inside_row();
+    void add_inside_rows(const std::wstring& query, TypeFilter filter, bool nothing, size_t ignored, std::vector<Hit>& hits);
+    bool activate_inside(const Item& item, LaunchMode mode);
+    std::optional<std::vector<Item>> inside_actions(const Item& item) const;
+    bool run_inside_action(const Item& parent, const std::wstring& action);
+    bool inside_footer(const Item& item, Footer& f) const;
+    bool inside_row_info(const Item& item, RowInfo& info) const;
+    struct AroundWanted {
+        std::wstring key, path;
+        int line = 0;
+    };
+    struct Around {
+        std::wstring key;
+        PreviewCode code;
+    };
+    std::vector<Around> around_;  // the lines around hits, for the preview
+    AroundWanted around_next_;
+    bool around_busy_ = false;
+    bool add_inside_preview(const Item& item, Preview& pv);
+    void read_around();
+    // What is left out of both searches: search.ignore, and what is remembered of it (ui-state.tsv: "ignore<TAB>pattern")
+    std::vector<std::wstring> ignore_on_, ignore_off_;
+    IgnoreRules ignore_rules_;  // of ignore_on_
+    bool gitignore_ = true, ignore_dirty_ = false;
+    struct LeftOutRow {
+        std::wstring pattern, what;
+    };
+    struct LeftOutPart {
+        std::wstring title;
+        std::vector<LeftOutRow> rows;
+    };
+    std::vector<LeftOutPart> left_out_;  // the open list
+    void load_ignore(const Settings& s);
+    void apply_ignore();
+    void save_ignore();
+    void show_left_out(const Item* from);
+    std::vector<LeftOutRow> left_out_choices(const std::wstring& path, size_t from, bool is_dir) const;
+    std::vector<LeftOutRow> most_lines() const;
+    std::vector<LeftOutRow> library_folders() const;
+    std::pair<std::vector<Item>, std::vector<ListSection>> left_out_items() const;
+    void change_left_out(const std::wstring& action);
+
     bool projects_touched(const FsChange& change) const;
     void run_detached(std::wstring exe, std::wstring args, std::wstring dir, bool admin, std::wstring title, const wchar_t* verb = nullptr,
                       bool keep_console = false);
@@ -671,7 +768,7 @@ private:
     size_t index_watches_ = 0;                        // different ones, each with its own watch
     TreeWatcher fs_watcher_;           // keeps file_index_ current between scans
     enum : UINT_PTR { kTimerFileRescan = 5, kTimerSaveIndex = 6, kTimerPasteBack = 7, kTimerSpellGesture = 8, kTimerRemoteCheck = 9,
-                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12, kTimerNotes = 13, kTimerUsbSlow = 14, kTimerUsbChange = 15 };
+                      kTimerDiskSearch = 10, kTimerReadNotes = 11, kTimerNotesHold = 12, kTimerNotes = 13, kTimerUsbSlow = 14, kTimerUsbChange = 15, kTimerInside = 16, kTimerIgnore = 17 };
     std::vector<float> query_ms_;      // recent search times (ring buffer), for Diagnostics
     size_t query_next_ = 0;
     std::atomic<ULONGLONG> warm_ms_{0};  // written by the warm thread
@@ -804,7 +901,7 @@ private:
     };
     std::unordered_map<uint64_t, ConsoleRun> console_runs_;  // by tab id
     std::unordered_map<uint64_t, uint64_t> job_tabs_;        // VS job id -> tab id
-    std::unordered_map<uint64_t, std::pair<std::wstring, int>> pending_goto_;  // GoTo job -> file, line
+    std::unordered_map<uint64_t, std::tuple<std::wstring, int, int>> pending_goto_;  // GoTo job -> file, line, column
     std::unordered_map<uint64_t, std::wstring> pending_solution_;             // OpenSolution job -> .sln
     std::thread warm_;  // pre-reads CMake presets and File API replies so Ctrl+K opens instantly
     std::atomic<bool> warm_cancel_{false};

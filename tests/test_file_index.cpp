@@ -602,3 +602,49 @@ TEST(file_index_dot_files) {
     CHECK_EQ(idx.size(), 1u);
     CHECK_EQ(found(idx, L"clang-format").size(), 1u);
 }
+
+TEST(file_index_leaves_out_what_the_user_does_not_want_to_see) {
+    IndexRoot root;
+    root.path = L"C:/w";
+    FileIndex idx = FileIndex::from_paths({L"C:/w/sensor/uart.c", L"C:/w/sensor/uart.map", L"C:/w/sensor/third_party/hal/uart_hal.c", L"C:/w/sensor/drivers/uart_drv.c",
+                                           L"C:/w/motor/drivers/uart_motor.c"},
+                                          root);
+    auto names = [&](bool all, FileIndex::Totals* totals, FileIndex::SearchState* state = nullptr, std::wstring_view query = L"uart") {
+        std::vector<std::wstring> out;
+        for (const auto& m : idx.search(FuzzyMatcher(query), 50, state, FileIndex::Want::All, totals, all)) out.emplace_back(idx.name(m.entry));
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    FileIndex::Totals totals;
+    CHECK_EQ(names(false, &totals).size(), 5u);
+    CHECK_EQ(totals.ignored, 0u);
+    idx.set_ignore(IgnoreRules({L"third_party", L"*.map", L"sensor/drivers"}));
+    CHECK((names(false, &totals) == std::vector<std::wstring>{L"uart.c", L"uart_motor.c"}));
+    CHECK_EQ(totals.ignored, 3u);
+    CHECK_EQ(names(true, &totals).size(), 5u);
+    // While typing on, what was left out is still counted.
+    FileIndex::SearchState state;
+    names(false, &totals, &state);
+    CHECK((names(false, &totals, &state, L"uart_") == std::vector<std::wstring>{L"uart_motor.c"}));
+    CHECK_EQ(totals.ignored, 2u);
+    // A file that appears later.
+    CHECK(idx.add_file(L"C:/w/sensor/third_party/hal/uart_ll.c"));
+    CHECK(idx.add_file(L"C:/w/sensor/uart_ll.c"));
+    CHECK((names(false, &totals) == std::vector<std::wstring>{L"uart.c", L"uart_ll.c", L"uart_motor.c"}));
+    idx.set_ignore(IgnoreRules({L"w"}));  // where the projects are is not what is meant
+    CHECK_EQ(names(false, &totals).size(), 7u);
+    idx.set_ignore({});
+    CHECK_EQ(names(false, &totals).size(), 7u);
+}
+
+TEST(file_index_folders_by_name) {
+    IndexRoot root;
+    root.path = L"C:/w";
+    const FileIndex idx = FileIndex::from_paths({L"C:/w/a/third_party/x.c", L"C:/w/a/third_party/sub/y.c", L"C:/w/b/Third_Party/z.c", L"C:/w/b/Middlewares/Third_Party/FreeRTOS/tasks.c",
+                                                 L"C:/w/b/Drivers/STM32F4xx_HAL_Driver/uart.c", L"C:/w/b/main.c"},
+                                                root);
+    const std::wstring_view names[] = {L"third_party", L"middlewares", L"stm32*_hal_driver", L"vendor"};
+    std::string text;
+    for (const auto& f : idx.folders_named(names)) text += narrow(f.name) + " " + std::to_string(f.files) + "; ";
+    CHECK_EQ(text, std::string("third_party 3; Middlewares 1; STM32F4xx_HAL_Driver 1; "));  // FreeRTOS is in Middlewares: counted there
+}

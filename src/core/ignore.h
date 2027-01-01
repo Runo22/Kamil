@@ -19,11 +19,13 @@ public:
     bool empty() const noexcept { return rules_.empty(); }
     // Whether a rule names this very entry. `path`: whole and folded, with '\\'; `name`: where its last part begins.
     bool names(std::wstring_view path, size_t name) const;
+    bool has_paths() const noexcept { return paths_; }  // some look at the folders above as well: names() needs the whole path
     // ... or a folder that it lies in. Only the parts from `from` on count: where the user keeps the projects is no rule's business.
     bool covers(std::wstring_view path, size_t from) const;
 
 private:
     std::vector<std::vector<std::wstring>> rules_;  // folded globs, one for each part of the path, the entry's own last
+    bool paths_ = false;
 };
 
 // A pattern as it is kept: "  ./third_party/ " -> "third_party", "docs/**" -> "docs". Empty: it says nothing, or everything ("*").
