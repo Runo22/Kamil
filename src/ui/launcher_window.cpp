@@ -942,8 +942,8 @@ void LauncherWindow::close_actions() {
     prompt_items_.clear();
     edit_.set_text(saved_query_);
     if (cb_.query_changed) cb_.query_changed(edit_.text());  // fresh pointers: set_results()
-    backdrop_hits_.clear();
-    backdrop_items_.clear();
+    backdrop_hits_ = {};  // two thousand of them, after a search inside files
+    backdrop_items_ = {};
     if (saved_selected_ < hits_.size()) {
         selected_ = saved_selected_;
         ensure_visible();

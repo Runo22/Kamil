@@ -253,9 +253,10 @@ if ('inside' -in $parts) {
   Say "$vcpkg, Defender: $((Get-MpComputerStatus -ErrorAction SilentlyContinue).RealTimeProtectionEnabled)"
   $project = "general:`n  language: tr`n  hotkey: Ctrl+Alt+K`n  hide_on_focus_loss: false`nsearch:`n  user_folder: false`ndev:`n  project_roots: ['$vcpkg']`n"
   Start-Kamil $new $project $false; for ($i = 0; $i -lt 30 -and -not (Select-String "$dir\data\cache\kamil.log" -Pattern '\[files\] scan' -Quiet); $i++) { Start-Sleep 1 }
+  Start-Sleep 4; Mem 'before'; Keys '^%k' 900; Keys 'vcpkg' 900; Keys '{ESC}' 300; Keys '{ESC}' 300; Start-Sleep 3; Mem 'a search by name'
   Keys '^%k' 900; Keys 'bul vcpkg{_}cmake{_}configure' 1500; Shot 'inside-1'; Start-Sleep 12; Shot 'inside-2'
-  Keys '{ESC}' 300; Keys '{ESC}' 300; Keys '^%k' 900; Keys 'bul vcpkg{_}from{_}github' 5000; Shot 'inside-3'
-  Keys '%x' 900; Shot 'inside-4'; Keys '{ENTER}' 900; Shot 'inside-5'; Keys '{ESC}' 500; Keys '^i' 1200; Shot 'inside-6'; Keys '^i' 400; Keys '{ESC}' 300; Keys '{ESC}' 300
+  Keys '{ESC}' 300; Keys '{ESC}' 300; Start-Sleep 3; Mem 'one search inside files'; Keys '^%k' 900; Keys 'bul vcpkg{_}from{_}github' 5000; Shot 'inside-3'
+  Keys '%x' 900; Shot 'inside-4'; Keys '{ENTER}' 900; Shot 'inside-5'; Keys '{ESC}' 500; Keys '^i' 1200; Shot 'inside-6'; Keys '^i' 400; Keys '{ESC}' 300; Keys '{ESC}' 300; Start-Sleep 3; Mem 'the list and the preview as well'
   Keys '^%k' 900; Keys 'bul zlib' 5000; Shot 'inside-7'; Keys '{ESC}' 300; Keys '{ESC}' 300; Start-Sleep 2; Mem 'after searching inside files'
   Get-Content "$dir\data\settings.yaml" -Encoding utf8 | Select-String 'ignore' -Context 0, 2 | ForEach-Object { Say "       $_" }
   Log-Lines '\[(inside|files)\]'
