@@ -58,6 +58,9 @@ işe yarayacak olanlardır. UTF-8, UTF-16 ve eski Türkçe Windows (1254) dosyal
 | Sonraki arama | 3.887 dosya 0,27 sn | 3.839 dosya 0,38 sn |
 | Bütün proje, 14.741 dosya | 1,9 sn | 4,2 sn |
 
+**Bellek** (Windows 10 kabuğu, Görev Yöneticisi'nin saydığı): ada göre aramadan sonra 23 MB, 3.600 dosyalık metin aramasından sonra 27 MB,
+önizleme paneli de açılınca 34 MB. 14.741 dosyalık aramadan sonra da 34 MB: aradıkça büyümez (hedef 40 MB).
+
 İlk satırlar bitmesini beklemeden gelir. Birkaç yüz dosyalık bir proje ilk seferde de göz açıp kapayıncaya kadar biter.
 
 ## Kaynaklar
