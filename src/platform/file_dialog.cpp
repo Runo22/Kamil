@@ -14,7 +14,7 @@ namespace kamil {
 namespace {
 
 // Numbers of the controls since Windows 95 (dlgs.h); the windows of today still have them.
-constexpr int kNameCombo = 0x47C, kNameEdit = 0x480;
+constexpr int kNameCombo = 0x47C, kNameEdit = 0x480, kFolderCombo = 0x471;
 constexpr UINT kAnswerMs = 500;
 constexpr DWORD kGoMs = 4000;  // a folder on a sleeping disk or in the network
 
@@ -161,6 +161,14 @@ DialogAnswer go_by_address(const FileDialog& d, const std::wstring& folder) {
     return there ? DialogAnswer::Done : DialogAnswer::Silent;
 }
 
+// It shows this folder. The old ones have only its name, above the list.
+bool shows(const FileDialog& d, std::wstring folder) {
+    while (folder.size() > 3 && folder.ends_with(L'\\')) folder.pop_back();
+    if (d.modern) return fold(dialog_place(d)) == fold(folder);
+    const HWND above = GetDlgItem(d.window, kFolderCombo);
+    return above && fold(text_of(above)) == fold(folder.substr(folder.rfind(L'\\') + 1));
+}
+
 // By the name box: types the folder there and presses the button. Not for "Save As" of today, see above.
 DialogAnswer go_by_name(const FileDialog& d, const std::wstring& folder) {
     keyboard_to_name(d);
@@ -169,7 +177,9 @@ DialogAnswer go_by_name(const FileDialog& d, const std::wstring& folder) {
     if (!set_text(d.name, path)) return GetLastError() == ERROR_ACCESS_DENIED ? DialogAnswer::NotAllowed : DialogAnswer::Silent;
     if (text_of(d.name) != path) return DialogAnswer::Silent;
     if (!press_ok(d)) return DialogAnswer::NotAllowed;
-    const bool there = wait_until(kGoMs, [&] { return closed(d) || text_of(d.name) != path; });  // it is emptied when the folder is shown
+    // The box is emptied when the folder is shown; not when it was shown already.
+    const DWORD start = GetTickCount();
+    const bool there = wait_until(kGoMs, [&] { return closed(d) || text_of(d.name) != path || (GetTickCount() - start > 300 && shows(d, folder)); });
     if (closed(d)) return d.kind == FileDialog::Kind::Folder ? DialogAnswer::Done : DialogAnswer::Gone;
     if (d.kind == FileDialog::Kind::Folder) return there ? DialogAnswer::Done : DialogAnswer::Silent;
     set_text(d.name, typed);
